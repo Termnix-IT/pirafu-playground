@@ -3,9 +3,10 @@
 //
 //   - vertex data is stored as small integers (KHR_mesh_quantization), which three.js reads without a decoder.
 //     Draco and Meshopt would be smaller still, but both need WebAssembly, which the portal's CSP forbids.
-//   - identical data is shared, and the UV set that only the wood grain needs is dropped everywhere else.
-//   - the one texture (the wood grain) is written as a file beside the model. Inside a GLB it is read through
-//     a blob: URL, which the portal's CSP does not allow; as a file it is an ordinary image of the same origin.
+//   - identical data is shared, and the UV set that only textured materials need is dropped everywhere else.
+//   - every texture (the wood grain, the colour maps of generated assets) is written as a file beside the model,
+//     and its material remembers the file's name. Inside a GLB a texture is read through a blob: URL, which the
+//     portal's CSP does not allow; as a file it is an ordinary image of the same origin.
 //   - the curtain, the floor and the screens keep their plain float positions: the lobby's shaders and its
 //     camera work in their local space (see src/space/room.js).
 //
@@ -36,10 +37,24 @@ export async function optimizeSpace(source, target) {
     }
   }
 
-  const textures = root.listTextures()
-  if (textures.length !== 1) throw new Error(`expected the wood grain as the only texture, found ${textures.length}: update optimize-space.mjs and src/space/room.js`)
-  await writeFile(path.join(path.dirname(target), 'wood_ash.webp'), textures[0].getImage())
-  for (const material of root.listMaterials()) material.setBaseColorTexture(null)
+  // Textures leave the model as files; room.js reads the name from the material and puts the texture back.
+  const written = new Map()
+  for (const material of root.listMaterials()) {
+    const texture = material.getBaseColorTexture()
+    if (!texture) continue
+    if (texture.getMimeType() !== 'image/webp') throw new Error(`texture of ${material.getName()} is ${texture.getMimeType()}, expected WebP`)
+    if (!written.has(texture)) {
+      const file = `${(texture.getName() || texture.getURI() || material.getName()).replace(/\.\w+$/, '').replace(/[^\w-]/g, '_')}.webp`
+      if ([...written.values()].includes(file)) throw new Error(`two textures would be written as ${file}`)
+      await writeFile(path.join(path.dirname(target), file), texture.getImage())
+      written.set(texture, file)
+    }
+    material.setExtras({ ...material.getExtras(), map: written.get(texture) })
+    material.setBaseColorTexture(null)
+  }
+  if (root.listMaterials().some((m) => m.getNormalTexture() || m.getOcclusionTexture() || m.getMetallicRoughnessTexture() || m.getEmissiveTexture())) {
+    throw new Error('a material carries a texture other than its colour: update optimize-space.mjs and src/space/room.js')
+  }
   for (const extension of root.listExtensionsUsed()) if (extension.extensionName === 'EXT_texture_webp') extension.dispose()
 
   // Remember the float data of the meshes that must stay in their own units, and put it back after quantizing.
@@ -72,10 +87,12 @@ export async function optimizeSpace(source, target) {
   await doc.transform(prune({ keepAttributes: true, keepLeaves: true }))   // the Light_* nodes are empty on purpose
 
   await io.write(target, doc)
+  // the list lets room.js fetch the textures while the model is still coming in
+  await writeFile(path.join(path.dirname(target), 'space-textures.json'), `${JSON.stringify([...new Set(written.values())])}\n`)
   const [before, after] = await Promise.all([stat(source), stat(target)])
   const gz = async (file) => zlib.gzipSync(await readFile(file)).length
   const kb = (n) => `${(n / 1024).toFixed(0)} KB`
-  console.log(`space model: ${kb(before.size)} -> ${kb(after.size)} (gzip ${kb(await gz(source))} -> ${kb(await gz(target))})`)
+  console.log(`space model: ${kb(before.size)} -> ${kb(after.size)} (gzip ${kb(await gz(source))} -> ${kb(await gz(target))}), textures: ${[...written.values()].join(', ')}`)
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

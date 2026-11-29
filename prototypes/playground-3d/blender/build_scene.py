@@ -1,6 +1,9 @@
 """Builds every asset of the Pirafu2411 Playground space and saves build/playground.blend.
 
-    blender --background --factory-startup --python build_scene.py
+    blender --background --factory-startup --python build_scene.py [-- --generated terminal-game,floor-lamp,daybed]
+
+--generated names the assets to take from generated models (prototypes/playground-assets) instead of building
+them here. Without it everything is built from the functions below.
 
 Axes: X right, Y away from the camera, Z up. The viewer stands near (1.2, -9, 1.6) looking +Y.
 Each object carries two custom properties used by bake_export.py:
@@ -20,6 +23,18 @@ from mathutils import Vector, Matrix
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lib as L  # noqa: E402
+
+sys.path.insert(0, os.path.abspath(os.path.join(HERE, '..', '..', 'playground-assets', 'blender')))
+import generated as G  # noqa: E402
+
+ARGV = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+GENERATED = set(ARGV[ARGV.index('--generated') + 1].split(',')) if '--generated' in ARGV else set()
+GEN_PARTS = {'terminal-game': ('body', 'parts'), 'floor-lamp': ('lamp',), 'daybed': ('body', 'parts')}
+for asset in GENERATED:
+    if asset not in GEN_PARTS:
+        raise SystemExit('unknown generated asset: ' + asset)
+    if not G.available(asset, GEN_PARTS[asset]):
+        raise SystemExit('generated model missing for %s: see prototypes/playground-assets/制作ガイド.md' % asset)
 
 OUT = os.path.join(HERE, 'build')
 os.makedirs(OUT, exist_ok=True)
@@ -277,7 +292,43 @@ for k in range(3):
 L.empty('Light_ring', ARCH, loc=(RING[0], RING[1], RING[2] - 0.25))
 
 # ---------------------------------------------------------------- interior
+_lamp_model = None
+
+
+def generated_lamp(name, x, y, height):
+    """The lighthouse lamp. Its milky panes become a mesh of their own, lit like the other lamps."""
+    global _lamp_model
+    if _lamp_model is None:
+        ob, _, image = G.import_model('floor-lamp', 'lamp', INTERIOR, texture=512)
+        G.drop_specks(ob)
+        G.fit(ob, height=1.0)
+        centre, normal, rgb = G.face_table(ob, image)
+        hsv = G.hsv(rgb)
+        frame = (hsv[:, 0] > 0.42) & (hsv[:, 0] < 0.6) & (hsv[:, 1] > 0.15)
+        panes = (centre[:, 2] > 0.775) & (centre[:, 2] < 0.862) & (np.abs(normal[:, 2]) < 0.3) & ~frame & (hsv[:, 2] > 0.6)
+        glow = G.separate(ob, panes, 'GenLampGlow', INTERIOR, M['emit_warm'])
+        G.reduce(ob, 3000)
+        G.reduce(glow, 300)
+        _lamp_model = (ob.data, glow.data)          # of unit height; each lamp is a scaled copy
+        bpy.data.objects.remove(ob)
+        bpy.data.objects.remove(glow)
+    for template, suffix, grp in zip(_lamp_model, ('_Body', '_Glow'), ('interior', 'emit')):
+        me = template.copy()
+        me.name = name + suffix
+        me.transform(Matrix.Scale(height, 4))
+        o = bpy.data.objects.new(name + suffix, me)
+        INTERIOR.objects.link(o)
+        o.location = (x, y, 0)
+        o['grp'], o['soft'] = grp, 1
+        if grp == 'interior':
+            o['ao'] = 'room'
+    L.empty('Light_' + name, INTERIOR, loc=(x, y, 0.82 * height))
+
+
 def floor_lamp(name, x, y, h=1.5):
+    if 'floor-lamp' in GENERATED:
+        generated_lamp(name, x, y, h + 0.32)
+        return
     L.new_obj(name + '_Base', L.cyl(0.15, 0.022, 0.006, 48), INTERIOR, M['alu'], loc=(x, y, 0), grp='interior', ao='room')
     L.new_obj(name + '_Stem', L.tube([(x, y, 0.02), (x, y, h)], 0.011, 10), INTERIOR, M['alu'], grp='interior')
     L.new_obj(name + '_Collar', L.cyl(0.035, 0.03, 0.006, 24), INTERIOR, M['champagne'], loc=(x, y, h - 0.01), grp='interior')
@@ -287,7 +338,7 @@ def floor_lamp(name, x, y, h=1.5):
 
 
 floor_lamp('lampA', -6.7, 3.9, 1.55)
-floor_lamp('lampB', 5.0, -4.3, 1.35)
+floor_lamp('lampB', *((5.3, -3.6) if 'floor-lamp' in GENERATED and 'daybed' in GENERATED else (5.0, -4.3)), 1.35)   # clear of the daybed's shell
 
 for i, (x, y, r) in enumerate(((3.2, 3.9, 0.3), (3.85, 3.3, 0.17), (2.75, 3.25, 0.11))):
     L.new_obj('Orb_%d' % i, L.sphere(r, 48, 24), INTERIOR, M['glass'], loc=(x, y, r + 0.012), grp='glass_solid', soft=True)
@@ -302,11 +353,41 @@ def soft_box(w, d, h, b=0.04):
 
 # round daybed in the foreground: seen from above, it frames the lower right of the view
 SOFA = T(3.15, -4.9, 0)
-place('DaybedPlinth', L.cyl(0.98, 0.07, 0.006, 72), M['rubber'], SOFA, INTERIOR, 'interior', 'room')
-place('DaybedBase', L.cyl(1.1, 0.15, 0.02, 96), M['plaster'], SOFA @ T(0, 0, 0.07), INTERIOR, 'interior', 'room')
-place('DaybedCushion', L.cyl(1.06, 0.2, 0.085, 96), M['fabric'], SOFA @ T(0, 0, 0.22), INTERIOR, 'interior', 'room', soft=True)
-place('DaybedPillowA', soft_box(0.5, 0.46, 0.15, 0.05), M['fabric_dark'], SOFA @ T(-0.3, 0.42, 0.49) @ Rz(0.5) @ Rx(0.12), INTERIOR, 'interior', 'room', subsurf=2)
-place('DaybedPillowB', soft_box(0.42, 0.4, 0.13, 0.05), M['fabric'], SOFA @ T(0.12, 0.55, 0.5) @ Rz(-0.25) @ Rx(-0.2), INTERIOR, 'interior', 'room', subsurf=2)
+
+
+def generated_daybed():
+    """The shell daybed with its two cushions and folded throw. The model's open side is +X."""
+    base = SOFA @ Rz(DAYBED_YAW)
+    ob, _, _ = G.import_model('daybed', 'body', INTERIOR, rough=0.85)
+    G.drop_specks(ob)
+    G.fit(ob, depth=1.9)
+    G.reduce(ob, 9000)
+    ob.name = ob.data.name = 'Daybed'
+    ob.matrix_world = base
+    ob['grp'], ob['ao'] = 'interior', 'room'
+    parts, _, _ = G.import_model('daybed', 'parts', INTERIOR, texture=512, rough=0.9)
+    seat = 0.41
+    # laid out in the model as: large cushion, small cushion, throw
+    spots = (T(-0.42, 0.22, seat + 0.2) @ Rz(0.25) @ Ry(radians(58)),
+             T(-0.12, -0.1, seat + 0.1) @ Rz(-0.2) @ Ry(radians(32)),
+             T(0.4, -0.38, seat) @ Rz(0.5))
+    for cushion, spot, name in zip(G.split_along(parts, 1, 3, INTERIOR), spots, ('DaybedCushionA', 'DaybedCushionB', 'DaybedThrow')):
+        G.fit(cushion, scale=1.6)
+        G.reduce(cushion, 1500)
+        cushion.name = cushion.data.name = name
+        cushion.matrix_world = base @ spot
+        cushion['grp'], cushion['ao'] = 'interior', 'room'
+
+
+DAYBED_YAW = radians(-140)
+if 'daybed' in GENERATED:
+    generated_daybed()
+else:
+    place('DaybedPlinth', L.cyl(0.98, 0.07, 0.006, 72), M['rubber'], SOFA, INTERIOR, 'interior', 'room')
+    place('DaybedBase', L.cyl(1.1, 0.15, 0.02, 96), M['plaster'], SOFA @ T(0, 0, 0.07), INTERIOR, 'interior', 'room')
+    place('DaybedCushion', L.cyl(1.06, 0.2, 0.085, 96), M['fabric'], SOFA @ T(0, 0, 0.22), INTERIOR, 'interior', 'room', soft=True)
+    place('DaybedPillowA', soft_box(0.5, 0.46, 0.15, 0.05), M['fabric_dark'], SOFA @ T(-0.3, 0.42, 0.49) @ Rz(0.5) @ Rx(0.12), INTERIOR, 'interior', 'room', subsurf=2)
+    place('DaybedPillowB', soft_box(0.42, 0.4, 0.13, 0.05), M['fabric'], SOFA @ T(0.12, 0.55, 0.5) @ Rz(-0.25) @ Rx(-0.2), INTERIOR, 'interior', 'room', subsurf=2)
 
 # side table with glass books and a cup
 TABLE = SOFA @ T(-1.5, -0.25, 0)
@@ -538,6 +619,56 @@ def crt_back(key, head, grp, W, H, depth, length=0.24, shrink=0.42):
         L.new_obj('Fin_%s_%d' % (key, i), L.box(0.004, 0.09, 0.11, 0.001, 1), TERMS, M['alu'], loc=(-0.06 + i * 0.03, depth / 2 + length * 0.45, -0.06), parent=head, grp=grp)
 
 
+def generated_terminal_game(root, top):
+    """The arch terminal, its keyboard and its game pad. The grey face the concept left for the display is found
+    on the model and a clean screen is set just in front of it; the knob takes the accent colour of the work."""
+    key, grp = 'game', 'term_game'
+    back = 0.13                                     # how far behind the desk's middle the body stands
+    ob, _, image = G.import_model('terminal-game', 'body', TERMS, soften=0.4)
+    G.to_front_y(ob)
+    G.drop_specks(ob)
+    G.fit(ob, width=1.15)
+    ob.data.transform(Matrix.Diagonal((1, 0.72, 1, 1)))     # the arch is deep; pressed to leave the desk's front free
+    (cx, cy, cz), sw, sh, tilt, grey = G.find_screen(ob, image)
+    centre, _, rgb = G.face_table(ob, image)
+    hsv = G.hsv(rgb)
+    knob = (hsv[:, 0] > 0.42) & (hsv[:, 0] < 0.56) & (hsv[:, 1] > 0.35) & (centre[:, 1] < 0) & (centre[:, 2] < cz)
+    G.set_material(ob, knob, M['accent_' + key])
+    G.set_material(ob, grey, M['rubber'])           # what shows around the screen reads as its dark surround
+    G.reduce(ob, 10000)
+    ob.name = ob.data.name = 'Body_' + key
+    ob.parent = root
+    ob.location = (0, back, top)
+    ob['grp'], ob['ao'] = grp, 'terms'
+
+    # a little smaller than the face it covers and clear of the frame's uneven inner edge
+    sw, sh = sw * 0.97, sh * 0.96
+    head = L.empty('Head_' + key, TERMS, loc=(cx, back + cy - 0.012, top + cz), rot=(-tilt, 0, 0), parent=root)
+    bm = bmesh.new()
+    uvl = bm.loops.layers.uv.new('UVMap')
+    pts = L.rrect(sw, sh, 0.03, 6)
+    f = bm.faces.new([bm.verts.new((x, 0, z)) for x, z in pts])
+    for loop, (x, z) in zip(f.loops, pts):
+        loop[uvl].uv = (x / sw + 0.5, z / sh + 0.5)
+    scr = L.new_obj('Screen_' + key, bm, TERMS, M['screen_' + key], parent=head, grp='screen', recalc=False)
+    if scr.data.polygons[0].normal.y > 0:
+        scr.data.flip_normals()
+
+    parts, _, _ = G.import_model('terminal-game', 'parts', TERMS, texture=512, soften=0.4)
+    G.to_front_y(parts)
+    pieces = sorted(G.split_along(parts, 0, 2, TERMS), key=lambda o: -(G.bounds(o)[1].x - G.bounds(o)[0].x))
+    for piece, name, width, faces, loc, yaw in zip(pieces, ('Keyboard_', 'Pad_'), (0.44, 0.19), (5000, 2000),
+                                                   ((-0.12, -0.27, top), (0.47, -0.25, top)), (0.0, -0.3)):
+        G.fit(piece, width=width)
+        G.reduce(piece, faces)
+        piece.name = piece.data.name = name + key
+        piece.parent = root
+        piece.location = loc
+        piece.rotation_euler = (0, 0, yaw)
+        piece['grp'], piece['ao'] = grp, 'terms'
+    return sw, sh, 0.0
+
+
 def build_game(root):
     key, grp = 'game', 'term_game'
     top = 0.72
@@ -547,24 +678,27 @@ def build_game(root):
         L.new_obj('DeskLeg_game_%d' % s, L.slab_y(0.66, top - 0.06, 0.03, 0.02, 0.004), TERMS, M['frost'], loc=(s * 0.7, 0, (top - 0.06) / 2 + 0.012), rot=(0, 0, pi / 2), parent=root, grp='glass_solid')
         for z in (0.006, top - 0.048):
             L.new_obj('DeskShoe_game_%d_%d' % (s, int(z * 100)), L.box(0.05, 0.68, 0.012, 0.003, 1), TERMS, M['alu'], loc=(s * 0.7, 0, z), parent=root, grp=grp, ao='terms')
-    W, H, chin, depth = 0.74, 0.62, 0.062, 0.05
-    pedestal(key, root, grp, 0, 0.1, top, 0.085)
-    head, scr = display(key, root, grp, (0, 0.085, top + 0.105 + H / 2), 0.1, W, H, chin, depth, 0.05)
-    crt_back(key, head, grp, W, H, depth, 0.26)
-    # carry handle
-    handle = L.bezier((-0.17, 0.06, H / 2 - 0.004), (-0.17, 0.06, H / 2 + 0.085), (0.17, 0.06, H / 2 + 0.085), (0.17, 0.06, H / 2 - 0.004), 24)
-    L.new_obj('Handle_game', L.tube(handle, 0.011, 12), TERMS, M['alu'], parent=head, grp=grp)
-    for s in (-1, 1):
-        L.new_obj('HandleLug_game_%d' % s, L.cyl(0.02, 0.012, 0.003, 20), TERMS, M['ceramic'], loc=(s * 0.17, 0.06, H / 2 - 0.004), parent=head, grp=grp)
-    keyboard(key, root, grp, -0.05, -0.2, top, 0.0)
-    nameplate(key, root, grp, -0.68, -0.3, top, 0.2)
+    nameplate(key, root, grp, -0.74 if 'terminal-game' in GENERATED else -0.68, -0.3, top, 0.2)
     signpost(key, root, grp, 1.08, -0.5, -0.12)
-    # game pad
-    pad = L.empty('Pad_game', TERMS, loc=(0.52, -0.2, top), rot=(0, 0, -0.25), parent=root)
-    L.new_obj('PadBody_game', L.slab_z(0.16, 0.085, 0.024, 0.036, 0.008), TERMS, M['ceramic'], loc=(0, 0, 0.012), parent=pad, grp=grp, ao='terms')
-    for s in (-1, 1):
-        L.new_obj('PadStick_game_%d' % s, L.cyl(0.011, 0.012, 0.003, 20), TERMS, M['rubber'], loc=(s * 0.045, -0.006, 0.024), parent=pad, grp=grp)
-    L.new_obj('PadKey_game', L.cyl(0.007, 0.004, 0.001, 16), TERMS, M['accent_game'], loc=(0, 0.018, 0.024), parent=pad, grp=grp)
+    if 'terminal-game' in GENERATED:
+        scr = generated_terminal_game(root, top)
+    else:
+        W, H, chin, depth = 0.74, 0.62, 0.062, 0.05
+        pedestal(key, root, grp, 0, 0.1, top, 0.085)
+        head, scr = display(key, root, grp, (0, 0.085, top + 0.105 + H / 2), 0.1, W, H, chin, depth, 0.05)
+        crt_back(key, head, grp, W, H, depth, 0.26)
+        # carry handle
+        handle = L.bezier((-0.17, 0.06, H / 2 - 0.004), (-0.17, 0.06, H / 2 + 0.085), (0.17, 0.06, H / 2 + 0.085), (0.17, 0.06, H / 2 - 0.004), 24)
+        L.new_obj('Handle_game', L.tube(handle, 0.011, 12), TERMS, M['alu'], parent=head, grp=grp)
+        for s in (-1, 1):
+            L.new_obj('HandleLug_game_%d' % s, L.cyl(0.02, 0.012, 0.003, 20), TERMS, M['ceramic'], loc=(s * 0.17, 0.06, H / 2 - 0.004), parent=head, grp=grp)
+        keyboard(key, root, grp, -0.05, -0.2, top, 0.0)
+        # game pad
+        pad = L.empty('Pad_game', TERMS, loc=(0.52, -0.2, top), rot=(0, 0, -0.25), parent=root)
+        L.new_obj('PadBody_game', L.slab_z(0.16, 0.085, 0.024, 0.036, 0.008), TERMS, M['ceramic'], loc=(0, 0, 0.012), parent=pad, grp=grp, ao='terms')
+        for s in (-1, 1):
+            L.new_obj('PadStick_game_%d' % s, L.cyl(0.011, 0.012, 0.003, 20), TERMS, M['rubber'], loc=(s * 0.045, -0.006, 0.024), parent=pad, grp=grp)
+        L.new_obj('PadKey_game', L.cyl(0.007, 0.004, 0.001, 16), TERMS, M['accent_game'], loc=(0, 0.018, 0.024), parent=pad, grp=grp)
     # stool
     st = L.empty('Stool_game', TERMS, loc=(0.25, -0.95, 0), parent=root)
     L.new_obj('StoolFoot_game', L.lathe([(0, 0), (0.2, 0), (0.205, 0.006), (0.2, 0.014), (0.06, 0.024), (0.022, 0.06), (0.022, 0.4), (0, 0.4)], 48), TERMS, M['alu'], parent=st, grp='interior', ao='room', angle=50)

@@ -39,18 +39,28 @@ function mixHex(a, b, t) {
 export async function createRoom({ renderer, scene, camera, works, order, onProgress }) {
   const loader = new GLTFLoader()
   const tex = new THREE.TextureLoader()
-  const [gltf, aoRoom, aoTerms, aoFloor, wood] = await Promise.all([
+  // Colour textures come as files of their own (see scripts/optimize-space.mjs). Their names are listed beside
+  // the model, so they are fetched while the model is still coming in.
+  const loadMaps = (files) => Promise.all(files.map(async (file) => [file, await tex.loadAsync(ASSETS + file)]))
+  const listed = fetch(ASSETS + 'space-textures.json').then((r) => (r.ok ? r.json() : [])).catch(() => []).then(loadMaps)
+  const [gltf, aoRoom, aoTerms, aoFloor, early] = await Promise.all([
     loader.loadAsync(ASSETS + 'space.glb', (e) => onProgress?.(e.loaded, e.lengthComputable ? e.total : 0)),
     tex.loadAsync(ASSETS + 'ao_room.webp'),
     tex.loadAsync(ASSETS + 'ao_terms.webp'),
     tex.loadAsync(ASSETS + 'ao_floor.webp'),
-    tex.loadAsync(ASSETS + 'wood_ash.webp'),
+    listed,
   ])
   for (const t of [aoRoom, aoTerms]) { t.flipY = false; t.channel = 1 }   // glTF UV convention, second UV set
   const maxAniso = renderer.capabilities.getMaxAnisotropy()
   aoFloor.anisotropy = Math.min(8, maxAniso)
-  // the wood grain comes as a file of its own (see scripts/optimize-space.mjs) and is put back on its material here
-  wood.flipY = false; wood.colorSpace = THREE.SRGBColorSpace; wood.wrapS = wood.wrapT = THREE.RepeatWrapping; wood.anisotropy = Math.min(8, maxAniso)
+  // Each material names its texture; they are put back here: the wood grain and the painted surfaces of
+  // generated assets. A texture the list did not name is fetched now.
+  const mapped = new Map()
+  gltf.scene.traverse((o) => { if (o.isMesh && o.material.userData.map) mapped.set(o.material, o.material.userData.map) })
+  const maps = new Map(early)
+  for (const entry of await loadMaps([...new Set(mapped.values())].filter((file) => !maps.has(file)))) maps.set(...entry)
+  for (const t of maps.values()) { t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(8, maxAniso) }
+  for (const [material, file] of mapped) { material.map = maps.get(file); material.needsUpdate = true }
 
   const room = new THREE.Group()
   room.add(gltf.scene)
@@ -139,7 +149,8 @@ void main(){
     if (!cloneCache.has(key)) {
       const m = material.clone()
       m.aoMap = map
-      m.aoMapIntensity = 1.0
+      // generated assets carry their own painted shading; the baked AO only grounds them
+      m.aoMapIntensity = material.name.startsWith('Gen_') ? 0.45 : 1.0
       cloneCache.set(key, m)
     }
     return cloneCache.get(key)
@@ -152,7 +163,6 @@ void main(){
     o.receiveShadow = true
     const termKey = name.includes('_') ? name.split('_')[1] : null
     const work = termKey && works[termKey]
-    if (name === 'Wood' && !o.material.map) { o.material.map = wood; o.material.needsUpdate = true }
     // cloth sheen is a faint effect on a few cushions; without it they share the program of the other surfaces
     if (o.material.sheen) o.material.sheen = 0
     if (group === 'Floor') {
