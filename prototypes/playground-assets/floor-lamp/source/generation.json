@@ -1,0 +1,25 @@
+{
+  "note": "The PNG originals of the inputs were uploaded; the WebP copies in adopted/ are what is kept.",
+  "settings": {
+    "service": "Tripo Studio",
+    "family": "hd",
+    "model_version": "v3.1-20260211",
+    "texture": true,
+    "texture_quality": "standard",
+    "delight": true,
+    "pbr": false,
+    "submitted": "2026-11-29"
+  },
+  "generations": [
+    {
+      "part": "lamp",
+      "method": "image_to_model",
+      "inputs": [
+        "adopted/floor-lamp_concept.webp"
+      ],
+      "face_limit": 100000,
+      "task_id": "01a2294a-7d4c-7e00-812c-afc2aaece96c",
+      "model_id": "01a2294b-372a-7b96-abcb-e6a75a55cf98"
+    }
+  ]
+}
