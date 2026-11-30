@@ -459,7 +459,7 @@ def scattered(asset, name, faces, texture=512):
     ob, _, _ = G.import_model(asset, asset, PLANTS, texture=texture, rough=0.8)
     G.drop_specks(ob, 0.01)
     G.fit(ob, height=1.0)
-    G.reduce(ob, faces)
+    G.reduce(ob, faces, angle=80.0)      # shaded soft: fewer vertices are doubled, and it is set out many times
     me = ob.data
     me.name = name
     bpy.data.objects.remove(ob)
@@ -476,7 +476,7 @@ def scatter(me, name, matrix):
 
 def generated_vines():
     """The hanging vines: one generated strand with clusters of leaves, hung 22 times at different lengths."""
-    me = scattered('vine', 'Vine', 1200)
+    me = scattered('vine', 'Vine', 700)
     co = np.empty(len(me.vertices) * 3, dtype=np.float32)
     me.vertices.foreach_get('co', co)
     co = co.reshape(-1, 3)
@@ -568,7 +568,7 @@ else:
 
 def generated_grass():
     """The planter grass: one generated tuft with ears, set out 14 times along each strip."""
-    me = scattered('grass', 'Grass', 420)
+    me = scattered('grass', 'Grass', 260)
     for n, (x, y) in enumerate(PLANTERS):
         for i in range(14):
             at = (x + rng.uniform(-0.08, 0.08), y - 2.1 + 4.2 * (i + rng.uniform(0.2, 0.8)) / 14, Z0 + 0.02)
