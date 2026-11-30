@@ -1,6 +1,6 @@
 """Builds every asset of the Pirafu2411 Playground space and saves build/playground.blend.
 
-    blender --background --factory-startup --python build_scene.py [-- --generated terminal-game,floor-lamp,daybed]
+    blender --background --factory-startup --python build_scene.py [-- --generated terminal-game,floor-lamp,daybed,...]
 
 --generated names the assets to take from generated models (prototypes/playground-assets) instead of building
 them here. Without it everything is built from the functions below.
@@ -29,7 +29,9 @@ import generated as G  # noqa: E402
 
 ARGV = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 GENERATED = set(ARGV[ARGV.index('--generated') + 1].split(',')) if '--generated' in ARGV else set()
-GEN_PARTS = {'terminal-game': ('body', 'parts'), 'floor-lamp': ('lamp',), 'daybed': ('body', 'parts')}
+GEN_PARTS = {'terminal-game': ('body', 'parts'), 'terminal-tool': ('body', 'parts'), 'terminal-experiment': ('body', 'parts'),
+             'terminal-media': ('body',), 'floor-lamp': ('lamp',), 'daybed': ('body', 'parts'),
+             'desk-game': ()}          # the desk is modelled here, from its adopted concept; it needs no generated model
 for asset in GENERATED:
     if asset not in GEN_PARTS:
         raise SystemExit('unknown generated asset: ' + asset)
@@ -54,6 +56,8 @@ M['ceramic'] = L.mat('Ceramic', '#f7f6f2', rough=0.2, coat=0.6)              # t
 M['alu'] = L.mat('Aluminum', '#c9d0d8', rough=0.27, metal=1.0)
 M['champagne'] = L.mat('Champagne', '#d9c7a3', rough=0.3, metal=1.0)
 M['rubber'] = L.mat('Rubber', '#39434f', rough=0.7)
+M['cream'] = L.mat('Cream', '#f3e6d0', rough=0.6)                          # painted legs of the playroom desk
+M['coral'] = L.mat('Coral', '#ee8a72', rough=0.55)
 M['keycap'] = L.mat('Keycap', '#e3e9f0', rough=0.48)
 M['ink'] = L.mat('Ink', '#5c6878', rough=0.6)                                # engraved lettering
 M['glass'] = L.mat('GlassClear', '#ffffff', rough=0.02, transmission=1.0, ior=1.5)
@@ -619,23 +623,36 @@ def crt_back(key, head, grp, W, H, depth, length=0.24, shrink=0.42):
         L.new_obj('Fin_%s_%d' % (key, i), L.box(0.004, 0.09, 0.11, 0.001, 1), TERMS, M['alu'], loc=(-0.06 + i * 0.03, depth / 2 + length * 0.45, -0.06), parent=head, grp=grp)
 
 
-def generated_terminal_game(root, top):
-    """The arch terminal, its keyboard and its game pad. The grey face the concept left for the display is found
-    on the model and a clean screen is set just in front of it; the knob takes the accent colour of the work."""
-    key, grp = 'game', 'term_game'
-    back = 0.13                                     # how far behind the desk's middle the body stands
-    ob, _, image = G.import_model('terminal-game', 'body', TERMS, soften=0.4)
+ACCENT_HUES = {
+    'teal': lambda h: (h[:, 0] > 0.42) & (h[:, 0] < 0.56) & (h[:, 1] > 0.35),
+    'blue': lambda h: (h[:, 0] > 0.56) & (h[:, 0] < 0.70) & (h[:, 1] > 0.6) & (h[:, 2] > 0.5),
+    'yellow': lambda h: (h[:, 0] > 0.08) & (h[:, 0] < 0.17) & (h[:, 1] > 0.6) & (h[:, 2] > 0.7),
+}
+
+
+def generated_terminal(key, asset, root, top, accent, faces, pieces, width=None, height=None, squash=1.0, back=0.1,
+                       soften=0.0, accent_where=None):
+    """A terminal taken from a generated model, with the things that lie on the desk before it.
+
+    The grey face the concept left for the display is found on the model and a clean screen is set just in front
+    of it. Faces of the concept's accent colour take the accent material, which the room dyes in the colour of the
+    work on show. `pieces` lists what lies before the terminal, widest first: (name, width, faces, (x, y), yaw).
+    """
+    grp = 'term_' + key
+    ob, _, image = G.import_model(asset, 'body', TERMS, soften=soften)
     G.to_front_y(ob)
     G.drop_specks(ob)
-    G.fit(ob, width=1.15)
-    ob.data.transform(Matrix.Diagonal((1, 0.72, 1, 1)))     # the arch is deep; pressed to leave the desk's front free
+    G.fit(ob, width=width, height=height)
+    if squash != 1.0:
+        ob.data.transform(Matrix.Diagonal((1, squash, 1, 1)))     # pressed front to back, to leave the desk's front free
     (cx, cy, cz), sw, sh, tilt, grey = G.find_screen(ob, image)
     centre, _, rgb = G.face_table(ob, image)
-    hsv = G.hsv(rgb)
-    knob = (hsv[:, 0] > 0.42) & (hsv[:, 0] < 0.56) & (hsv[:, 1] > 0.35) & (centre[:, 1] < 0) & (centre[:, 2] < cz)
-    G.set_material(ob, knob, M['accent_' + key])
+    mark = ACCENT_HUES[accent](G.hsv(rgb))
+    if accent_where:
+        mark &= accent_where(centre, cz)
+    G.set_material(ob, mark, M['accent_' + key])
     G.set_material(ob, grey, M['rubber'])           # what shows around the screen reads as its dark surround
-    G.reduce(ob, 10000)
+    G.reduce(ob, faces)
     ob.name = ob.data.name = 'Body_' + key
     ob.parent = root
     ob.location = (0, back, top)
@@ -654,30 +671,62 @@ def generated_terminal_game(root, top):
     if scr.data.polygons[0].normal.y > 0:
         scr.data.flip_normals()
 
-    parts, _, _ = G.import_model('terminal-game', 'parts', TERMS, texture=512, soften=0.4)
-    G.to_front_y(parts)
-    pieces = sorted(G.split_along(parts, 0, 2, TERMS), key=lambda o: -(G.bounds(o)[1].x - G.bounds(o)[0].x))
-    for piece, name, width, faces, loc, yaw in zip(pieces, ('Keyboard_', 'Pad_'), (0.44, 0.19), (5000, 2000),
-                                                   ((-0.12, -0.27, top), (0.47, -0.25, top)), (0.0, -0.3)):
-        G.fit(piece, width=width)
-        G.reduce(piece, faces)
-        piece.name = piece.data.name = name + key
-        piece.parent = root
-        piece.location = loc
-        piece.rotation_euler = (0, 0, yaw)
-        piece['grp'], piece['ao'] = grp, 'terms'
+    if pieces and G.available(asset, ('parts',)):
+        parts, _, _ = G.import_model(asset, 'parts', TERMS, texture=512, soften=soften)
+        G.to_front_y(parts)
+        found = sorted(G.split_along(parts, 0, len(pieces), TERMS), key=lambda o: -(G.bounds(o)[1].x - G.bounds(o)[0].x))
+        for piece, (name, piece_width, piece_faces, (x, y), yaw) in zip(found, pieces):
+            G.fit(piece, width=piece_width)
+            G.reduce(piece, piece_faces)
+            piece.name = piece.data.name = '%s_%s' % (name, key)
+            piece.parent = root
+            piece.location = (x, y, top)
+            piece.rotation_euler = (0, 0, yaw)
+            piece['grp'], piece['ao'] = grp, 'terms'
     return sw, sh, 0.0
+
+
+def playroom_desk(root, top):
+    """The GAME desk and stool, modelled from the adopted concept: a rounded timber top on four thick round legs.
+    Built here and not generated, because the top has to be flat and at an exact height."""
+    grp = 'term_game'
+    ob = L.new_obj('DeskTop_game', L.slab_z(1.7, 0.82, 0.06, 0.11, 0.018), TERMS, M['wood'], loc=(0, 0, top - 0.03), parent=root, grp=grp, ao='terms')
+    box_uv(ob, 0.9)
+    L.new_obj('DeskApron_game', L.slab_z(1.6, 0.72, 0.05, 0.09, 0.012), TERMS, M['cream'], loc=(0, 0, top - 0.085), parent=root, grp=grp, ao='terms')
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = sx * 0.71, sy * 0.27
+            L.new_obj('DeskLeg_game_%d_%d' % (sx, sy), L.cyl(0.075, top - 0.14, 0.012, 32), TERMS, M['cream'], loc=(x, y, 0.03), parent=root, grp=grp, ao='terms')
+            L.new_obj('DeskFoot_game_%d_%d' % (sx, sy), L.cyl(0.078, 0.034, 0.012, 32), TERMS, M['coral'], loc=(x, y, 0), parent=root, grp=grp, ao='terms')
+    st = L.empty('Stool_game', TERMS, loc=(0.25, -0.95, 0), parent=root)
+    ob = L.new_obj('StoolSeat_game', L.cyl(0.2, 0.06, 0.022, 48), TERMS, M['wood'], loc=(0, 0, 0.38), parent=st, grp='interior', ao='room')
+    box_uv(ob, 0.9)
+    for k in range(3):
+        a = radians(90 + 120 * k)
+        up, down = (cos(a) * 0.1, sin(a) * 0.1, 0.39), (cos(a) * 0.17, sin(a) * 0.17, 0.03)
+        L.new_obj('StoolLeg_game_%d' % k, L.tube([down, up], 0.042, 16), TERMS, M['cream'], parent=st, grp='interior', ao='room')
+        L.new_obj('StoolFoot_game_%d' % k, L.cyl(0.045, 0.034, 0.01, 24), TERMS, M['coral'], loc=(down[0], down[1], 0), parent=st, grp='interior', ao='room')
+
+
+def generated_terminal_game(root, top):
+    return generated_terminal(
+        'game', 'terminal-game', root, top, accent='teal', faces=10000, width=1.15, squash=0.72, back=0.13, soften=0.4,
+        accent_where=lambda centre, cz: (centre[:, 1] < 0) & (centre[:, 2] < cz),     # the knob, not the vents on the back
+        pieces=(('Keyboard', 0.44, 5000, (-0.12, -0.27), 0.0), ('Pad', 0.19, 2000, (0.47, -0.25), -0.3)))
 
 
 def build_game(root):
     key, grp = 'game', 'term_game'
     top = 0.72
-    # desk: white top carried by two thick frosted panels
-    L.new_obj('DeskTop_game', L.slab_z(1.7, 0.82, 0.042, 0.05, 0.008), TERMS, M['steel'], loc=(0, 0, top - 0.021), parent=root, grp=grp, ao='terms')
-    for s in (-1, 1):
-        L.new_obj('DeskLeg_game_%d' % s, L.slab_y(0.66, top - 0.06, 0.03, 0.02, 0.004), TERMS, M['frost'], loc=(s * 0.7, 0, (top - 0.06) / 2 + 0.012), rot=(0, 0, pi / 2), parent=root, grp='glass_solid')
-        for z in (0.006, top - 0.048):
-            L.new_obj('DeskShoe_game_%d_%d' % (s, int(z * 100)), L.box(0.05, 0.68, 0.012, 0.003, 1), TERMS, M['alu'], loc=(s * 0.7, 0, z), parent=root, grp=grp, ao='terms')
+    if 'desk-game' in GENERATED:
+        playroom_desk(root, top)
+    else:
+        # desk: white top carried by two thick frosted panels
+        L.new_obj('DeskTop_game', L.slab_z(1.7, 0.82, 0.042, 0.05, 0.008), TERMS, M['steel'], loc=(0, 0, top - 0.021), parent=root, grp=grp, ao='terms')
+        for s in (-1, 1):
+            L.new_obj('DeskLeg_game_%d' % s, L.slab_y(0.66, top - 0.06, 0.03, 0.02, 0.004), TERMS, M['frost'], loc=(s * 0.7, 0, (top - 0.06) / 2 + 0.012), rot=(0, 0, pi / 2), parent=root, grp='glass_solid')
+            for z in (0.006, top - 0.048):
+                L.new_obj('DeskShoe_game_%d_%d' % (s, int(z * 100)), L.box(0.05, 0.68, 0.012, 0.003, 1), TERMS, M['alu'], loc=(s * 0.7, 0, z), parent=root, grp=grp, ao='terms')
     nameplate(key, root, grp, -0.74 if 'terminal-game' in GENERATED else -0.68, -0.3, top, 0.2)
     signpost(key, root, grp, 1.08, -0.5, -0.12)
     if 'terminal-game' in GENERATED:
@@ -699,10 +748,11 @@ def build_game(root):
         for s in (-1, 1):
             L.new_obj('PadStick_game_%d' % s, L.cyl(0.011, 0.012, 0.003, 20), TERMS, M['rubber'], loc=(s * 0.045, -0.006, 0.024), parent=pad, grp=grp)
         L.new_obj('PadKey_game', L.cyl(0.007, 0.004, 0.001, 16), TERMS, M['accent_game'], loc=(0, 0.018, 0.024), parent=pad, grp=grp)
-    # stool
-    st = L.empty('Stool_game', TERMS, loc=(0.25, -0.95, 0), parent=root)
-    L.new_obj('StoolFoot_game', L.lathe([(0, 0), (0.2, 0), (0.205, 0.006), (0.2, 0.014), (0.06, 0.024), (0.022, 0.06), (0.022, 0.4), (0, 0.4)], 48), TERMS, M['alu'], parent=st, grp='interior', ao='room', angle=50)
-    L.new_obj('StoolSeat_game', L.cyl(0.19, 0.075, 0.03, 48), TERMS, M['fabric'], loc=(0, 0, 0.4), parent=st, grp='interior', ao='room', soft=True)
+    if 'desk-game' not in GENERATED:
+        # stool
+        st = L.empty('Stool_game', TERMS, loc=(0.25, -0.95, 0), parent=root)
+        L.new_obj('StoolFoot_game', L.lathe([(0, 0), (0.2, 0), (0.205, 0.006), (0.2, 0.014), (0.06, 0.024), (0.022, 0.06), (0.022, 0.4), (0, 0.4)], 48), TERMS, M['alu'], parent=st, grp='interior', ao='room', angle=50)
+        L.new_obj('StoolSeat_game', L.cyl(0.19, 0.075, 0.03, 48), TERMS, M['fabric'], loc=(0, 0, 0.4), parent=st, grp='interior', ao='room', soft=True)
     return scr
 
 
@@ -718,6 +768,13 @@ def build_tool(root):
             L.new_obj('Trestle_tool_%d_%d' % (s, sy), L.tube([(x, sy * 0.36, 0.0), (x, sy * 0.1, apex)], 0.016, 10), TERMS, M['steel'], parent=root, grp=grp, ao='terms')
         L.new_obj('TrestleBar_tool_%d' % s, L.tube([(x, -0.24, 0.33), (x, 0.24, 0.33)], 0.011, 8), TERMS, M['steel'], parent=root, grp=grp)
         L.new_obj('TrestleCap_tool_%d' % s, L.box(0.07, 0.3, 0.02, 0.004, 1), TERMS, M['steel'], loc=(x, 0, apex + 0.008), parent=root, grp=grp, ao='terms')
+    if 'terminal-tool' in GENERATED:
+        nameplate(key, root, grp, -0.9, -0.36, top, 0.15)
+        signpost(key, root, grp, -1.3, -0.52, 0.18)
+        return generated_terminal(
+            key, 'terminal-tool', root, top, accent='blue', faces=9000, width=1.5, back=0.16, soften=0.25,
+            pieces=(('Keyboard', 0.44, 5000, (-0.28, -0.22), 0.0), ('Tablet', 0.32, 1500, (0.3, -0.22), -0.12),
+                    ('Dial', 0.13, 1500, (0.66, -0.24), 0.0)))
     W, H, chin, depth = 1.2, 0.5, 0.05, 0.03
     hz = top + 0.2 + H / 2
     head, scr = display(key, root, grp, (0, 0.12, hz), 0.05, W, H, chin, depth, 0.028)
@@ -747,6 +804,12 @@ def build_experiment(root):
     L.new_obj('TableTop_experiment', L.cyl(0.64, 0.036, 0.008, 80), TERMS, M['steel'], loc=(0, 0, top - 0.036), parent=root, grp=grp, ao='terms')
     L.new_obj('TableColumn_experiment', L.lathe([(0.11, 0.024), (0.075, 0.2), (0.07, top - 0.036)], 40, caps=False), TERMS, M['frost'], parent=root, grp='glass_solid')
     L.new_obj('TableBase_experiment', L.cyl(0.34, 0.024, 0.006, 64), TERMS, M['alu'], parent=root, grp=grp, ao='terms')
+    if 'terminal-experiment' in GENERATED:
+        nameplate(key, root, grp, -0.42, -0.36, top, 0.35)
+        signpost(key, root, grp, -0.95, -0.42, 0.45)
+        return generated_terminal(
+            key, 'terminal-experiment', root, top, accent='blue', faces=11000, height=1.25, squash=0.8, back=0.2, soften=0.25,
+            pieces=(('Keyboard', 0.4, 5000, (-0.05, -0.4), 0.0), ('Key', 0.2, 2500, (0.36, -0.27), -0.35)))
     W, H, chin, depth = 0.56, 0.9, 0.055, 0.045
     pedestal(key, root, grp, 0, 0.12, top, 0.1)
     head, scr = display(key, root, grp, (0, 0.1, top + 0.12 + H / 2), 0.05, W, H, chin, depth, 0.045)
@@ -786,6 +849,12 @@ def build_media(root):
     for sx in (-0.74, 0.74):
         for sy in (-0.18, 0.18):
             L.new_obj('CredenzaFoot_media_%d_%d' % (int(sx * 10), int(sy * 10)), L.cyl(0.022, 0.08, 0.003, 20), TERMS, M['alu'], loc=(sx, sy, 0), parent=root, grp=grp, ao='terms')
+    if 'terminal-media' in GENERATED:
+        nameplate(key, root, grp, -0.74, -0.2, top, 0.1)
+        signpost(key, root, grp, 1.12, -0.42, -0.25)
+        return generated_terminal(
+            key, 'terminal-media', root, top, accent='yellow', faces=8000, width=1.3, squash=0.62, back=0.02, soften=0.25,
+            pieces=(('Speaker', 0.3, 1500, (0.72, -0.08), -0.2),))
     W, H, chin, depth = 1.14, 0.62, 0.05, 0.04
     for s in (-1, 1):
         L.new_obj('Foot_media_%d' % s, L.slab_z(0.045, 0.24, 0.012, 0.02, 0.003), TERMS, M['alu'], loc=(s * 0.34, 0.03, top + 0.006), parent=root, grp=grp, ao='terms')

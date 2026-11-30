@@ -1,0 +1,38 @@
+{
+  "note": "The PNG originals of the inputs were uploaded; the WebP copies in adopted/ are what is kept.",
+  "settings": {
+    "service": "Tripo Studio",
+    "family": "hd",
+    "model_version": "v3.1-20260211",
+    "texture": true,
+    "texture_quality": "standard",
+    "delight": true,
+    "pbr": false,
+    "submitted": "2026-11-30"
+  },
+  "generations": [
+    {
+      "part": "body",
+      "method": "multiview_to_model",
+      "inputs": [
+        "adopted/terminal-tool_front.webp",
+        "adopted/terminal-tool_back.webp",
+        "adopted/terminal-tool_left.webp",
+        "adopted/terminal-tool_right.webp"
+      ],
+      "face_limit": 200000,
+      "task_id": "01a22c91-5283-77e5-a1b8-678275865bf9",
+      "model_id": "01a22c93-3058-735a-8661-344c061e380b"
+    },
+    {
+      "part": "keyboard, pen tablet and dial",
+      "method": "image_to_model",
+      "inputs": [
+        "adopted/terminal-tool_parts.webp"
+      ],
+      "face_limit": 100000,
+      "task_id": "01a22c91-6e10-7294-a936-d6cea6254634",
+      "model_id": "01a22c93-076e-7540-96ed-3fc67f5d8c07"
+    }
+  ]
+}
