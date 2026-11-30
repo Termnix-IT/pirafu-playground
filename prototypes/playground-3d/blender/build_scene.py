@@ -31,7 +31,7 @@ ARGV = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 GENERATED = set(ARGV[ARGV.index('--generated') + 1].split(',')) if '--generated' in ARGV else set()
 GEN_PARTS = {'terminal-game': ('body', 'parts'), 'terminal-tool': ('body', 'parts'), 'terminal-experiment': ('body', 'parts'),
              'terminal-media': ('body',), 'floor-lamp': ('lamp',), 'daybed': ('body', 'parts'),
-             'tree': ('tree',),
+             'tree': ('tree',), 'vine': ('vine',), 'grass': ('grass',),
              # modelled here from their adopted concepts, so they need no generated model
              'desk-game': (), 'desk-tool': (), 'table-experiment': (), 'cabinet-media': (), 'signpost': ()}
 for asset in GENERATED:
@@ -453,32 +453,70 @@ def leaf_object(name, leaves, materials, grp='plants'):
     return L.new_obj(name, bm, PLANTS, materials, grp=grp, angle=80, recalc=False)
 
 
-# hanging vines from the upper left of the vault
-stems = bmesh.new()
-vine_leaves = []
-for i in range(36):
-    t = radians(rng.uniform(113, 148))
-    y = rng.uniform(0.3, 7.6)
-    top = Vector(arch(t, y, -0.08))
-    length = rng.uniform(1.1, 3.9)
-    ph = rng.uniform(0, 6.28)
-    pts = []
-    n = int(length / 0.12) + 2
-    for k in range(n):
-        d = k / (n - 1) * length
-        pts.append(top + Vector((sin(d * 2.2 + ph) * 0.035 * d, cos(d * 1.7 + ph) * 0.03 * d, -d)))
-    L.join_bm(stems, L.tube(pts, 0.0035, 3))
-    d = 0.18
-    while d < length:
-        k = d / length * (n - 1)
-        p = pts[int(k)].lerp(pts[min(n - 1, int(k) + 1)], k - int(k))
-        a = rng.uniform(0, 6.28)
-        size = rng.uniform(0.1, 0.17) * (1.0 - 0.3 * d / length)
-        direction = Vector((cos(a), sin(a), rng.uniform(-0.9, -0.2)))
-        vine_leaves.append((p, direction, (0, 0, 1), size, size * 0.66, rng.randrange(3)))
-        d += rng.uniform(0.035, 0.075)
-L.new_obj('VineStems', stems, PLANTS, M['stem'], grp='plants')
-leaf_object('VineLeaves', vine_leaves, [M['leaf_a'], M['leaf_b'], M['leaf_c']])
+def scattered(asset, name, faces, texture=512):
+    """One generated model, cut down to `faces` triangles, to be set out many times. Returns its mesh, of unit
+    height, standing on z=0 and centred there."""
+    ob, _, _ = G.import_model(asset, asset, PLANTS, texture=texture, rough=0.8)
+    G.drop_specks(ob, 0.01)
+    G.fit(ob, height=1.0)
+    G.reduce(ob, faces)
+    me = ob.data
+    me.name = name
+    bpy.data.objects.remove(ob)
+    return me
+
+
+def scatter(me, name, matrix):
+    o = bpy.data.objects.new(name, me.copy())
+    PLANTS.objects.link(o)
+    o.data.transform(matrix)
+    o['grp'], o['soft'] = 'plants', 1
+    return o
+
+
+def generated_vines():
+    """The hanging vines: one generated strand with clusters of leaves, hung 22 times at different lengths."""
+    me = scattered('vine', 'Vine', 1200)
+    co = np.empty(len(me.vertices) * 3, dtype=np.float32)
+    me.vertices.foreach_get('co', co)
+    co = co.reshape(-1, 3)
+    tip = co[co[:, 2] > 0.96]                       # the strand hangs from the cut end of its stem
+    me.transform(Matrix.Translation((-tip[:, 0].mean(), -tip[:, 1].mean(), -1.0)))
+    for i in range(22):
+        top = Vector(arch(radians(rng.uniform(113, 148)), rng.uniform(0.3, 7.6), -0.08))
+        scatter(me, 'Vine_%d' % i, Matrix.Translation(top) @ Rz(rng.uniform(0, 2 * pi)) @ Matrix.Scale(rng.uniform(1.6, 3.8), 4))
+    bpy.data.meshes.remove(me)
+
+
+if 'vine' in GENERATED:
+    generated_vines()
+else:
+    # hanging vines from the upper left of the vault
+    stems = bmesh.new()
+    vine_leaves = []
+    for i in range(36):
+        t = radians(rng.uniform(113, 148))
+        y = rng.uniform(0.3, 7.6)
+        top = Vector(arch(t, y, -0.08))
+        length = rng.uniform(1.1, 3.9)
+        ph = rng.uniform(0, 6.28)
+        pts = []
+        n = int(length / 0.12) + 2
+        for k in range(n):
+            d = k / (n - 1) * length
+            pts.append(top + Vector((sin(d * 2.2 + ph) * 0.035 * d, cos(d * 1.7 + ph) * 0.03 * d, -d)))
+        L.join_bm(stems, L.tube(pts, 0.0035, 3))
+        d = 0.18
+        while d < length:
+            k = d / length * (n - 1)
+            p = pts[int(k)].lerp(pts[min(n - 1, int(k) + 1)], k - int(k))
+            a = rng.uniform(0, 6.28)
+            size = rng.uniform(0.1, 0.17) * (1.0 - 0.3 * d / length)
+            direction = Vector((cos(a), sin(a), rng.uniform(-0.9, -0.2)))
+            vine_leaves.append((p, direction, (0, 0, 1), size, size * 0.66, rng.randrange(3)))
+            d += rng.uniform(0.035, 0.075)
+    L.new_obj('VineStems', stems, PLANTS, M['stem'], grp='plants')
+    leaf_object('VineLeaves', vine_leaves, [M['leaf_a'], M['leaf_b'], M['leaf_c']])
 
 TREE = Vector((-6.0, 2.2, 0.0))
 
@@ -528,28 +566,41 @@ else:
     L.new_obj('TreeWood', wood, PLANTS, M['bark'], grp='plants')
     leaf_object('TreeLeaves', tree_leaves, [M['olive_a'], M['olive_b']])
 
-# grass tufts in the planter strips
-bm = bmesh.new()
-for x, y in PLANTERS:
-    for i in range(22):
-        base = Vector((x + rng.uniform(-0.18, 0.18), y + rng.uniform(-2.2, 2.2), Z0 + 0.027))
-        for b in range(11):
-            a = rng.uniform(0, 6.28)
-            h = rng.uniform(0.22, 0.52)
-            bend = rng.uniform(0.15, 0.55)
-            d = Vector((cos(a), sin(a), 0))
-            side = Vector((-sin(a), cos(a), 0))
-            prev = None
-            for k in range(5):
-                u = k / 4
-                c = base + d * (bend * u * u * h) + Vector((0, 0, h * (u - 0.25 * u * u)))
-                w = 0.011 * (1 - u) + 0.0008
-                cur = (bm.verts.new(c - side * w), bm.verts.new(c + side * w))
-                if prev:
-                    f = bm.faces.new((prev[0], prev[1], cur[1], cur[0]))
-                    f.material_index = rng.randrange(2)
-                prev = cur
-L.new_obj('Grass', bm, PLANTS, [M['leaf_a'], M['leaf_c']], grp='plants', angle=80, recalc=False)
+def generated_grass():
+    """The planter grass: one generated tuft with ears, set out 14 times along each strip."""
+    me = scattered('grass', 'Grass', 420)
+    for n, (x, y) in enumerate(PLANTERS):
+        for i in range(14):
+            at = (x + rng.uniform(-0.08, 0.08), y - 2.1 + 4.2 * (i + rng.uniform(0.2, 0.8)) / 14, Z0 + 0.02)
+            scatter(me, 'Grass_%d_%d' % (n, i), Matrix.Translation(at) @ Rz(rng.uniform(0, 2 * pi)) @ Matrix.Scale(rng.uniform(0.34, 0.56), 4))
+    bpy.data.meshes.remove(me)
+
+
+if 'grass' in GENERATED:
+    generated_grass()
+else:
+    # grass tufts in the planter strips
+    bm = bmesh.new()
+    for x, y in PLANTERS:
+        for i in range(22):
+            base = Vector((x + rng.uniform(-0.18, 0.18), y + rng.uniform(-2.2, 2.2), Z0 + 0.027))
+            for b in range(11):
+                a = rng.uniform(0, 6.28)
+                h = rng.uniform(0.22, 0.52)
+                bend = rng.uniform(0.15, 0.55)
+                d = Vector((cos(a), sin(a), 0))
+                side = Vector((-sin(a), cos(a), 0))
+                prev = None
+                for k in range(5):
+                    u = k / 4
+                    c = base + d * (bend * u * u * h) + Vector((0, 0, h * (u - 0.25 * u * u)))
+                    w = 0.011 * (1 - u) + 0.0008
+                    cur = (bm.verts.new(c - side * w), bm.verts.new(c + side * w))
+                    if prev:
+                        f = bm.faces.new((prev[0], prev[1], cur[1], cur[0]))
+                        f.material_index = rng.randrange(2)
+                    prev = cur
+    L.new_obj('Grass', bm, PLANTS, [M['leaf_a'], M['leaf_c']], grp='plants', angle=80, recalc=False)
 
 # ---------------------------------------------------------------- terminals
 def keyboard(key, root, grp, x, y, z, yaw=0.0):

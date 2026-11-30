@@ -1,0 +1,25 @@
+{
+  "note": "The PNG original of the input was uploaded; the WebP copy in adopted/ is what is kept.",
+  "settings": {
+    "service": "Tripo Studio",
+    "family": "hd",
+    "model_version": "v3.1-20260211",
+    "texture": true,
+    "texture_quality": "standard",
+    "delight": true,
+    "pbr": false,
+    "submitted": "2026-12-01"
+  },
+  "generations": [
+    {
+      "part": "grass",
+      "method": "image_to_model",
+      "inputs": [
+        "adopted/grass_concept.webp"
+      ],
+      "face_limit": 100000,
+      "task_id": "01a22e1f-2d94-7d1c-95c0-31d3270be55c",
+      "model_id": "01a22e20-4e7d-7bf4-9569-da77aa0043b2"
+    }
+  ]
+}
