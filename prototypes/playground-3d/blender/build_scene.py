@@ -31,7 +31,9 @@ ARGV = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 GENERATED = set(ARGV[ARGV.index('--generated') + 1].split(',')) if '--generated' in ARGV else set()
 GEN_PARTS = {'terminal-game': ('body', 'parts'), 'terminal-tool': ('body', 'parts'), 'terminal-experiment': ('body', 'parts'),
              'terminal-media': ('body',), 'floor-lamp': ('lamp',), 'daybed': ('body', 'parts'),
-             'desk-game': ()}          # the desk is modelled here, from its adopted concept; it needs no generated model
+             'tree': ('tree',),
+             # modelled here from their adopted concepts, so they need no generated model
+             'desk-game': (), 'desk-tool': (), 'table-experiment': (), 'cabinet-media': (), 'signpost': ()}
 for asset in GENERATED:
     if asset not in GEN_PARTS:
         raise SystemExit('unknown generated asset: ' + asset)
@@ -58,6 +60,10 @@ M['champagne'] = L.mat('Champagne', '#d9c7a3', rough=0.3, metal=1.0)
 M['rubber'] = L.mat('Rubber', '#39434f', rough=0.7)
 M['cream'] = L.mat('Cream', '#f3e6d0', rough=0.6)                          # painted legs of the playroom desk
 M['coral'] = L.mat('Coral', '#ee8a72', rough=0.55)
+M['navy'] = L.mat('Navy', '#3d5389', rough=0.55)                           # feet of the workshop desk
+M['mint'] = L.mat('Mint', '#a3cfb8', rough=0.5)                            # column of the laboratory table
+M['copper'] = L.mat('Copper', '#c98a62', rough=0.35, metal=1.0)
+M['lilac'] = L.mat('Lilac', '#aaa4c4', rough=0.95, sheen=0.2)              # cloth fronts of the cinema cabinet
 M['keycap'] = L.mat('Keycap', '#e3e9f0', rough=0.48)
 M['ink'] = L.mat('Ink', '#5c6878', rough=0.6)                                # engraved lettering
 M['glass'] = L.mat('GlassClear', '#ffffff', rough=0.02, transmission=1.0, ior=1.5)
@@ -474,31 +480,53 @@ for i in range(36):
 L.new_obj('VineStems', stems, PLANTS, M['stem'], grp='plants')
 leaf_object('VineLeaves', vine_leaves, [M['leaf_a'], M['leaf_b'], M['leaf_c']])
 
-# olive tree in a ceramic pot
 TREE = Vector((-6.0, 2.2, 0.0))
-pot = [(0, 0), (0.2, 0), (0.225, 0.012), (0.3, 0.5), (0.31, 0.53), (0.285, 0.53), (0.275, 0.5), (0.27, 0.47), (0, 0.47)]
-L.new_obj('TreePot', L.lathe(pot, 56), PLANTS, M['pot'], loc=TREE, grp='interior', ao='room')
-L.new_obj('TreeSoil', L.cyl(0.268, 0.01, 0.002, 40), PLANTS, M['soil'], loc=TREE + Vector((0, 0, 0.462)), grp='interior')
-trunk = L.bezier(TREE + Vector((0, 0, 0.46)), TREE + Vector((0.1, 0.02, 1.1)), TREE + Vector((-0.12, 0.05, 1.7)), TREE + Vector((0.06, 0.0, 2.45)), 24)
-wood = L.tube(trunk, 0.05, 10, taper=lambda u: 1.0 - 0.62 * u)
-tree_leaves = []
-for i in range(9):
-    start = trunk[rng.randrange(12, 24)]
-    a = i * 0.7 + rng.uniform(-0.2, 0.2)
-    reach = rng.uniform(0.55, 0.95)
-    end = start + Vector((cos(a) * reach, sin(a) * reach, rng.uniform(0.25, 0.75)))
-    mid = start.lerp(end, 0.5) + Vector((0, 0, 0.22))
-    branch = L.bezier(start, start.lerp(mid, 0.6), mid, end, 12)
-    L.join_bm(wood, L.tube(branch, 0.016, 6, taper=lambda u: 1.0 - 0.7 * u))
-    for k in range(150):
-        u = rng.uniform(0.2, 1.0)
-        spread = 0.07 + 0.12 * u
-        p = branch[int(u * 12)] + Vector((rng.uniform(-spread, spread), rng.uniform(-spread, spread), rng.uniform(-spread, spread * 1.2)))
-        direction = Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-0.3, 0.9)))
-        size = rng.uniform(0.12, 0.2)
-        tree_leaves.append((p, direction, (0, 0, 1), size, size * 0.32, rng.randrange(2)))
-L.new_obj('TreeWood', wood, PLANTS, M['bark'], grp='plants')
-leaf_object('TreeLeaves', tree_leaves, [M['olive_a'], M['olive_b']])
+
+
+def generated_tree():
+    """The fruit tree in its pot, one generated model. Its foliage is solid clumps, not single leaves.
+    The model is broadest seen from its front (+X), so that side is turned to the lobby."""
+    ob, _, _ = G.import_model('tree', 'tree', PLANTS, rough=0.8)
+    G.drop_specks(ob, 0.01)
+    G.fit(ob, height=2.9)
+    co = np.empty(len(ob.data.vertices) * 3, dtype=np.float32)
+    ob.data.vertices.foreach_get('co', co)
+    co = co.reshape(-1, 3)
+    foot = co[co[:, 2] < 0.3]                       # the crown leans, so the pot is what is centred
+    ob.data.transform(Matrix.Translation((-(foot[:, 0].min() + foot[:, 0].max()) / 2, -(foot[:, 1].min() + foot[:, 1].max()) / 2, 0)))
+    G.reduce(ob, 14000)
+    ob.name = ob.data.name = 'Tree'
+    ob.matrix_world = Matrix.Translation(TREE) @ Rz(radians(-57))
+    ob['grp'], ob['ao'] = 'interior', 'room'
+
+
+if 'tree' in GENERATED:
+    generated_tree()
+else:
+    # olive tree in a ceramic pot
+    pot = [(0, 0), (0.2, 0), (0.225, 0.012), (0.3, 0.5), (0.31, 0.53), (0.285, 0.53), (0.275, 0.5), (0.27, 0.47), (0, 0.47)]
+    L.new_obj('TreePot', L.lathe(pot, 56), PLANTS, M['pot'], loc=TREE, grp='interior', ao='room')
+    L.new_obj('TreeSoil', L.cyl(0.268, 0.01, 0.002, 40), PLANTS, M['soil'], loc=TREE + Vector((0, 0, 0.462)), grp='interior')
+    trunk = L.bezier(TREE + Vector((0, 0, 0.46)), TREE + Vector((0.1, 0.02, 1.1)), TREE + Vector((-0.12, 0.05, 1.7)), TREE + Vector((0.06, 0.0, 2.45)), 24)
+    wood = L.tube(trunk, 0.05, 10, taper=lambda u: 1.0 - 0.62 * u)
+    tree_leaves = []
+    for i in range(9):
+        start = trunk[rng.randrange(12, 24)]
+        a = i * 0.7 + rng.uniform(-0.2, 0.2)
+        reach = rng.uniform(0.55, 0.95)
+        end = start + Vector((cos(a) * reach, sin(a) * reach, rng.uniform(0.25, 0.75)))
+        mid = start.lerp(end, 0.5) + Vector((0, 0, 0.22))
+        branch = L.bezier(start, start.lerp(mid, 0.6), mid, end, 12)
+        L.join_bm(wood, L.tube(branch, 0.016, 6, taper=lambda u: 1.0 - 0.7 * u))
+        for k in range(150):
+            u = rng.uniform(0.2, 1.0)
+            spread = 0.07 + 0.12 * u
+            p = branch[int(u * 12)] + Vector((rng.uniform(-spread, spread), rng.uniform(-spread, spread), rng.uniform(-spread, spread * 1.2)))
+            direction = Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-0.3, 0.9)))
+            size = rng.uniform(0.12, 0.2)
+            tree_leaves.append((p, direction, (0, 0, 1), size, size * 0.32, rng.randrange(2)))
+    L.new_obj('TreeWood', wood, PLANTS, M['bark'], grp='plants')
+    leaf_object('TreeLeaves', tree_leaves, [M['olive_a'], M['olive_b']])
 
 # grass tufts in the planter strips
 bm = bmesh.new()
@@ -562,8 +590,26 @@ def nameplate(key, root, grp, x, y, z, yaw=0.0):
     L.text('PlateText_' + key, LABEL[key], 0.017, TERMS, M['ink'], loc=(0, -0.0022, 0), parent=tilt, grp=grp)
 
 
+def waymark(key, root, grp, x, y, yaw=0.0):
+    """The signpost of the adopted concept: a broad board on a thick timber post, rimmed in the accent colour.
+    The lettering is sized to the board, so that the short names are as large as the board allows."""
+    sp = L.empty('Sign_' + key, TERMS, loc=(x, y, 0), rot=(0, 0, yaw), parent=root)
+    W, H, D, mid = 0.66, 0.27, 0.1, 1.0
+    L.new_obj('SignBase_' + key, L.slab_z(0.3, 0.3, 0.07, 0.06, 0.02), TERMS, M['cream'], loc=(0, 0, 0.035), parent=sp, grp=grp, ao='terms')
+    ob = L.new_obj('SignPost_' + key, L.box(0.075, 0.075, 1.2, 0.012), TERMS, M['wood'], loc=(0, 0, 0.65), parent=sp, grp=grp, ao='terms')
+    box_uv(ob, 0.9)
+    L.new_obj('SignRim_' + key, L.slab_y(W, H, D, 0.075, 0.016), TERMS, M['accent_' + key], loc=(0, 0, mid), parent=sp, grp=grp, ao='terms')
+    L.new_obj('SignPlate_' + key, L.slab_y(W - 0.06, H - 0.06, 0.012, 0.05, 0.004), TERMS, M['cream'], loc=(0, -D / 2 - 0.002, mid), parent=sp, grp=grp)
+    text = L.text('SignText_' + key, LABEL[key], 0.1, TERMS, M['ink'], loc=(0, -D / 2 - 0.0085, mid), parent=sp, grp=grp, spacing=1.15)
+    bpy.context.view_layer.update()
+    text.data.size *= min(1.25, (W - 0.15) / text.dimensions.x)
+
+
 def signpost(key, root, grp, x, y, yaw=0.0):
     """Gallery-style placard on a slim post: the category can be read from across the room."""
+    if 'signpost' in GENERATED:
+        waymark(key, root, grp, x, y, yaw)
+        return
     sp = L.empty('Sign_' + key, TERMS, loc=(x, y, 0), rot=(0, 0, yaw), parent=root)
     w = 0.16 + 0.05 * len(LABEL[key])
     L.new_obj('SignBase_' + key, L.cyl(0.13, 0.014, 0.004, 40), TERMS, M['alu'], parent=sp, grp=grp, ao='terms')
@@ -708,6 +754,73 @@ def playroom_desk(root, top):
         L.new_obj('StoolFoot_game_%d' % k, L.cyl(0.045, 0.034, 0.01, 24), TERMS, M['coral'], loc=(down[0], down[1], 0), parent=st, grp='interior', ao='room')
 
 
+def splayed(w, h, lean, b=0.012):
+    """A square leg standing on z=0 whose top is shifted by `lean` along Y. Top and bottom stay level."""
+    bm = L.box(w, w, h, b)
+    for v in bm.verts:
+        v.co.z += h / 2
+        v.co.y += lean * v.co.z / h
+    return bm
+
+
+def workshop_desk(root, top):
+    """The TOOL desk, modelled from the adopted concept: a timber top on two thick A-shaped trestles.
+    The space between the trestles is left open, so the sea shows through from the lobby."""
+    grp = 'term_tool'
+    ob = L.new_obj('DeskTop_tool', L.slab_z(2.05, 0.9, 0.05, 0.04, 0.012), TERMS, M['wood'], loc=(0, 0, top - 0.025), parent=root, grp=grp, ao='terms')
+    box_uv(ob, 0.9)
+    h, foot, spread, lean = top - 0.1, 0.07, 0.34, 0.24
+    for s in (-1, 1):
+        x = s * 0.8
+        L.new_obj('TrestleRail_tool_%d' % s, L.box(0.12, 0.44, 0.06, 0.012), TERMS, M['cream'], loc=(x, 0, top - 0.08), parent=root, grp=grp, ao='terms')
+        for sy in (-1, 1):
+            L.new_obj('Trestle_tool_%d_%d' % (s, sy), splayed(0.085, h, -sy * lean), TERMS, M['cream'], loc=(x, sy * spread, 0), parent=root, grp=grp, ao='terms')
+            L.new_obj('TrestleFoot_tool_%d_%d' % (s, sy), splayed(0.093, foot, -sy * lean * foot / h, 0.01), TERMS, M['navy'], loc=(x, sy * spread, 0), parent=root, grp=grp, ao='terms')
+        z = 0.3
+        reach = spread - lean * z / h
+        L.new_obj('TrestleBar_tool_%d' % s, L.box(0.035, 2 * reach + 0.13, 0.075, 0.012), TERMS, M['cream'], loc=(x + s * 0.055, 0, z), parent=root, grp=grp, ao='terms')
+        for sy in (-1, 1):
+            L.new_obj('TrestlePin_tool_%d_%d' % (s, sy), L.cyl(0.014, 0.008, 0.002, 16), TERMS, M['champagne'], loc=(x + s * 0.072, sy * reach, z), rot=(0, s * pi / 2, 0), parent=root, grp=grp)
+
+
+def lab_table(root, top):
+    """The EXPERIMENT table, modelled from the adopted concept: a round top on one mint column bound with two
+    copper pipes. Nothing here is translucent, unlike the column it replaces."""
+    grp = 'term_experiment'
+    slab = [(0, top - 0.06), (0.6, top - 0.06), (0.63, top - 0.052), (0.64, top - 0.03), (0.632, top - 0.008), (0.615, top), (0, top)]
+    L.new_obj('TableTop_experiment', L.lathe(slab, 80), TERMS, M['cream'], parent=root, grp=grp, ao='terms', angle=50)
+    L.new_obj('TableBase_experiment', L.cyl(0.42, 0.06, 0.026, 64), TERMS, M['cream'], parent=root, grp=grp, ao='terms')
+    L.new_obj('TableStep_experiment', L.cyl(0.3, 0.035, 0.012, 56), TERMS, M['cream'], loc=(0, 0, 0.055), parent=root, grp=grp, ao='terms')
+    column = [(0, 0.07), (0.25, 0.07), (0.256, 0.08), (0.256, 0.112), (0.246, 0.122), (0.206, 0.128), (0.2, 0.142), (0.2, top - 0.13),
+              (0.214, top - 0.114), (0.254, top - 0.1), (0.26, top - 0.086), (0.26, top - 0.058), (0, top - 0.058)]
+    L.new_obj('TableColumn_experiment', L.lathe(column, 56), TERMS, M['mint'], parent=root, grp=grp, ao='terms', angle=50)
+    for i, z in enumerate((0.37, 0.46)):
+        L.new_obj('TablePipe_experiment_%d' % i, L.torus(0.214, 0.022, 56, 10), TERMS, M['copper'], loc=(0, 0, z), parent=root, grp=grp, soft=True)
+    for i, (a, material) in enumerate(((-pi / 2 - 0.5, M['mint']), (0.6, M['cream']))):
+        L.new_obj('TableClip_experiment_%d' % i, L.box(0.055, 0.075, 0.17, 0.02), TERMS, material, loc=(cos(a) * 0.218, sin(a) * 0.218, 0.415), rot=(0, 0, a), parent=root, grp=grp)
+
+
+def cinema_cabinet(root, top):
+    """The MEDIA cabinet, modelled from the adopted concept: three cloth-fronted doors under a timber top.
+    It stands far from the lobby, so it is drawn with large faces of colour rather than fine detail."""
+    grp = 'term_media'
+    ob = L.new_obj('CredenzaTop_media', L.slab_z(1.8, 0.54, 0.04, 0.05, 0.012), TERMS, M['wood'], loc=(0, 0, top - 0.02), parent=root, grp=grp, ao='terms')
+    box_uv(ob, 0.9)
+    low, high = 0.07, top - 0.04
+    L.new_obj('Credenza_media', L.slab_z(1.74, 0.5, high - low, 0.07, 0.01), TERMS, M['cream'], loc=(0, 0, (low + high) / 2), parent=root, grp=grp, ao='terms')
+    L.new_obj('CredenzaBand_media', L.slab_z(1.752, 0.512, 0.055, 0.075, 0.008), TERMS, M['lilac'], loc=(0, 0, low + 0.0275), parent=root, grp=grp, ao='terms')
+    for sx in (-0.72, 0.72):
+        for sy in (-0.16, 0.16):
+            L.new_obj('CredenzaFoot_media_%d_%d' % (int(sx * 10), int(sy * 10)), L.box(0.12, 0.12, 0.09, 0.03), TERMS, M['cream'], loc=(sx, sy, 0.045), parent=root, grp=grp, ao='terms')
+    door_low, door_high, front = low + 0.07, high - 0.015, -0.25
+    dh, dz = door_high - door_low, (door_low + door_high) / 2
+    for i in (-1, 0, 1):
+        x = i * 0.565
+        L.new_obj('CredenzaDoor_media_%d' % i, L.slab_y(0.545, dh, 0.03, 0.04, 0.008), TERMS, M['cream'], loc=(x, front - 0.004, dz), parent=root, grp=grp, ao='terms')
+        L.new_obj('CredenzaCloth_media_%d' % i, L.slab_y(0.465, dh - 0.08, 0.01, 0.022, 0.003), TERMS, M['lilac'], loc=(x, front - 0.016, dz), parent=root, grp=grp)
+        L.new_obj('CredenzaKnob_media_%d' % i, L.cyl(0.034, 0.04, 0.014, 24), TERMS, M['cream'], loc=(x, front - 0.02, dz), rot=(pi / 2, 0, 0), parent=root, grp=grp)
+
+
 def generated_terminal_game(root, top):
     return generated_terminal(
         'game', 'terminal-game', root, top, accent='teal', faces=10000, width=1.15, squash=0.72, back=0.13, soften=0.4,
@@ -759,18 +872,21 @@ def build_game(root):
 def build_tool(root):
     key, grp = 'tool', 'term_tool'
     top = 0.74
-    ob = L.new_obj('DeskTop_tool', L.slab_z(2.05, 0.9, 0.036, 0.03, 0.006), TERMS, M['wood'], loc=(0, 0, top - 0.018), parent=root, grp=grp, ao='terms')
-    box_uv(ob, 0.9)
-    for s in (-1, 1):                               # trestles
-        x = s * 0.78
-        apex = top - 0.04
-        for sy in (-1, 1):
-            L.new_obj('Trestle_tool_%d_%d' % (s, sy), L.tube([(x, sy * 0.36, 0.0), (x, sy * 0.1, apex)], 0.016, 10), TERMS, M['steel'], parent=root, grp=grp, ao='terms')
-        L.new_obj('TrestleBar_tool_%d' % s, L.tube([(x, -0.24, 0.33), (x, 0.24, 0.33)], 0.011, 8), TERMS, M['steel'], parent=root, grp=grp)
-        L.new_obj('TrestleCap_tool_%d' % s, L.box(0.07, 0.3, 0.02, 0.004, 1), TERMS, M['steel'], loc=(x, 0, apex + 0.008), parent=root, grp=grp, ao='terms')
+    if 'desk-tool' in GENERATED:
+        workshop_desk(root, top)
+    else:
+        ob = L.new_obj('DeskTop_tool', L.slab_z(2.05, 0.9, 0.036, 0.03, 0.006), TERMS, M['wood'], loc=(0, 0, top - 0.018), parent=root, grp=grp, ao='terms')
+        box_uv(ob, 0.9)
+        for s in (-1, 1):                               # trestles
+            x = s * 0.78
+            apex = top - 0.04
+            for sy in (-1, 1):
+                L.new_obj('Trestle_tool_%d_%d' % (s, sy), L.tube([(x, sy * 0.36, 0.0), (x, sy * 0.1, apex)], 0.016, 10), TERMS, M['steel'], parent=root, grp=grp, ao='terms')
+            L.new_obj('TrestleBar_tool_%d' % s, L.tube([(x, -0.24, 0.33), (x, 0.24, 0.33)], 0.011, 8), TERMS, M['steel'], parent=root, grp=grp)
+            L.new_obj('TrestleCap_tool_%d' % s, L.box(0.07, 0.3, 0.02, 0.004, 1), TERMS, M['steel'], loc=(x, 0, apex + 0.008), parent=root, grp=grp, ao='terms')
     if 'terminal-tool' in GENERATED:
         nameplate(key, root, grp, -0.9, -0.36, top, 0.15)
-        signpost(key, root, grp, -1.3, -0.52, 0.18)
+        signpost(key, root, grp, -1.45 if 'signpost' in GENERATED else -1.3, -0.52, 0.18)
         return generated_terminal(
             key, 'terminal-tool', root, top, accent='blue', faces=9000, width=1.5, back=0.16, soften=0.25,
             pieces=(('Keyboard', 0.44, 5000, (-0.28, -0.22), 0.0), ('Tablet', 0.32, 1500, (0.3, -0.22), -0.12),
@@ -801,9 +917,12 @@ def build_tool(root):
 def build_experiment(root):
     key, grp = 'experiment', 'term_experiment'
     top = 0.76
-    L.new_obj('TableTop_experiment', L.cyl(0.64, 0.036, 0.008, 80), TERMS, M['steel'], loc=(0, 0, top - 0.036), parent=root, grp=grp, ao='terms')
-    L.new_obj('TableColumn_experiment', L.lathe([(0.11, 0.024), (0.075, 0.2), (0.07, top - 0.036)], 40, caps=False), TERMS, M['frost'], parent=root, grp='glass_solid')
-    L.new_obj('TableBase_experiment', L.cyl(0.34, 0.024, 0.006, 64), TERMS, M['alu'], parent=root, grp=grp, ao='terms')
+    if 'table-experiment' in GENERATED:
+        lab_table(root, top)
+    else:
+        L.new_obj('TableTop_experiment', L.cyl(0.64, 0.036, 0.008, 80), TERMS, M['steel'], loc=(0, 0, top - 0.036), parent=root, grp=grp, ao='terms')
+        L.new_obj('TableColumn_experiment', L.lathe([(0.11, 0.024), (0.075, 0.2), (0.07, top - 0.036)], 40, caps=False), TERMS, M['frost'], parent=root, grp='glass_solid')
+        L.new_obj('TableBase_experiment', L.cyl(0.34, 0.024, 0.006, 64), TERMS, M['alu'], parent=root, grp=grp, ao='terms')
     if 'terminal-experiment' in GENERATED:
         nameplate(key, root, grp, -0.42, -0.36, top, 0.35)
         signpost(key, root, grp, -0.95, -0.42, 0.45)
@@ -836,19 +955,22 @@ def build_experiment(root):
 def build_media(root):
     key, grp = 'media', 'term_media'
     top = 0.54
-    # low credenza: white body, timber top, slatted front
-    L.new_obj('Credenza_media', L.slab_y(1.76, top - 0.1, 0.5, 0.03, 0.006), TERMS, M['steel'], loc=(0, 0, 0.08 + (top - 0.1) / 2), parent=root, grp=grp, ao='terms')
-    ob = L.new_obj('CredenzaTop_media', L.slab_z(1.8, 0.54, 0.03, 0.03, 0.005), TERMS, M['wood'], loc=(0, 0, top - 0.015), parent=root, grp=grp, ao='terms')
-    box_uv(ob, 0.9)
-    slats = bmesh.new()
-    for i in range(34):
-        bmesh.ops.create_cube(slats, size=1.0, matrix=Matrix.Translation((-0.8 + i * 0.0485, -0.256, 0.08 + (top - 0.13) / 2)) @ Matrix.Diagonal((0.022, 0.014, top - 0.16, 1.0)))
-    L.bevel(slats, slats.edges[:], 0.003, 1)
-    ob = L.new_obj('CredenzaSlats_media', slats, TERMS, M['wood'], parent=root, grp=grp, ao='terms')
-    box_uv(ob, 0.9)
-    for sx in (-0.74, 0.74):
-        for sy in (-0.18, 0.18):
-            L.new_obj('CredenzaFoot_media_%d_%d' % (int(sx * 10), int(sy * 10)), L.cyl(0.022, 0.08, 0.003, 20), TERMS, M['alu'], loc=(sx, sy, 0), parent=root, grp=grp, ao='terms')
+    if 'cabinet-media' in GENERATED:
+        cinema_cabinet(root, top)
+    else:
+        # low credenza: white body, timber top, slatted front
+        L.new_obj('Credenza_media', L.slab_y(1.76, top - 0.1, 0.5, 0.03, 0.006), TERMS, M['steel'], loc=(0, 0, 0.08 + (top - 0.1) / 2), parent=root, grp=grp, ao='terms')
+        ob = L.new_obj('CredenzaTop_media', L.slab_z(1.8, 0.54, 0.03, 0.03, 0.005), TERMS, M['wood'], loc=(0, 0, top - 0.015), parent=root, grp=grp, ao='terms')
+        box_uv(ob, 0.9)
+        slats = bmesh.new()
+        for i in range(34):
+            bmesh.ops.create_cube(slats, size=1.0, matrix=Matrix.Translation((-0.8 + i * 0.0485, -0.256, 0.08 + (top - 0.13) / 2)) @ Matrix.Diagonal((0.022, 0.014, top - 0.16, 1.0)))
+        L.bevel(slats, slats.edges[:], 0.003, 1)
+        ob = L.new_obj('CredenzaSlats_media', slats, TERMS, M['wood'], parent=root, grp=grp, ao='terms')
+        box_uv(ob, 0.9)
+        for sx in (-0.74, 0.74):
+            for sy in (-0.18, 0.18):
+                L.new_obj('CredenzaFoot_media_%d_%d' % (int(sx * 10), int(sy * 10)), L.cyl(0.022, 0.08, 0.003, 20), TERMS, M['alu'], loc=(sx, sy, 0), parent=root, grp=grp, ao='terms')
     if 'terminal-media' in GENERATED:
         nameplate(key, root, grp, -0.74, -0.2, top, 0.1)
         signpost(key, root, grp, 1.12, -0.42, -0.25)

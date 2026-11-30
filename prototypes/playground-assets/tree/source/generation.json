@@ -1,0 +1,25 @@
+{
+  "note": "The PNG original of the input was uploaded; the WebP copy in adopted/ is what is kept.",
+  "settings": {
+    "service": "Tripo Studio",
+    "family": "hd",
+    "model_version": "v3.1-20260211",
+    "texture": true,
+    "texture_quality": "standard",
+    "delight": true,
+    "pbr": false,
+    "submitted": "2026-12-01"
+  },
+  "generations": [
+    {
+      "part": "tree",
+      "method": "image_to_model",
+      "inputs": [
+        "adopted/tree_concept.webp"
+      ],
+      "face_limit": 200000,
+      "task_id": "01a22de2-9c8b-74b6-a507-6066b2125301",
+      "model_id": "01a22de3-af58-7ce2-893f-70da39a24f8a"
+    }
+  ]
+}
