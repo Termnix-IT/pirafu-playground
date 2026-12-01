@@ -14,6 +14,8 @@ import { U, P, SKY_GLSL, createDome } from './sky.js'
 const ASSETS = import.meta.env.BASE_URL + 'assets/'
 // Extent of the floor mesh in three.js coordinates, used to look up its AO map (see build_scene.py: FX, FY0, FY1).
 const FLOOR = { x0: -9.1, x1: 9.1, z0: -25, z1: 13 }
+// The floor's inlay, in three.js coordinates: a ring of radius r about the dais (see build_scene.py: DAIS).
+const INLAY = { x: 1.1, z: -0.8, r: 3.42 }
 // Balance between the sun and the sky's fill light. A lower fill keeps shade readable instead of washing it out.
 const SUN_GAIN = 0.8
 const ENV_GAIN = 0.95
@@ -88,11 +90,11 @@ export async function createRoom({ renderer, scene, camera, works, order, onProg
     envStamp = { hour: P.hour, scene: sceneIndex, at: now }
   }
 
-  // ---------- floor: polished stone with a planar reflection ----------
+  // ---------- floor: pearl-white glazed ceramic with a softened planar reflection ----------
   const reflRT = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter })
   const uRes = { value: new THREE.Vector2(1, 1) }
   const uDirect = { value: new THREE.Vector2(0.5, 1) }
-  const floorMat = new THREE.MeshStandardMaterial({ color: 0xc9d3de, roughness: 0.3, metalness: 0, envMapIntensity: 0.2 })
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0xe6e2dc, roughness: 0.3, metalness: 0, envMapIntensity: 0.2 })
   floorMat.onBeforeCompile = (sh) => {
     sh.uniforms.tRefl = { value: reflRT.texture }
     sh.uniforms.tAO = { value: aoFloor }
@@ -109,15 +111,40 @@ export async function createRoom({ renderer, scene, camera, works, order, onProg
         vec2 tg=vWP.xz/vec2(1.2,2.4);vec2 gw=max(fwidth(tg),vec2(1e-4));vec2 gl2=abs(fract(tg-.5)-.5)/gw;
         float line=(1.-clamp(min(gl2.x,gl2.y),0.,1.))*clamp(1.-length(vViewPosition)/34.,0.,1.);
         float ndv=clamp(dot(normalize(vViewPosition),normal),0.,1.);
-        float fr=mix(.1,.82,pow(1.-ndv,2.6));
-        vec2 px=1.5/uRes;
+        float fr=mix(.08,.7,pow(1.-ndv,2.6));
+        // a satin glaze: the mirror image is spread, more along the line of sight than across it
+        vec2 px=3.2/uRes;
         vec3 rf=(texture2D(tRefl,suv).rgb*2.+texture2D(tRefl,suv+vec2(px.x*2.,0.)).rgb+texture2D(tRefl,suv-vec2(px.x*2.,0.)).rgb
-          +texture2D(tRefl,suv+vec2(0.,px.y*3.)).rgb+texture2D(tRefl,suv-vec2(0.,px.y*3.)).rgb)/6.;
+          +texture2D(tRefl,suv+vec2(0.,px.y*3.)).rgb+texture2D(tRefl,suv-vec2(0.,px.y*3.)).rgb
+          +texture2D(tRefl,suv+px*vec2(1.4,1.6)).rgb+texture2D(tRefl,suv+px*vec2(-1.4,1.6)).rgb
+          +texture2D(tRefl,suv+px*vec2(1.4,-1.6)).rgb+texture2D(tRefl,suv+px*vec2(-1.4,-1.6)).rgb)/10.;
+        // inlay: a gold ring round the dais and a small compass star on the side the lobby looks from
+        vec2 dp=vWP.xz-vec2(${INLAY.x.toFixed(2)},${INLAY.z.toFixed(2)});float dr=length(dp);
+        float ringW=max(.011,fwidth(dr)*.55);
+        float gold=1.-smoothstep(ringW,ringW+max(fwidth(dr),1e-4),abs(dr-${INLAY.r.toFixed(2)}));
+        vec2 sp=dp-vec2(0.,${INLAY.r.toFixed(2)});vec2 sa=abs(sp)*vec2(1.,.74);
+        float sd=pow(sa.x,.6)+pow(sa.y,.6)-pow(.2,.6);
+        gold=max(gold,1.-smoothstep(0.,max(fwidth(sd),1e-4)*1.5,sd));
+        for(int i=0;i<2;i++){
+          vec2 rd=normalize(vec2(i==0?-.62:.62,.78));vec2 rp=sp-rd*.3;
+          float along=clamp(dot(rp,rd),0.,.2);float dl=length(rp-rd*along);
+          gold=max(gold,1.-smoothstep(.009,.009+max(fwidth(dl),1e-4),dl));
+        }
+        float teal=0.;
+        for(int i=0;i<3;i++){
+          vec2 tp=sp-(i==2?vec2(0.,.46):vec2(i==0?-.62:.62,-.056));
+          float td=abs(tp.x)+abs(tp.y)*.7-.05;
+          teal=max(teal,1.-smoothstep(0.,max(fwidth(td),1e-4)*1.5,td));
+        }
         // baked contact shading under the furniture, and the sun's shadow kept visible in the reflection
         float ao=texture2D(tAO,vec2((vWP.x-(${FLOOR.x0.toFixed(1)}))/${(FLOOR.x1 - FLOOR.x0).toFixed(1)},(${FLOOR.z1.toFixed(1)}-vWP.z)/${(FLOOR.z1 - FLOOR.z0).toFixed(1)})).r;
         float shd=clamp(dot(reflectedLight.directDiffuse,vec3(.3,.5,.2))/max(uDirect.x,1e-3),0.,1.);
         vec3 shc=mix(vec3(1.),mix(vec3(.7,.79,.95),vec3(1.),shd),uDirect.y);
-        outgoingLight=mix(outgoingLight*(1.-line*.12),rf*(1.-line*.05),fr)*shc*mix(1.,ao,.85);
+        vec3 base=outgoingLight;
+        outgoingLight=mix(base*(1.-line*.12),rf*(1.-line*.05),fr);
+        outgoingLight=mix(outgoingLight,vec3(.92,.7,.34)*(base*.55+rf*.75),gold);
+        outgoingLight=mix(outgoingLight,vec3(.2,.66,.62)*(base*.9+rf*.25),teal);
+        outgoingLight*=shc*mix(1.,ao,.85);
         #include <opaque_fragment>`)
   }
 
@@ -228,6 +255,8 @@ void main(){
       }
     } else if (group === 'Structure') {
       if (name === 'WhiteSteel') o.material.clearcoat = 0      // the ribs fill much of the view; a plain coat-less paint is enough
+      // glazing bars, the ring and its arms are too slim to shade the floor: their shadows drew a grid across it
+      if (name === 'PorcelainFine') o.castShadow = false
     } else if (group === 'Interior') {
       o.material = withAO(o.material, aoRoom)
     } else if (group.startsWith('Terminal_')) {

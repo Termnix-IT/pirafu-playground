@@ -34,7 +34,7 @@ GEN_PARTS = {'terminal-game': ('body', 'parts'), 'terminal-tool': ('body', 'part
              'tree': ('tree',), 'vine': ('vine',),
              # modelled here from their adopted concepts, so they need no generated model
              'desk-game': (), 'desk-tool': (), 'table-experiment': (), 'cabinet-media': (), 'signpost': (), 'grass': (),
-             'side-table': (), 'wall-bench': (), 'armillary': ()}
+             'side-table': (), 'wall-bench': (), 'armillary': (), 'architecture': ()}
 for asset in GENERATED:
     if asset not in GEN_PARTS:
         raise SystemExit('unknown generated asset: ' + asset)
@@ -88,6 +88,9 @@ M['stucco'] = L.mat('Stucco', '#f1dcb8', rough=0.9)                        # the
 M['stone'] = L.mat('Stone', '#d8c4a2', rough=0.85)
 M['brass'] = L.mat('Brass', '#cfa24c', rough=0.38, metal=1.0)              # the armillary sphere of the adopted concept
 M['sage'] = L.mat('Sage', '#86a07c', rough=0.7)
+M['porcelain'] = L.mat('Porcelain', '#f6f3ee', rough=0.3)                  # the vault, plinths and dais of the adopted concept
+M['satin'] = L.mat('PorcelainSatin', '#f6f3ee', rough=0.62)                 # the dais and plinths: a glossier top flares under a low sun
+M['fine'] = L.mat('PorcelainFine', '#f6f3ee', rough=0.3)                   # its slim members, which cast no shadow (see room.js)
 M['olive_a'] = L.mat('OliveA', '#8fb59a', rough=0.6, double_sided=True)
 M['olive_b'] = L.mat('OliveB', '#6f9e7f', rough=0.6, double_sided=True)
 M['emit_cool'] = L.mat('EmitCool', '#ffffff', emission='#eaf2ff', strength=4.0)
@@ -193,22 +196,54 @@ def arch_top(x, off=0.0):
     return Z0 + (B + off) * sqrt(max(0.0, 1 - (x / (A + off)) ** 2))
 
 
-# main ribs: deep, slender fins so their edges catch the light
-rib_section = L.rrect(0.30, 0.11, 0.022, 3)
-for i, y in enumerate(RIBS):
-    pts = [arch(pi * k / 96, y, -0.15) for k in range(97)]
-    L.new_obj('Rib_%d' % i, L.sweep(pts, rib_section, fixed_b=(0, 1, 0)), ARCH, M['steel'], grp='structure')
-    for s in (-1, 1):
-        L.new_obj('RibShoe_%d_%d' % (i, s), L.box(0.36, 0.2, 0.07, 0.008), ARCH, M['alu'],
-                  loc=(s * (A - 0.15), y, Z0 + 0.035), grp='structure')
+ARCHI = 'architecture' in GENERATED
 
-# purlins and thin secondary arches form the glazing grid
-for i, deg in enumerate((18, 42, 66, 90, 114, 138, 162)):
-    t = radians(deg)
-    L.new_obj('Purlin_%d' % i, L.tube([arch(t, Y0, -0.03), arch(t, Y1, -0.03)], 0.028, 8), ARCH, M['steel'], grp='structure')
-for i, y in enumerate((-5.0, 1.0, 7.0, 13.0)):
-    pts = [arch(pi * k / 64, y, -0.03) for k in range(65)]
-    L.new_obj('GlazingArch_%d' % i, L.tube(pts, 0.02, 6), ARCH, M['steel'], grp='structure')
+
+def porcelain_rib(y):
+    """A rib of the adopted concept: broad where it rises out of the plinth, slender at the crown."""
+    loops = []
+    n = 72
+    for k in range(n + 1):
+        t = pi * k / n
+        f = 1 - sin(t)                              # 1 at the feet, 0 at the crown
+        depth = 0.25 + 0.4 * f ** 1.6               # across the glass, towards the room
+        width = 0.16 + 0.24 * f ** 1.6              # along the hall
+        h = B * sin(t)                              # height above the plinth
+        width += 0.7 * max(0.0, 1 - h / 1.5) ** 2.2  # the foot flares into the plinth
+        depth += 0.2 * max(0.0, 1 - h / 1.5) ** 2.2
+        c = Vector(arch(t, y, -depth / 2))
+        nrm = Vector((cos(t), 0, sin(t)))           # close enough to the ellipse's normal for a section this small
+        loops.append([c + nrm * u + Vector((0, v, 0)) for u, v in L.rrect(depth, width, min(depth, width) * 0.42, 4)])
+    return L.loft(loops)
+
+
+if ARCHI:
+    for i, y in enumerate(RIBS):
+        L.new_obj('Rib_%d' % i, porcelain_rib(y), ARCH, M['porcelain'], grp='structure')
+    # few, thin glazing bars: their shadows are what drew a grid on the floor
+    for i, deg in enumerate((30, 90, 150)):
+        t = radians(deg)
+        L.new_obj('Purlin_%d' % i, L.tube([arch(t, Y0, -0.03), arch(t, Y1, -0.03)], 0.02, 8), ARCH, M['fine'], grp='structure')
+    # a rail between two ribs for the vines to hang from
+    t = radians(130)
+    L.new_obj('VineRail', L.tube([arch(t, -2.0, -0.05), arch(t, 10.0, -0.05)], 0.022, 8), ARCH, M['fine'], grp='structure')
+else:
+    # main ribs: deep, slender fins so their edges catch the light
+    rib_section = L.rrect(0.30, 0.11, 0.022, 3)
+    for i, y in enumerate(RIBS):
+        pts = [arch(pi * k / 96, y, -0.15) for k in range(97)]
+        L.new_obj('Rib_%d' % i, L.sweep(pts, rib_section, fixed_b=(0, 1, 0)), ARCH, M['steel'], grp='structure')
+        for s in (-1, 1):
+            L.new_obj('RibShoe_%d_%d' % (i, s), L.box(0.36, 0.2, 0.07, 0.008), ARCH, M['alu'],
+                      loc=(s * (A - 0.15), y, Z0 + 0.035), grp='structure')
+
+    # purlins and thin secondary arches form the glazing grid
+    for i, deg in enumerate((18, 42, 66, 90, 114, 138, 162)):
+        t = radians(deg)
+        L.new_obj('Purlin_%d' % i, L.tube([arch(t, Y0, -0.03), arch(t, Y1, -0.03)], 0.028, 8), ARCH, M['steel'], grp='structure')
+    for i, y in enumerate((-5.0, 1.0, 7.0, 13.0)):
+        pts = [arch(pi * k / 64, y, -0.03) for k in range(65)]
+        L.new_obj('GlazingArch_%d' % i, L.tube(pts, 0.02, 6), ARCH, M['steel'], grp='structure')
 
 # glass skin
 bm = bmesh.new()
@@ -220,7 +255,8 @@ L.new_obj('VaultGlass', bm, ARCH, M['vault'], grp='glass', recalc=False)
 
 # plinths under the ribs, with planter strips on the left
 for s in (-1, 1):
-    L.new_obj('Plinth_%d' % s, L.box(0.9, 25.0, Z0, 0.02), ARCH, M['plaster'], loc=(s * (A - 0.05), 4.0, Z0 / 2), grp='interior', ao='room')
+    L.new_obj('Plinth_%d' % s, L.box(0.9, 25.0, Z0, 0.09 if ARCHI else 0.02, 4 if ARCHI else 2), ARCH, M['satin' if ARCHI else 'plaster'],
+              loc=(s * (A - 0.05), 4.0, Z0 / 2), grp='interior', ao='room')
 PLANTERS = ((-8.5, 1.0), (-8.5, 7.0), (8.5, 13.0))
 for i, (x, y) in enumerate(PLANTERS):
     L.new_obj('PlanterSoil_%d' % i, L.box(0.52, 4.7, 0.03, 0.004), ARCH, M['soil'], loc=(x, y, Z0 + 0.012), grp='interior', ao='room')
@@ -228,16 +264,28 @@ for i, (x, y) in enumerate(PLANTERS):
 # gable: glazed end wall with an open doorway onto the terrace
 TRANSOM = 3.15
 DOOR_HALF = 1.25
-for x in (-5.6, -2.9, 2.9, 5.6):
-    h = arch_top(x, -0.02)
-    L.new_obj('Mullion_%.1f' % x, L.box(0.06, 0.12, h, 0.006), ARCH, M['steel'], loc=(x, Y1, h / 2), grp='structure')
-for s in (-1, 1):
-    h = arch_top(DOOR_HALF, -0.02)
-    L.new_obj('Jamb_%d' % s, L.box(0.1, 0.16, TRANSOM, 0.008), ARCH, M['steel'], loc=(s * DOOR_HALF, Y1, TRANSOM / 2), grp='structure')
-    L.new_obj('JambUpper_%d' % s, L.box(0.06, 0.12, h - TRANSOM, 0.006), ARCH, M['steel'],
-              loc=(s * DOOR_HALF, Y1, (h + TRANSOM) / 2), grp='structure')
-half = A * sqrt(1 - ((TRANSOM - Z0) / B) ** 2) - 0.05
-L.new_obj('Transom', L.box(2 * half, 0.14, 0.08, 0.006), ARCH, M['steel'], loc=(0, Y1, TRANSOM), grp='structure')
+if ARCHI:
+    # the adopted concept: a door frame and two slim mullions, so the end wall is nearly all glass
+    for x in (-4.6, 4.6):
+        h = arch_top(x, -0.02)
+        L.new_obj('Mullion_%.1f' % x, L.box(0.04, 0.09, h, 0.006), ARCH, M['fine'], loc=(x, Y1, h / 2), grp='structure')
+    # the doorway is an arch, like the opening in the free-standing wall, rather than a bare rectangle
+    door_spring = TRANSOM - DOOR_HALF
+    path = [(-DOOR_HALF, Y1, 0), (-DOOR_HALF, Y1, door_spring / 2)]
+    path += [(-DOOR_HALF * cos(pi * k / 24), Y1, door_spring + DOOR_HALF * sin(pi * k / 24)) for k in range(25)]
+    path += [(DOOR_HALF, Y1, door_spring / 2), (DOOR_HALF, Y1, 0)]
+    L.new_obj('DoorArch', L.sweep(path, L.rrect(0.09, 0.16, 0.02, 3), fixed_b=(0, 1, 0)), ARCH, M['porcelain'], grp='structure')
+else:
+    for x in (-5.6, -2.9, 2.9, 5.6):
+        h = arch_top(x, -0.02)
+        L.new_obj('Mullion_%.1f' % x, L.box(0.06, 0.12, h, 0.006), ARCH, M['steel'], loc=(x, Y1, h / 2), grp='structure')
+    for s in (-1, 1):
+        h = arch_top(DOOR_HALF, -0.02)
+        L.new_obj('Jamb_%d' % s, L.box(0.1, 0.16, TRANSOM, 0.008), ARCH, M['steel'], loc=(s * DOOR_HALF, Y1, TRANSOM / 2), grp='structure')
+        L.new_obj('JambUpper_%d' % s, L.box(0.06, 0.12, h - TRANSOM, 0.006), ARCH, M['steel'],
+                  loc=(s * DOOR_HALF, Y1, (h + TRANSOM) / 2), grp='structure')
+    half = A * sqrt(1 - ((TRANSOM - Z0) / B) ** 2) - 0.05
+    L.new_obj('Transom', L.box(2 * half, 0.14, 0.08, 0.006), ARCH, M['steel'], loc=(0, Y1, TRANSOM), grp='structure')
 
 
 def gable_pane(name, x0, x1, z_base):
@@ -283,9 +331,17 @@ L.new_obj('FloorSlab', L.box(2 * FX + 0.12, FY1 - FY0 + 0.12, 0.3, 0.012), ARCH,
 
 # central dais: two shallow steps and a metal inlay
 DAIS = (1.1, 0.8)
-L.new_obj('DaisLower', L.cyl(2.95, 0.12, 0.012, 96), ARCH, M['plaster'], loc=(*DAIS, 0), grp='interior', ao='room')
-L.new_obj('DaisUpper', L.cyl(2.5, 0.12, 0.012, 96), ARCH, M['plaster'], loc=(*DAIS, 0.12), grp='interior', ao='room')
-L.new_obj('DaisInlay', L.lathe([(2.3, 0.2408), (2.34, 0.2408)], 96, caps=False), ARCH, M['champagne'], loc=(*DAIS, 0), grp='interior', recalc=False)
+if ARCHI:
+    # the adopted concept: rounded edges, and the lower step lifted off the floor over a line of light
+    L.new_obj('DaisBase', L.cyl(2.86, 0.052, 0.004, 96), ARCH, M['satin'], loc=(*DAIS, 0), grp='interior', ao='room')
+    L.new_obj('DaisGlow', L.lathe([(2.864, 0.006), (2.864, 0.044)], 96, caps=False), ARCH, M['emit_warm'], loc=(*DAIS, 0), grp='emit', recalc=False)
+    L.new_obj('DaisLower', L.cyl(2.95, 0.07, 0.03, 96), ARCH, M['satin'], loc=(*DAIS, 0.05), grp='interior', ao='room')
+    L.new_obj('DaisUpper', L.cyl(2.5, 0.12, 0.04, 96), ARCH, M['satin'], loc=(*DAIS, 0.12), grp='interior', ao='room')
+    L.new_obj('DaisInlay', L.lathe([(2.3, 0.2408), (2.325, 0.2408)], 96, caps=False), ARCH, M['champagne'], loc=(*DAIS, 0), grp='interior', recalc=False)
+else:
+    L.new_obj('DaisLower', L.cyl(2.95, 0.12, 0.012, 96), ARCH, M['plaster'], loc=(*DAIS, 0), grp='interior', ao='room')
+    L.new_obj('DaisUpper', L.cyl(2.5, 0.12, 0.012, 96), ARCH, M['plaster'], loc=(*DAIS, 0.12), grp='interior', ao='room')
+    L.new_obj('DaisInlay', L.lathe([(2.3, 0.2408), (2.34, 0.2408)], 96, caps=False), ARCH, M['champagne'], loc=(*DAIS, 0), grp='interior', recalc=False)
 DAIS_Z = 0.24
 
 # free-standing wall with an arched doorway, and a bench in front of it
@@ -331,12 +387,33 @@ else:
 
 # ring light
 RING = (DAIS[0], DAIS[1], 5.5)
-L.new_obj('RingHousing', L.lathe([(2.35 + u, v) for u, v in L.rrect(0.07, 0.05, 0.02, 3)], 160, closed=True), ARCH, M['steel'], loc=RING, grp='structure')
+L.new_obj('RingHousing', L.lathe([(2.35 + u, v) for u, v in L.rrect(0.07, 0.05, 0.02, 3)], 160, closed=True), ARCH, M['fine' if ARCHI else 'steel'], loc=RING, grp='structure')
 L.new_obj('RingGlow', L.lathe([(2.325, -0.0262), (2.375, -0.0262)], 160, caps=False), ARCH, M['emit_cool'], loc=RING, grp='emit', recalc=False)
-for k in range(3):
-    a = k * 2.094 + 0.5
-    x, y = RING[0] + cos(a) * 2.35, RING[1] + sin(a) * 2.35
-    L.new_obj('RingCable_%d' % k, L.tube([(x, y, RING[2]), (x, y, arch_top(x, -0.3))], 0.004, 5), ARCH, M['alu'], grp='structure')
+if ARCHI:
+    # the adopted concept: the ring hangs from a slim arch of its own, by a stem and three arms
+    pts = [arch(pi * k / 64, RING[1], -0.04) for k in range(65)]
+    L.new_obj('RingArch', L.tube(pts, 0.03, 8), ARCH, M['fine'], grp='structure')
+    top = arch_top(RING[0], -0.07)
+    hub = 6.45
+    L.new_obj('RingRose', L.lathe([(0, top), (0.17, top), (0.18, top - 0.02), (0.14, top - 0.06), (0.05, top - 0.1), (0.03, top - 0.2), (0, top - 0.2)], 32),
+              ARCH, M['fine'], loc=(RING[0], RING[1], 0), grp='structure')
+    L.new_obj('RingStem', L.tube([(RING[0], RING[1], top - 0.1), (RING[0], RING[1], hub)], 0.026, 10), ARCH, M['fine'], grp='structure')
+    L.new_obj('RingHub', L.lathe([(0, hub + 0.1), (0.05, hub + 0.09), (0.085, hub + 0.03), (0.085, hub - 0.03), (0.05, hub - 0.08), (0, hub - 0.09)], 24),
+              ARCH, M['fine'], loc=(RING[0], RING[1], 0), grp='structure')
+    for k in range(3):
+        a = k * 2.094 + 0.5
+        d = Vector((cos(a), sin(a), 0))
+        c = Vector((RING[0], RING[1], 0))
+        arm = L.bezier(c + d * 0.05 + Vector((0, 0, hub)), c + d * 1.3 + Vector((0, 0, hub + 0.12)),
+                       c + d * 2.3 + Vector((0, 0, hub - 0.25)), c + d * 2.35 + Vector((0, 0, RING[2] + 0.04)), 24)
+        L.new_obj('RingArm_%d' % k, L.tube(arm, 0.02, 8), ARCH, M['fine'], grp='structure')
+        L.new_obj('RingSocket_%d' % k, L.cyl(0.045, 0.09, 0.012, 16), ARCH, M['fine'],
+                  loc=(c.x + d.x * 2.35, c.y + d.y * 2.35, RING[2] - 0.01), grp='structure')
+else:
+    for k in range(3):
+        a = k * 2.094 + 0.5
+        x, y = RING[0] + cos(a) * 2.35, RING[1] + sin(a) * 2.35
+        L.new_obj('RingCable_%d' % k, L.tube([(x, y, RING[2]), (x, y, arch_top(x, -0.3))], 0.004, 5), ARCH, M['alu'], grp='structure')
 L.empty('Light_ring', ARCH, loc=(RING[0], RING[1], RING[2] - 0.25))
 
 # ---------------------------------------------------------------- interior
