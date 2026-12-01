@@ -33,7 +33,8 @@ GEN_PARTS = {'terminal-game': ('body', 'parts'), 'terminal-tool': ('body', 'part
              'terminal-media': ('body',), 'floor-lamp': ('lamp',), 'daybed': ('body', 'parts'),
              'tree': ('tree',), 'vine': ('vine',),
              # modelled here from their adopted concepts, so they need no generated model
-             'desk-game': (), 'desk-tool': (), 'table-experiment': (), 'cabinet-media': (), 'signpost': (), 'grass': ()}
+             'desk-game': (), 'desk-tool': (), 'table-experiment': (), 'cabinet-media': (), 'signpost': (), 'grass': (),
+             'side-table': (), 'wall-bench': ()}
 for asset in GENERATED:
     if asset not in GEN_PARTS:
         raise SystemExit('unknown generated asset: ' + asset)
@@ -83,6 +84,8 @@ M['leaf_c'] = L.mat('LeafC', '#8cbf8f', rough=0.55, double_sided=True)
 M['blade_a'] = L.mat('BladeA', '#b7cc5c', rough=0.8)                        # the planter grass of the adopted concept
 M['blade_b'] = L.mat('BladeB', '#8db65a', rough=0.8)
 M['ear'] = L.mat('Ear', '#e2b660', rough=0.85)
+M['stucco'] = L.mat('Stucco', '#f1dcb8', rough=0.9)                        # the arched wall of the adopted concept
+M['stone'] = L.mat('Stone', '#d8c4a2', rough=0.85)
 M['olive_a'] = L.mat('OliveA', '#8fb59a', rough=0.6, double_sided=True)
 M['olive_b'] = L.mat('OliveB', '#6f9e7f', rough=0.6, double_sided=True)
 M['emit_cool'] = L.mat('EmitCool', '#ffffff', emission='#eaf2ff', strength=4.0)
@@ -289,10 +292,40 @@ wl, wh, s0, hw, spring = 2.6, 4.3, 0.6, 1.0, 2.2
 outline = [(-wl, 0), (s0 - hw, 0)] + [(s0 - hw * cos(pi * k / 20), spring + hw * sin(pi * k / 20)) for k in range(21)] + [(s0 + hw, 0), (wl, 0), (wl, wh), (-wl, wh)]
 bm, caps = L.prism_y(outline, 0.34)
 L.bevel(bm, [e for c in caps for e in c.edges], 0.014, 2)
-place('Wall', bm, M['plaster'], WALL @ Rz(pi / 2), ARCH, 'interior', 'room')
-place('WallBench', L.box(0.5, 1.5, 0.4, 0.014), M['plaster'], WALL @ T(0.45, -1.7, 0.2), INTERIOR, 'interior', 'room')
-ob = place('WallBenchTop', L.slab_z(0.54, 1.56, 0.035, 0.02, 0.005), M['wood'], WALL @ T(0.45, -1.7, 0.418), INTERIOR, 'interior', 'room')
-box_uv(ob, 1.2)
+if 'wall-bench' in GENERATED:
+    # the adopted concept: a stone surround to the arch, a coping, a plinth, and a bench on two stone blocks
+    FACE = WALL @ Rz(pi / 2)                # x along the wall, z up; the wall is 0.34 thick
+
+    def stone(name, w, d, h, x, z, b=0.02):
+        place(name, L.box(w, d, h, b), M['stone'], FACE @ T(x, 0, z), ARCH, 'interior', 'room')
+
+    place('Wall', bm, M['stucco'], FACE, ARCH, 'interior', 'room')
+    stone('WallCoping', 2 * wl + 0.18, 0.5, 0.22, 0, wh + 0.11, 0.03)
+    fw = 0.28                               # width of the surround
+    ri = hw - 0.02                          # just inside the opening, so that the surround lines it
+    ring = [(s0 - hw - fw, 0), (s0 - ri, 0)] + [(s0 - ri * cos(pi * k / 20), spring + ri * sin(pi * k / 20)) for k in range(21)]
+    ring += [(s0 + ri, 0), (s0 + hw + fw, 0)] + [(s0 + (hw + fw) * cos(pi * k / 20), spring + (hw + fw) * sin(pi * k / 20)) for k in range(21)]
+    surround, caps = L.prism_y(ring, 0.46)
+    L.bevel(surround, [e for c in caps for e in c.edges], 0.016, 2)
+    place('WallSurround', surround, M['stone'], FACE, ARCH, 'interior', 'room')
+    for i, side in enumerate((-1, 1)):
+        x = s0 + side * (hw + fw / 2)
+        stone('WallImpost_%d' % i, fw + 0.1, 0.54, 0.2, x, spring)
+        stone('WallFoot_%d' % i, fw + 0.1, 0.54, 0.36, x, 0.18)
+    stone('WallKeystone', 0.3, 0.54, fw + 0.12, s0, spring + hw + fw / 2, 0.025)
+    left, right = s0 - hw - fw - 0.05, s0 + hw + fw + 0.05
+    stone('WallPlinth_0', left + wl + 0.04, 0.42, 0.3, (left - wl - 0.04) / 2, 0.15)
+    stone('WallPlinth_1', wl + 0.04 - right, 0.42, 0.3, (right + wl + 0.04) / 2, 0.15)
+    for i, y in enumerate((-0.52, 0.52)):
+        place('WallBenchBlock_%d' % i, L.box(0.42, 0.26, 0.38, 0.03), M['stone'], WALL @ T(0.45, -1.7 + y, 0.19), INTERIOR, 'interior', 'room')
+    ob = place('WallBenchTop', L.slab_z(0.5, 1.6, 0.07, 0.03, 0.008), M['wood'], WALL @ T(0.45, -1.7, 0.415), INTERIOR, 'interior', 'room')
+    box_uv(ob, 1.2)
+    place('WallBenchCap', L.box(0.52, 0.12, 0.09, 0.012), M['lilac'], WALL @ T(0.45, -1.7 + 0.76, 0.415), INTERIOR, 'interior', 'room')
+else:
+    place('Wall', bm, M['plaster'], WALL @ Rz(pi / 2), ARCH, 'interior', 'room')
+    place('WallBench', L.box(0.5, 1.5, 0.4, 0.014), M['plaster'], WALL @ T(0.45, -1.7, 0.2), INTERIOR, 'interior', 'room')
+    ob = place('WallBenchTop', L.slab_z(0.54, 1.56, 0.035, 0.02, 0.005), M['wood'], WALL @ T(0.45, -1.7, 0.418), INTERIOR, 'interior', 'room')
+    box_uv(ob, 1.2)
 
 # ring light
 RING = (DAIS[0], DAIS[1], 5.5)
@@ -405,9 +438,18 @@ else:
 
 # side table with glass books and a cup
 TABLE = SOFA @ T(-1.5, -0.25, 0)
-place('SideTableBase', L.cyl(0.17, 0.016, 0.005, 40), M['alu'], TABLE, INTERIOR, 'interior', 'room')
-place('SideTableStem', L.tube([(0, 0, 0.016), (0, 0, 0.48)], 0.013, 10), M['alu'], TABLE, INTERIOR, 'interior')
-ob = place('SideTableTop', L.cyl(0.27, 0.024, 0.006, 56), M['wood'], TABLE @ T(0, 0, 0.48), INTERIOR, 'interior', 'room')
+if 'side-table' in GENERATED:
+    # the adopted concept: one thick leg flaring to a round foot and to a plate under a thick top
+    leg = [(0, 0), (0.2, 0), (0.215, 0.018), (0.212, 0.04), (0.17, 0.06), (0.1, 0.075), (0.08, 0.1), (0.062, 0.2), (0.058, 0.3), (0.072, 0.37),
+           (0.13, 0.415), (0.24, 0.432), (0.262, 0.44), (0.262, 0.456), (0, 0.456)]
+    place('SideTableLeg', L.lathe(leg, 48), M['cream'], TABLE, INTERIOR, 'interior', 'room', angle=50)
+    band = [(0.07, 0.078), (0.094, 0.078), (0.099, 0.094), (0.094, 0.11), (0.07, 0.11)]
+    place('SideTableBand', L.lathe(band, 48), M['mint'], TABLE, INTERIOR, 'interior', angle=50)
+    ob = place('SideTableTop', L.cyl(0.3, 0.05, 0.014, 56), M['wood'], TABLE @ T(0, 0, 0.454), INTERIOR, 'interior', 'room')
+else:
+    place('SideTableBase', L.cyl(0.17, 0.016, 0.005, 40), M['alu'], TABLE, INTERIOR, 'interior', 'room')
+    place('SideTableStem', L.tube([(0, 0, 0.016), (0, 0, 0.48)], 0.013, 10), M['alu'], TABLE, INTERIOR, 'interior')
+    ob = place('SideTableTop', L.cyl(0.27, 0.024, 0.006, 56), M['wood'], TABLE @ T(0, 0, 0.48), INTERIOR, 'interior', 'room')
 box_uv(ob, 1.6)
 for i, hgt in enumerate((0.21, 0.25, 0.18, 0.23, 0.2)):
     lean = Ry(-0.26) if i == 4 else Matrix.Identity(4)
