@@ -166,7 +166,7 @@ void main(){
   })
 
   // ---------- materials from the GLB ----------
-  const emit = { cool: [], warm: [], core: [] }
+  const emit = { cool: [], warm: [], core: [], sign: [] }
   const glassMats = []
   const cloneCache = new Map()
   const screens = {}
@@ -262,13 +262,20 @@ void main(){
     } else if (group.startsWith('Terminal_')) {
       if (name.startsWith('Accent_') && work) o.material.color.set(mixHex(work.color, '#ffffff', 0.3))
       o.material = withAO(o.material, aoTerms)
-      o.userData.term = group.slice(9)
+      // a signpost is a mesh of its own (Terminal_sign-<key>), and choosing it chooses its terminal
+      o.userData.term = group.slice(9).replace('sign-', '')
+      // the boards of the signposts are lit from within after dusk; unlit, their names sank into the night
+      if (name === 'SignFace' && !emit.sign.includes(o.material)) {
+        o.material.emissive.set('#ffe6bf')
+        emit.sign.push(o.material)
+      }
     }
   })
 
   // ---------- terminals: screens, lights, anchors ----------
   const terms = {}
   const hits = []
+  const signs = []
   gltf.scene.updateMatrixWorld(true)
   for (const key of order) {
     const screen = screens[key]
@@ -296,6 +303,12 @@ void main(){
     room.add(t.light)
     root.traverse((o) => { if (o.isMesh) hits.push(o) })
     hits.push(screen)
+    const sign = gltf.scene.getObjectByName('Terminal_sign-' + key)
+    if (sign) {
+      sign.userData.y0 = sign.position.y
+      sign.traverse((o) => { if (o.isMesh) hits.push(o) })
+      signs.push(sign)
+    }
     terms[key] = t
   }
 
@@ -424,6 +437,7 @@ void main(){
 
   const tmp = new THREE.Color()
   const lastSun = new THREE.Vector3()
+  let signLit = 1
   function update(dt, state) {
     updateEnv(U.uTime.value, state.scene, state.envDirty)
     const glow = P.glow
@@ -437,6 +451,22 @@ void main(){
     for (const m of emit.cool) m.emissiveIntensity = 0.5 + 5 * glow
     for (const m of emit.warm) m.emissiveIntensity = 0.8 + 6 * glow
     for (const m of emit.core) m.emissiveIntensity = m.userData.on ? 0.6 + 3.2 * glow : 0
+    // with a terminal chosen the signposts sink into the floor: the one of MEDIA stands behind the panel of works
+    // and showed through its text. The panel and the nameplate on the desk name the category meanwhile.
+    const signTo = state.sel ? 0 : 1
+    if (signLit !== signTo) {
+      signLit += (signTo - signLit) * Math.min(1, dt * 5)
+      if (Math.abs(signTo - signLit) < 0.004) signLit = signTo
+      const up = signLit * signLit * (3 - 2 * signLit)
+      for (const s of signs) {
+        // put away, it is also moved out of reach of the pointer
+        s.position.y = s.userData.y0 - (1 - up) * 1.9 - (signLit > 0 ? 0 : 1000)
+        s.visible = signLit > 0
+      }
+      shadowFrames = 2
+    }
+    // a faint light by day keeps the board in the shade of the wall readable
+    for (const m of emit.sign) m.emissiveIntensity = (0.1 + 0.48 * glow) * signLit
     // by day the lamps add nothing; they stay in the light list at zero strength (see the top of this file)
     for (const l of points) l.intensity = glow > 0.38 ? l.userData.max * glow * glow : 0
     // the shadow map is redrawn only when the sun has actually moved

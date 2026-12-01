@@ -100,6 +100,9 @@ BOOKS = [L.mat('BookGlass%d' % i, c, rough=0.08, transmission=1.0)
 
 ACCENT = {'game': '#3184e5', 'tool': '#6692df', 'experiment': '#4dc19d', 'media': '#9fb4d6'}
 LABEL = {'game': 'GAME', 'tool': 'TOOL', 'experiment': 'EXPERIMENT', 'media': 'MEDIA'}
+SIGN_SCALE = {'media': 1.15}      # the farthest signpost is a little larger; larger still, it looms behind the panel of its own view
+M['sign_face'] = L.mat('SignFace', '#f3e6d0', rough=0.6)                   # board of a signpost: glows after dusk (room.js)
+M['sign_ink'] = L.mat('SignInk', '#3b4656', rough=0.6)
 for key, hexcol in ACCENT.items():
     on = key != 'media'
     M['screen_' + key] = L.mat('Screen_' + key, '#10203a', rough=0.1,
@@ -846,16 +849,47 @@ def nameplate(key, root, grp, x, y, z, yaw=0.0):
 def waymark(key, root, grp, x, y, yaw=0.0):
     """The signpost of the adopted concept: a broad board on a thick timber post, rimmed in the accent colour.
     The lettering is sized to the board, so that the short names are as large as the board allows."""
+    s = SIGN_SCALE.get(key, 1.0)
+    grp = 'term_sign-' + key        # a mesh of its own, so that the lobby can put it away (room.js)
     sp = L.empty('Sign_' + key, TERMS, loc=(x, y, 0), rot=(0, 0, yaw), parent=root)
+    sp.scale = (s, s, s)
     W, H, D, mid = 0.66, 0.27, 0.1, 1.0
-    L.new_obj('SignBase_' + key, L.slab_z(0.3, 0.3, 0.07, 0.06, 0.02), TERMS, M['cream'], loc=(0, 0, 0.035), parent=sp, grp=grp, ao='terms')
-    ob = L.new_obj('SignPost_' + key, L.box(0.075, 0.075, 1.2, 0.012), TERMS, M['wood'], loc=(0, 0, 0.65), parent=sp, grp=grp, ao='terms')
+    # a round porcelain foot with a brass collar, after the dais and the inlay of the floor
+    L.new_obj('SignBase_' + key, L.lathe([(0.19, 0), (0.19, 0.022), (0.175, 0.04), (0.1, 0.058), (0.075, 0.062), (0, 0.062)], 40), TERMS,
+              M['satin'], parent=sp, grp=grp, ao='terms', angle=50)
+    L.new_obj('SignCollar_' + key, L.cyl(0.07, 0.03, 0.006, 32), TERMS, M['brass'], loc=(0, 0, 0.058), parent=sp, grp=grp)
+    ob = L.new_obj('SignPost_' + key, L.box(0.085, 0.085, 1.17, 0.02, 3), TERMS, M['wood'], loc=(0, 0, 0.645), parent=sp, grp=grp, ao='terms')
     box_uv(ob, 0.9)
     L.new_obj('SignRim_' + key, L.slab_y(W, H, D, 0.075, 0.016), TERMS, M['accent_' + key], loc=(0, 0, mid), parent=sp, grp=grp, ao='terms')
-    L.new_obj('SignPlate_' + key, L.slab_y(W - 0.06, H - 0.06, 0.012, 0.05, 0.004), TERMS, M['cream'], loc=(0, -D / 2 - 0.002, mid), parent=sp, grp=grp)
-    text = L.text('SignText_' + key, LABEL[key], 0.1, TERMS, M['ink'], loc=(0, -D / 2 - 0.0085, mid), parent=sp, grp=grp, spacing=1.15)
+    # the face is lit from within after dusk (room.js), so that the name stays readable at night
+    L.new_obj('SignPlate_' + key, L.slab_y(W - 0.06, H - 0.06, 0.012, 0.05, 0.004), TERMS, M['sign_face'], loc=(0, -D / 2 - 0.002, mid), parent=sp, grp=grp)
+    text = L.text('SignText_' + key, LABEL[key], 0.1, TERMS, M['sign_ink'], loc=(0, -D / 2 - 0.0085, mid), parent=sp, grp=grp, spacing=1.15)
     bpy.context.view_layer.update()
-    text.data.size *= min(1.25, (W - 0.15) / text.dimensions.x)
+    text.data.size *= min(1.25, (W - 0.15) / (text.dimensions.x / s))
+    # a crest over the board, with the mark of its category in the colour of the lettering
+    zc, front = mid + H / 2 + 0.075, -D / 2 - 0.008
+    L.new_obj('SignCrest_' + key, L.cyl(0.092, D + 0.008, 0.012, 40), TERMS, M['accent_' + key], loc=(0, D / 2, zc), rot=(pi / 2, 0, 0), parent=sp, grp=grp)
+    L.new_obj('SignCrestFace_' + key, L.cyl(0.072, 0.006, 0.002, 40), TERMS, M['sign_face'], loc=(0, front, zc), rot=(pi / 2, 0, 0), parent=sp, grp=grp)
+    mark = dict(loc=(0, front - 0.011, zc), parent=sp, grp=grp)
+    if key == 'game':          # a game pad: its cross and a button
+        L.new_obj('SignMark_' + key, L.prism_y(L.rrect(0.112, 0.064, 0.032, 8), 0.012)[0], TERMS, M['sign_ink'], **mark)
+        a, e = 0.0055, 0.017
+        pts = [(a, e), (-a, e), (-a, a), (-e, a), (-e, -a), (-a, -a), (-a, -e), (a, -e), (a, -a), (e, -a), (e, a), (a, a)]
+        L.new_obj('SignMarkCross_' + key, L.prism_y(pts, 0.004)[0], TERMS, M['sign_face'], loc=(-0.027, front - 0.018, zc), parent=sp, grp=grp)
+        L.new_obj('SignMarkKey_' + key, L.cyl(0.0095, 0.004, 0.001, 20), TERMS, M['sign_face'], loc=(0.029, front - 0.016, zc), rot=(pi / 2, 0, 0), parent=sp, grp=grp)
+    elif key == 'tool':        # the brackets of code, as on the navigation of the site
+        text = L.text('SignMark_' + key, '</>', 0.07, TERMS, M['sign_ink'], loc=(0, front - 0.0065, zc), parent=sp, grp=grp, spacing=1.0)
+        bpy.context.view_layer.update()
+        text.data.offset = 0.0035      # heavier strokes: the thin glyphs were lost at the distance of the lobby
+        bpy.context.view_layer.update()
+        text.data.size *= 0.1 / (text.dimensions.x / s)
+    elif key == 'experiment':  # a flask
+        pts = [(-0.017, 0.05), (-0.017, 0.042), (-0.011, 0.042), (-0.011, 0.012), (-0.046, -0.034), (-0.04, -0.046), (0.04, -0.046),
+               (0.046, -0.034), (0.011, 0.012), (0.011, 0.042), (0.017, 0.042), (0.017, 0.05)]
+        L.new_obj('SignMark_' + key, L.prism_y(pts, 0.012)[0], TERMS, M['sign_ink'], **mark)
+    else:                      # the play mark
+        pts = [(-0.03, 0.046), (-0.03, -0.046), (0.05, 0)]
+        L.new_obj('SignMark_' + key, L.prism_y(pts, 0.012)[0], TERMS, M['sign_ink'], **mark)
 
 
 def signpost(key, root, grp, x, y, yaw=0.0):
