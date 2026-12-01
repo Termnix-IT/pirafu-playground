@@ -34,7 +34,7 @@ GEN_PARTS = {'terminal-game': ('body', 'parts'), 'terminal-tool': ('body', 'part
              'tree': ('tree',), 'vine': ('vine',),
              # modelled here from their adopted concepts, so they need no generated model
              'desk-game': (), 'desk-tool': (), 'table-experiment': (), 'cabinet-media': (), 'signpost': (), 'grass': (),
-             'side-table': (), 'wall-bench': ()}
+             'side-table': (), 'wall-bench': (), 'armillary': ()}
 for asset in GENERATED:
     if asset not in GEN_PARTS:
         raise SystemExit('unknown generated asset: ' + asset)
@@ -86,6 +86,8 @@ M['blade_b'] = L.mat('BladeB', '#8db65a', rough=0.8)
 M['ear'] = L.mat('Ear', '#e2b660', rough=0.85)
 M['stucco'] = L.mat('Stucco', '#f1dcb8', rough=0.9)                        # the arched wall of the adopted concept
 M['stone'] = L.mat('Stone', '#d8c4a2', rough=0.85)
+M['brass'] = L.mat('Brass', '#cfa24c', rough=0.38, metal=1.0)              # the armillary sphere of the adopted concept
+M['sage'] = L.mat('Sage', '#86a07c', rough=0.7)
 M['olive_a'] = L.mat('OliveA', '#8fb59a', rough=0.6, double_sided=True)
 M['olive_b'] = L.mat('OliveB', '#6f9e7f', rough=0.6, double_sided=True)
 M['emit_cool'] = L.mat('EmitCool', '#ffffff', emission='#eaf2ff', strength=4.0)
@@ -386,12 +388,47 @@ def floor_lamp(name, x, y, h=1.5):
 floor_lamp('lampA', -6.7, 3.9, 1.55)
 floor_lamp('lampB', *((5.3, -3.6) if 'floor-lamp' in GENERATED and 'daybed' in GENERATED else (5.0, -4.3)), 1.35)   # clear of the daybed's shell
 
-ORB_X = 1.0 if 'signpost' in GENERATED else 0.0     # seen from the lobby, clear of the EXPERIMENT signpost
-for i, (x, y, r) in enumerate(((3.2 + ORB_X, 3.9, 0.3), (3.85 + ORB_X, 3.3, 0.17), (2.75 + ORB_X, 3.25, 0.11))):
-    L.new_obj('Orb_%d' % i, L.sphere(r, 48, 24), INTERIOR, M['glass'], loc=(x, y, r + 0.012), grp='glass_solid', soft=True)
-    L.new_obj('OrbCore_%d' % i, L.sphere(r * 0.26, 20, 10), INTERIOR, M['emit_warm'], loc=(x, y, r + 0.012), grp='emit', soft=True)
-    L.new_obj('OrbFoot_%d' % i, L.torus(r * 0.42, 0.012, 48, 8), INTERIOR, M['champagne'], loc=(x, y, 0.012), grp='interior')
-    L.empty('Light_orb%d' % i, INTERIOR, loc=(x, y, r + 0.012))
+def band(radius, width, thick):
+    """A ring with a flat, band-like section, lying in the XY plane."""
+    r0, r1, h = radius - thick / 2, radius + thick / 2, width / 2
+    bm = L.lathe([(r0, -h), (r1, -h), (r1, h), (r0, h)], 72, closed=True)
+    L.bevel(bm, bm.edges[:], min(width, thick) * 0.22, 2)
+    return bm
+
+
+def armillary(x, y):
+    """The armillary sphere of the adopted concept: two broad brass rings about a lamp, on a drum. It stands where
+    the light orbs were and carries the light of the largest one."""
+    at = T(x, y, 0) @ Rz(-0.35)
+    c = 1.04                                # height of the centre
+
+    def brass(name, bm, m, ao='room'):
+        place('Armillary' + name, bm, M['brass'], at @ m, INTERIOR, 'interior', ao, angle=50)
+
+    brass('Plinth', L.lathe([(0, 0), (0.3, 0), (0.31, 0.02), (0.3, 0.05), (0.27, 0.06), (0, 0.06)], 48), T())
+    place('ArmillaryDrum', L.cyl(0.265, 0.36, 0.02, 48), M['sage'], at @ T(0, 0, 0.06), INTERIOR, 'interior', 'room')
+    brass('Cap', L.lathe([(0, 0.42), (0.28, 0.42), (0.29, 0.44), (0.28, 0.47), (0.18, 0.49), (0.1, 0.52), (0.07, 0.58), (0.06, 0.66),
+                          (0.085, 0.72), (0.13, 0.76), (0.15, 0.775), (0, 0.775)], 48), T())
+    brass('RingOuter', band(0.5, 0.1, 0.04), T(0, 0, c) @ Rx(pi / 2))
+    tilt = T(0, 0, c) @ Ry(radians(-18)) @ Rx(radians(8))
+    brass('RingInner', band(0.42, 0.085, 0.036), tilt)
+    for i, side in enumerate((-1, 1)):
+        brass('Pivot_%d' % i, L.cyl(0.075, 0.07, 0.014, 28), tilt @ T(side * 0.46, 0, 0) @ Ry(side * pi / 2) @ T(0, 0, -0.035), None)
+    brass('Yoke', L.box(0.2, 0.14, 0.09, 0.02), T(0, 0, 0.535))
+    place('ArmillaryGlobe', L.sphere(0.25, 40, 20), M['frost'], at @ T(0, 0, c), INTERIOR, 'glass_solid', soft=True)
+    place('ArmillaryBulb', L.sphere(0.08, 20, 10), M['emit_warm'], at @ T(0, 0, c), INTERIOR, 'emit', soft=True)
+    L.empty('Light_orb0', INTERIOR, loc=(x, y, c))
+
+
+if 'armillary' in GENERATED:
+    armillary(4.35, 3.9)
+else:
+    ORB_X = 1.0 if 'signpost' in GENERATED else 0.0     # seen from the lobby, clear of the EXPERIMENT signpost
+    for i, (x, y, r) in enumerate(((3.2 + ORB_X, 3.9, 0.3), (3.85 + ORB_X, 3.3, 0.17), (2.75 + ORB_X, 3.25, 0.11))):
+        L.new_obj('Orb_%d' % i, L.sphere(r, 48, 24), INTERIOR, M['glass'], loc=(x, y, r + 0.012), grp='glass_solid', soft=True)
+        L.new_obj('OrbCore_%d' % i, L.sphere(r * 0.26, 20, 10), INTERIOR, M['emit_warm'], loc=(x, y, r + 0.012), grp='emit', soft=True)
+        L.new_obj('OrbFoot_%d' % i, L.torus(r * 0.42, 0.012, 48, 8), INTERIOR, M['champagne'], loc=(x, y, 0.012), grp='interior')
+        L.empty('Light_orb%d' % i, INTERIOR, loc=(x, y, r + 0.012))
 
 
 def soft_box(w, d, h, b=0.04):
