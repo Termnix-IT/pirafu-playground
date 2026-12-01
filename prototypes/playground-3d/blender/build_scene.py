@@ -31,9 +31,9 @@ ARGV = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 GENERATED = set(ARGV[ARGV.index('--generated') + 1].split(',')) if '--generated' in ARGV else set()
 GEN_PARTS = {'terminal-game': ('body', 'parts'), 'terminal-tool': ('body', 'parts'), 'terminal-experiment': ('body', 'parts'),
              'terminal-media': ('body',), 'floor-lamp': ('lamp',), 'daybed': ('body', 'parts'),
-             'tree': ('tree',), 'vine': ('vine',), 'grass': ('grass',),
+             'tree': ('tree',), 'vine': ('vine',),
              # modelled here from their adopted concepts, so they need no generated model
-             'desk-game': (), 'desk-tool': (), 'table-experiment': (), 'cabinet-media': (), 'signpost': ()}
+             'desk-game': (), 'desk-tool': (), 'table-experiment': (), 'cabinet-media': (), 'signpost': (), 'grass': ()}
 for asset in GENERATED:
     if asset not in GEN_PARTS:
         raise SystemExit('unknown generated asset: ' + asset)
@@ -80,6 +80,9 @@ M['stem'] = L.mat('Stem', '#6d7c57', rough=0.8)
 M['leaf_a'] = L.mat('LeafA', '#5aa46e', rough=0.55, double_sided=True)
 M['leaf_b'] = L.mat('LeafB', '#3f8a57', rough=0.55, double_sided=True)
 M['leaf_c'] = L.mat('LeafC', '#8cbf8f', rough=0.55, double_sided=True)
+M['blade_a'] = L.mat('BladeA', '#b7cc5c', rough=0.8)                        # the planter grass of the adopted concept
+M['blade_b'] = L.mat('BladeB', '#8db65a', rough=0.8)
+M['ear'] = L.mat('Ear', '#e2b660', rough=0.85)
 M['olive_a'] = L.mat('OliveA', '#8fb59a', rough=0.6, double_sided=True)
 M['olive_b'] = L.mat('OliveB', '#6f9e7f', rough=0.6, double_sided=True)
 M['emit_cool'] = L.mat('EmitCool', '#ffffff', emission='#eaf2ff', strength=4.0)
@@ -350,7 +353,8 @@ def floor_lamp(name, x, y, h=1.5):
 floor_lamp('lampA', -6.7, 3.9, 1.55)
 floor_lamp('lampB', *((5.3, -3.6) if 'floor-lamp' in GENERATED and 'daybed' in GENERATED else (5.0, -4.3)), 1.35)   # clear of the daybed's shell
 
-for i, (x, y, r) in enumerate(((3.2, 3.9, 0.3), (3.85, 3.3, 0.17), (2.75, 3.25, 0.11))):
+ORB_X = 1.0 if 'signpost' in GENERATED else 0.0     # seen from the lobby, clear of the EXPERIMENT signpost
+for i, (x, y, r) in enumerate(((3.2 + ORB_X, 3.9, 0.3), (3.85 + ORB_X, 3.3, 0.17), (2.75 + ORB_X, 3.25, 0.11))):
     L.new_obj('Orb_%d' % i, L.sphere(r, 48, 24), INTERIOR, M['glass'], loc=(x, y, r + 0.012), grp='glass_solid', soft=True)
     L.new_obj('OrbCore_%d' % i, L.sphere(r * 0.26, 20, 10), INTERIOR, M['emit_warm'], loc=(x, y, r + 0.012), grp='emit', soft=True)
     L.new_obj('OrbFoot_%d' % i, L.torus(r * 0.42, 0.012, 48, 8), INTERIOR, M['champagne'], loc=(x, y, 0.012), grp='interior')
@@ -566,18 +570,60 @@ else:
     L.new_obj('TreeWood', wood, PLANTS, M['bark'], grp='plants')
     leaf_object('TreeLeaves', tree_leaves, [M['olive_a'], M['olive_b']])
 
-def generated_grass():
-    """The planter grass: one generated tuft with ears, set out 14 times along each strip."""
-    me = scattered('grass', 'Grass', 260)
-    for n, (x, y) in enumerate(PLANTERS):
+def tuft(r):
+    """One tuft of the adopted concept, of unit height: thick arching blades around three ears on their stalks."""
+    bm = bmesh.new()
+    for b in range(11):
+        a = b * 2 * pi / 11 + r.uniform(-0.25, 0.25)
+        h, bend = r.uniform(0.42, 0.7), r.uniform(0.45, 0.95)
+        out, side = Vector((cos(a), sin(a), 0)), Vector((-sin(a), cos(a), 0))
+        pts = [out * (0.03 + bend * h * u * u) + Vector((0, 0, h * (u - 0.35 * bend * u ** 3))) for u in (0, 0.25, 0.5, 0.75, 1)]
+        blade = L.sweep(pts, [(0, -0.07), (0, 0.07), (0.03, 0)], fixed_b=side, scale=lambda u: (0.5 + 2.2 * u * (1 - u)) * (1 - u ** 3) + 0.04)
+        for f in blade.faces:
+            f.material_index = b % 2
+        L.join_bm(bm, blade)
+    for i in range(3):
+        a = i * 2 * pi / 3 + r.uniform(-0.4, 0.4)
+        lean = 0.05 if i == 0 else r.uniform(0.14, 0.22)
+        top = 0.72 if i == 0 else r.uniform(0.56, 0.64)       # the middle ear stands tallest
+        out = Vector((cos(a), sin(a), 0))
+        end = out * lean + Vector((0, 0, top))
+        stalk = L.tube([(0, 0, 0), out * (lean * 0.25) + Vector((0, 0, top * 0.5)), end], 0.012, 3)
+        for f in stalk.faces:
+            f.material_index = 1
+        L.join_bm(bm, stalk)
+        axis = (out * (lean * 1.5) + Vector((0, 0, 1))).normalized()
+        u = axis.cross(Vector((0, 1, 0))).normalized()
+        v = axis.cross(u)
+        ear = bmesh.new()
+        length, rad = 0.28, 0.056
+        foot, tip = ear.verts.new(end - axis * 0.01), ear.verts.new(end + axis * length)
+        rings = [[ear.verts.new(end + axis * (length * t) + (u * cos(k * 2 * pi / 5 + t) + v * sin(k * 2 * pi / 5 + t)) * (rad * w)) for k in range(5)]
+                 for t, w in ((0.3, 1.0), (0.68, 0.74))]
+        for k in range(5):
+            j = (k + 1) % 5
+            ear.faces.new((foot, rings[0][j], rings[0][k]))
+            ear.faces.new((rings[0][k], rings[0][j], rings[1][j], rings[1][k]))
+            ear.faces.new((rings[1][k], rings[1][j], tip))
+        for f in ear.faces:
+            f.material_index = 2
+        L.join_bm(bm, ear)
+    return bm
+
+
+def concept_grass():
+    """The planter grass, modelled here from the adopted concept: 14 tufts along each strip."""
+    r = random.Random(42)
+    bm = bmesh.new()
+    for x, y in PLANTERS:
         for i in range(14):
-            at = (x + rng.uniform(-0.08, 0.08), y - 2.1 + 4.2 * (i + rng.uniform(0.2, 0.8)) / 14, Z0 + 0.02)
-            scatter(me, 'Grass_%d_%d' % (n, i), Matrix.Translation(at) @ Rz(rng.uniform(0, 2 * pi)) @ Matrix.Scale(rng.uniform(0.34, 0.56), 4))
-    bpy.data.meshes.remove(me)
+            at = (x + r.uniform(-0.08, 0.08), y - 2.1 + 4.2 * (i + r.uniform(0.2, 0.8)) / 14, Z0 + 0.025)
+            L.join_bm(bm, tuft(r), Matrix.Translation(at) @ Rz(r.uniform(0, 2 * pi)) @ Matrix.Scale(r.uniform(0.34, 0.56), 4))
+    L.new_obj('Grass', bm, PLANTS, [M['blade_a'], M['blade_b'], M['ear']], grp='plants', angle=80)
 
 
 if 'grass' in GENERATED:
-    generated_grass()
+    concept_grass()
 else:
     # grass tufts in the planter strips
     bm = bmesh.new()
@@ -892,7 +938,8 @@ def build_game(root):
             for z in (0.006, top - 0.048):
                 L.new_obj('DeskShoe_game_%d_%d' % (s, int(z * 100)), L.box(0.05, 0.68, 0.012, 0.003, 1), TERMS, M['alu'], loc=(s * 0.7, 0, z), parent=root, grp=grp, ao='terms')
     nameplate(key, root, grp, -0.74 if 'terminal-game' in GENERATED else -0.68, -0.3, top, 0.2)
-    signpost(key, root, grp, 1.08, -0.5, -0.12)
+    # the new signposts stand where the view of a chosen terminal leaves them out
+    signpost(key, root, grp, *((1.5, -0.6) if 'signpost' in GENERATED else (1.08, -0.5)), -0.12)
     if 'terminal-game' in GENERATED:
         scr = generated_terminal_game(root, top)
     else:
@@ -976,7 +1023,7 @@ def build_experiment(root):
         L.new_obj('TableBase_experiment', L.cyl(0.34, 0.024, 0.006, 64), TERMS, M['alu'], parent=root, grp=grp, ao='terms')
     if 'terminal-experiment' in GENERATED:
         nameplate(key, root, grp, -0.42, -0.36, top, 0.35)
-        signpost(key, root, grp, -0.95, -0.42, 0.45)
+        signpost(key, root, grp, *((-1.3, -0.9) if 'signpost' in GENERATED else (-0.95, -0.42)), 0.45)
         return generated_terminal(
             key, 'terminal-experiment', root, top, accent='blue', faces=11000, height=1.25, squash=0.8, back=0.2, soften=0.25,
             pieces=(('Keyboard', 0.4, 5000, (-0.05, -0.4), 0.0), ('Key', 0.2, 2500, (0.36, -0.27), -0.35)))
@@ -1024,7 +1071,7 @@ def build_media(root):
                 L.new_obj('CredenzaFoot_media_%d_%d' % (int(sx * 10), int(sy * 10)), L.cyl(0.022, 0.08, 0.003, 20), TERMS, M['alu'], loc=(sx, sy, 0), parent=root, grp=grp, ao='terms')
     if 'terminal-media' in GENERATED:
         nameplate(key, root, grp, -0.74, -0.2, top, 0.1)
-        signpost(key, root, grp, 1.12, -0.42, -0.25)
+        signpost(key, root, grp, *((1.7, -0.3) if 'signpost' in GENERATED else (1.12, -0.42)), -0.25)
         return generated_terminal(
             key, 'terminal-media', root, top, accent='yellow', faces=8000, width=1.3, squash=0.62, back=0.02, soften=0.25,
             pieces=(('Speaker', 0.3, 1500, (0.72, -0.08), -0.2),))
