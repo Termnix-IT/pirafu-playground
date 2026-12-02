@@ -1,0 +1,38 @@
+{
+  "note": "The PNG originals of the inputs were uploaded; the WebP copies in adopted/ are what is kept.",
+  "settings": {
+    "service": "Tripo Studio",
+    "family": "hd",
+    "model_version": "v3.1-20260211",
+    "texture": true,
+    "texture_quality": "standard",
+    "delight": true,
+    "pbr": false,
+    "submitted": "2026-11-30"
+  },
+  "generations": [
+    {
+      "part": "body",
+      "method": "multiview_to_model",
+      "inputs": [
+        "adopted/terminal-media_front.webp",
+        "adopted/terminal-media_back.webp",
+        "adopted/terminal-media_left.webp",
+        "adopted/terminal-media_right.webp"
+      ],
+      "face_limit": 200000,
+      "task_id": "01a22c91-6a18-7b7e-8fb3-ab32643f71fb",
+      "model_id": "01a22c92-d0d1-784a-a78f-017ffdec29fa"
+    },
+    {
+      "part": "speaker",
+      "method": "image_to_model",
+      "inputs": [
+        "adopted/terminal-media_parts.webp"
+      ],
+      "face_limit": 100000,
+      "task_id": "01a22c91-7594-7ec7-940b-b92c1f384da7",
+      "model_id": "01a22c96-c702-7d90-a9f2-f4c49950a8ab"
+    }
+  ]
+}

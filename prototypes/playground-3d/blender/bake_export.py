@@ -159,6 +159,11 @@ if not SKIP_BAKE:
         image = bpy.data.images.new(atlas, w, h, alpha=False)
         image.colorspace_settings.name = 'Non-Color'
         set_bake_target(objs, image)
+        # the lobby puts the signposts away while a terminal is chosen: baked onto the floor or the dais,
+        # their contact shading would stay behind
+        for name, ob in joined.items():
+            if name.startswith('Terminal_sign-'):
+                ob.hide_render = atlas != 'ao_terms'
         for ob in objs:
             uv = ob.data.uv_layers.get('AO') or ob.data.uv_layers['UVMap']
             ob.data.uv_layers.active = uv
@@ -171,6 +176,8 @@ if not SKIP_BAKE:
         print('BAKED', atlas, w, h)
     for name in ('VaultGlass', 'Curtain'):
         joined[name].hide_render = False
+    for name, ob in joined.items():
+        ob.hide_render = False if name.startswith('Terminal_sign-') else ob.hide_render
     clear_bake_targets()
 
 # the first UV set stays the one textures use; the exporter writes sets in this order

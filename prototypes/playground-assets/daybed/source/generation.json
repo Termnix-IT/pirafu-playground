@@ -1,0 +1,35 @@
+{
+  "note": "The PNG originals of the inputs were uploaded; the WebP copies in adopted/ are what is kept.",
+  "settings": {
+    "service": "Tripo Studio",
+    "family": "hd",
+    "model_version": "v3.1-20260211",
+    "texture": true,
+    "texture_quality": "standard",
+    "delight": true,
+    "pbr": false,
+    "submitted": "2026-11-29"
+  },
+  "generations": [
+    {
+      "part": "body",
+      "method": "image_to_model",
+      "inputs": [
+        "adopted/daybed_bare.webp"
+      ],
+      "face_limit": 100000,
+      "task_id": "01a2294a-9ade-7d8b-bcc2-869bcf8f0617",
+      "model_id": "01a2294b-d462-700b-ab7d-b2d1d6a47cd1"
+    },
+    {
+      "part": "cushions and throw",
+      "method": "image_to_model",
+      "inputs": [
+        "adopted/daybed_parts.webp"
+      ],
+      "face_limit": 100000,
+      "task_id": "01a2294a-cd5c-7c2c-98e1-5548aa26f5c9",
+      "model_id": "01a2294b-60b7-77f6-bafd-234f14fc9f17"
+    }
+  ]
+}

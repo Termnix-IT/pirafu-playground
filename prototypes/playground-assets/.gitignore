@@ -1,0 +1,6 @@
+# Reference shots are taken again by prototypes/playground-lobby/scripts/art-review.mjs.
+refs/
+# Concept candidates that were not chosen and raw generator output stay local (see 制作ガイド.md).
+*/concepts/
+*/source/raw/
+__pycache__/

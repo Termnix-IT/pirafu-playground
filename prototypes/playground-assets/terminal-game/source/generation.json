@@ -1,0 +1,38 @@
+{
+  "note": "The PNG originals of the inputs were uploaded; the WebP copies in adopted/ are what is kept.",
+  "settings": {
+    "service": "Tripo Studio",
+    "family": "hd",
+    "model_version": "v3.1-20260211",
+    "texture": true,
+    "texture_quality": "standard",
+    "delight": true,
+    "pbr": false,
+    "submitted": "2026-11-29"
+  },
+  "generations": [
+    {
+      "part": "body",
+      "method": "multiview_to_model",
+      "inputs": [
+        "adopted/terminal-game_front.webp",
+        "adopted/terminal-game_back.webp",
+        "adopted/terminal-game_left.webp",
+        "adopted/terminal-game_right.webp"
+      ],
+      "face_limit": 200000,
+      "task_id": "01a2294a-62da-7a10-9af9-522d69b40673",
+      "model_id": "01a2294b-f546-75f4-8e4a-ead34847a80d"
+    },
+    {
+      "part": "keyboard and game pad",
+      "method": "image_to_model",
+      "inputs": [
+        "adopted/terminal-game_parts.webp"
+      ],
+      "face_limit": 100000,
+      "task_id": "01a2294a-b526-737f-a796-0b73addeb0bf",
+      "model_id": "01a2294b-7651-7e35-9849-62ef7961a0ae"
+    }
+  ]
+}
