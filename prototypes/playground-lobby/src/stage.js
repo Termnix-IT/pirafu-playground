@@ -100,7 +100,8 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
     const th = Math.tan(camera.fov * Math.PI / 360)
     const free = Math.max(0.35, 1 - S.sheet / W)
     // far enough that the desk and what stands on it stay in the picture, not the screen alone
-    const d = Math.max(t.sh / (2 * th * 0.3), t.sw / (2 * th * camera.aspect * free * 0.36), 1.5)
+    // and far enough that the top of the terminal clears the title bar
+    const d = Math.max(t.sh / (2 * th * 0.3), t.sw / (2 * th * camera.aspect * free * 0.36), (t.top + 0.12) / (th * 0.8), 1.5)
     const pos = t.center.clone().addScaledVector(t.normal, d)
     pos.y = t.center.y + 0.22
     right.crossVectors(t.normal, UP).negate().normalize()

@@ -296,7 +296,9 @@ void main(){
     const center = screen.localToWorld(bb.getCenter(new THREE.Vector3()))
     const normal = new THREE.Vector3(0, 0, 1).transformDirection(screen.matrixWorld)
     const root = gltf.scene.getObjectByName('Terminal_' + key)
-    const t = { key, root, screen, canvas, map, mat, sw, sh, center, normal, on: !!work.title, shown: null }
+    // how far the body stands above the middle of its screen: the reels of MEDIA rise well clear of theirs
+    const top = new THREE.Box3().setFromObject(root).max.y - center.y
+    const t = { key, root, screen, canvas, map, mat, sw, sh, top, center, normal, on: !!work.title, shown: null }
     // every terminal has its light, lit or not, so that showing a work later changes no shader program
     t.light = new THREE.PointLight(mixHex(work.color, '#ffffff', 0.3), 0, 5, 2)
     t.light.position.copy(center).addScaledVector(normal, 0.55)
