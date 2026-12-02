@@ -99,7 +99,8 @@ BOOKS = [L.mat('BookGlass%d' % i, c, rough=0.08, transmission=1.0)
          for i, c in enumerate(('#bfe3ff', '#9fd0ff', '#d8ecff', '#a9e4f2', '#c9d6ff'))]
 
 ACCENT = {'game': '#3184e5', 'tool': '#6692df', 'experiment': '#4dc19d', 'media': '#9fb4d6'}
-LABEL = {'game': 'GAME', 'tool': 'TOOL', 'experiment': 'EXPERIMENT', 'media': 'MEDIA'}
+# what the signposts and the nameplates say; EXPERIMENT reads LAB, after the navigation of the site
+LABEL = {'game': 'GAME', 'tool': 'TOOL', 'experiment': 'LAB', 'media': 'MEDIA'}
 SIGN_SCALE = {'media': 1.15}      # the farthest signpost is a little larger; larger still, it looms behind the panel of its own view
 M['sign_face'] = L.mat('SignFace', '#f3e6d0', rough=0.6)                   # board of a signpost: glows after dusk (room.js)
 M['sign_ink'] = L.mat('SignInk', '#3b4656', rough=0.6)
