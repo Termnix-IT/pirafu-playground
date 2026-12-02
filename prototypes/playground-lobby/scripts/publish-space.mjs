@@ -1,0 +1,24 @@
+// Copies the 3D space as it stands on this machine into space/, the copy that is kept in the repository and
+// that the portal's build publishes at /lobby/. Run it when the room is ready to go out, then commit space/:
+//   node scripts/prepare-lobby.mjs && node scripts/render-stills.mjs && node scripts/publish-space.mjs
+// Only what the lobby loads is copied: the web copy of the model, the textures it names and the stills. What
+// Blender and the model generator put out stays out of the repository.
+import { copyFile, mkdir, readFile, readdir, rm } from 'node:fs/promises'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const assets = path.resolve(here, '..', 'public', 'assets')
+const target = path.resolve(here, '..', 'space')
+
+const textures = JSON.parse(await readFile(path.join(assets, 'space-textures.json'), 'utf8').catch(() => {
+  throw new Error('public/assets/space-textures.json is missing: run scripts/prepare-lobby.mjs first')
+}))
+const files = ['space.glb', 'space-textures.json', 'ao_room.webp', 'ao_terms.webp', 'ao_floor.webp', ...textures]
+const stills = (await readdir(path.join(assets, 'stills')).catch(() => [])).filter((name) => /^[a-z]+-[a-z]+(?:-s)?\.webp$/.test(name))
+if (!stills.length) throw new Error('public/assets/stills is empty: run scripts/render-stills.mjs first')
+await rm(target, { recursive: true, force: true })
+await mkdir(path.join(target, 'stills'), { recursive: true })
+for (const name of files) await copyFile(path.join(assets, name), path.join(target, name))
+for (const name of stills) await copyFile(path.join(assets, 'stills', name), path.join(target, 'stills', name))
+console.log(`space/: ${files.length} files, ${stills.length} stills`)
