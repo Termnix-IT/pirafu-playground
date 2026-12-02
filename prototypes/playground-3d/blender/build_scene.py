@@ -478,8 +478,8 @@ def band(radius, width, thick):
 
 
 def armillary(x, y):
-    """The armillary sphere of the adopted concept: two broad brass rings about a lamp, on a drum. It stands where
-    the light orbs were and carries the light of the largest one."""
+    """The armillary sphere of the adopted concept: two broad brass rings about a lamp, on a drum. It replaces
+    the light orbs and carries the light of the largest one."""
     at = T(x, y, 0) @ Rz(-0.35)
     c = 1.04                                # height of the centre
 
@@ -502,8 +502,8 @@ def armillary(x, y):
 
 
 if 'armillary' in GENERATED:
-    # between the desk on the dais and the LAB signpost, as seen from the lobby
-    armillary(3.37, 3.9)
+    # far enough back to show small between the TOOL and the LAB signposts, as seen from the lobby
+    armillary(4.86, 9.0)
 else:
     ORB_X = 0.0     # they were once moved clear of the signpost of EXPERIMENT, which now stands beside its terminal
     for i, (x, y, r) in enumerate(((3.2 + ORB_X, 3.9, 0.3), (3.85 + ORB_X, 3.3, 0.17), (2.75 + ORB_X, 3.25, 0.11))):
@@ -1176,7 +1176,8 @@ def build_tool(root):
             L.new_obj('TrestleCap_tool_%d' % s, L.box(0.07, 0.3, 0.02, 0.004, 1), TERMS, M['steel'], loc=(x, 0, apex + 0.008), parent=root, grp=grp, ao='terms')
     if 'terminal-tool' in GENERATED:
         nameplate(key, root, grp, -0.9, -0.36, top, 0.15)
-        signpost(key, root, grp, -1.45 if 'signpost' in GENERATED else -1.3, -0.52, 0.18)
+        # to the right of the desk, so that two signposts stand on either side of the lobby
+        signpost(key, root, grp, *((1.2, -0.52, -0.6) if 'signpost' in GENERATED else (-1.3, -0.52, 0.18)))
         return generated_terminal(
             key, 'terminal-tool', root, top, accent='blue', faces=9000, width=1.5, back=0.16, soften=0.25,
             pieces=(('Keyboard', 0.44, 5000, (-0.28, -0.22), 0.0), ('Tablet', 0.32, 1500, (0.3, -0.22), -0.12),
