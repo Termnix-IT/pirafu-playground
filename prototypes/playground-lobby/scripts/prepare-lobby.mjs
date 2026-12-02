@@ -6,21 +6,27 @@
 // Works come through the portal's validateCatalog(), so hidden records never reach the lobby, and updates come
 // from src/data/changelog.ts. Nothing here is written by hand: no invented versions, dates or works.
 // usage: node scripts/prepare-lobby.mjs      (run from prototypes/playground-lobby)
+//   --out <dir>        where to write, instead of public/assets
+//   --space published  take the 3D space and the stills from space/ (the copy kept in the repository, see
+//                      publish-space.mjs) instead of the model built on this machine. The portal's build uses
+//                      this, because Blender and the generated models are not there.
 import { createRequire } from 'node:module'
-import { copyFile, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { copyFile, cp, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..', '..')
-const assets = path.resolve(here, '..', 'public', 'assets')
+const args = process.argv.slice(2)
+const arg = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback)
+const assets = path.resolve(arg('--out', path.join(here, '..', 'public', 'assets')))
+const published = arg('--space', 'local') === 'published' ? path.resolve(here, '..', 'space') : null
 const space = path.resolve(here, '..', '..', 'playground-3d', 'public', 'assets')
 const require = createRequire(path.join(repoRoot, 'package.json'))
 const sharp = require('sharp')
 const { validateCatalog } = await import(pathToFileURL(path.join(repoRoot, 'scripts', 'catalog.mjs')))
 const { changelog, changelogText } = await import(pathToFileURL(path.join(repoRoot, 'src', 'data', 'changelog.ts')))
 const { KIND_LABEL, loadTopics, stateAt, topicsDir } = await import('./topics-lib.mjs')
-const { optimizeSpace } = await import('./optimize-space.mjs')
 
 // Which lobby area shows each category of the data contract (contracts/v1: apps, games, tools, other).
 // The contract has nothing that means "experiment" or "media" yet, so Lab and Media stay empty: a work is not
@@ -65,6 +71,10 @@ async function accentOf(bytes) {
 const { catalog, media } = await validateCatalog(repoRoot)
 await rm(path.join(assets, 'media'), { recursive: true, force: true })
 await mkdir(assets, { recursive: true })
+if (published) {
+  await rm(path.join(assets, 'stills'), { recursive: true, force: true })
+  await cp(published, assets, { recursive: true })
+}
 
 const listed = catalog.projects
   .filter((project) => project.visibility === 'public')
@@ -155,11 +165,17 @@ await copyFile(path.join(repoRoot, 'public', 'favicon.svg'), path.join(assets, '
 console.log(`lobby.json: ${works.length} works, ${topics.length} topics, ${updates.length} updates, ${stills.length} stills`)
 
 // The 3D space is built in prototypes/playground-3d (see its 制作手順.md). Without it the lobby shows a still or the sky only.
-const modelSource = path.join(space, 'playground.glb'), modelTarget = path.join(assets, 'space.glb')
-const age = async (file) => (await stat(file).catch(() => null))?.mtimeMs ?? 0
-if (!(await age(modelSource))) console.warn('missing playground.glb: build the 3D space in prototypes/playground-3d first')
-else if ((await age(modelTarget)) < (await age(modelSource))) await optimizeSpace(modelSource, modelTarget)
-await rm(path.join(assets, 'playground.glb'), { force: true })   // the uncompressed copy of earlier versions
-for (const name of ['ao_room.webp', 'ao_terms.webp', 'ao_floor.webp']) {
-  await copyFile(path.join(space, name), path.join(assets, name)).catch(() => console.warn(`missing ${name}: build the 3D space in prototypes/playground-3d first`))
+if (!published) {
+  const modelSource = path.join(space, 'playground.glb'), modelTarget = path.join(assets, 'space.glb')
+  const age = async (file) => (await stat(file).catch(() => null))?.mtimeMs ?? 0
+  if (!(await age(modelSource))) console.warn('missing playground.glb: build the 3D space in prototypes/playground-3d first')
+  else if ((await age(modelTarget)) < (await age(modelSource))) {
+    // loaded only here: the tools that rewrite the model are not installed where the portal is built
+    const { optimizeSpace } = await import('./optimize-space.mjs')
+    await optimizeSpace(modelSource, modelTarget)
+  }
+  await rm(path.join(assets, 'playground.glb'), { force: true })   // the uncompressed copy of earlier versions
+  for (const name of ['ao_room.webp', 'ao_terms.webp', 'ao_floor.webp']) {
+    await copyFile(path.join(space, name), path.join(assets, name)).catch(() => console.warn(`missing ${name}: build the 3D space in prototypes/playground-3d first`))
+  }
 }

@@ -59,7 +59,8 @@ const QUALITIES = [
   { key: 'still', label: '静止画', about: '3Dを動かさず、同じ構図の画像を背景にします。いちばん軽い表示です。' },
 ]
 const LINKS = [
-  { label: 'いま公開しているPlayground', href: 'https://pirafu2411.pages.dev' },
+  // published under /lobby/ the list of works is the top of the same site; served on its own it is the public one
+  { label: '作品の一覧', href: BASE_URL.startsWith('/') ? '/' : 'https://pirafu2411.pages.dev' },
   { label: 'GitHub（Termnix-IT）', href: 'https://github.com/Termnix-IT' },
 ]
 
@@ -182,7 +183,9 @@ function profileSheet(page) {
     <section class="group"><h3>リンク</h3>
       <ul class="link-list">
         <li><a href="#/updates">更新履歴${icon('next', 16)}</a></li>
-        ${LINKS.map((l) => `<li><a href="${l.href}" target="_blank" rel="noopener">${esc(l.label)}${icon('out', 16)}${NEW_TAB}</a></li>`).join('')}
+        ${LINKS.map((l) => (l.href.startsWith('/')
+    ? `<li><a href="${l.href}">${esc(l.label)}${icon('next', 16)}</a></li>`   // a page of this site opens in this tab
+    : `<li><a href="${l.href}" target="_blank" rel="noopener">${esc(l.label)}${icon('out', 16)}${NEW_TAB}</a></li>`)).join('')}
       </ul>
     </section>
   </div>`

@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.4.0",
   "type": "module",
-  "description": "Stand-alone prototype of the Pirafu2411 Playground lobby: web UI over a 3D room. Not part of the production build. Needs `npm ci` at the repository root (Vite, the Latin font, sharp, Playwright) and `npm install` here. See 運用手順.md.",
+  "description": "The 3D lobby of Pirafu2411 Playground: web UI over a 3D room. The portal's build publishes it at /lobby/ (scripts/build-lobby.mjs at the repository root). Needs `npm ci` at the repository root (Vite, three.js, the fonts, sharp, Playwright) and `npm install` here (the tools that prepare the 3D model). See 運用手順.md.",
   "scripts": {
     "assets": "node scripts/prepare-lobby.mjs",
     "dev": "node scripts/prepare-lobby.mjs && vite --host 127.0.0.1 --port 5175 --strictPort",
@@ -15,10 +15,6 @@
     "check": "node scripts/check.mjs",
     "capture": "node scripts/capture.mjs",
     "measure": "node scripts/measure.mjs"
-  },
-  "dependencies": {
-    "@fontsource/line-seed-jp": "5.3.2",
-    "three": "0.187.0"
   },
   "devDependencies": {
     "@gltf-transform/core": "4.5.1",

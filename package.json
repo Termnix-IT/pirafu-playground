@@ -15,18 +15,20 @@
     "typecheck": "node scripts/prepare-catalog.mjs && tsc -b",
     "test": "node scripts/prepare-catalog.mjs && vitest run",
     "test:watch": "node scripts/prepare-catalog.mjs && vitest",
-    "build": "node scripts/prepare-catalog.mjs && tsc -b && vite build && node scripts/verify-dist.mjs",
+    "build": "node scripts/prepare-catalog.mjs && tsc -b && vite build && node scripts/build-lobby.mjs && node scripts/verify-dist.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "browser:install": "node scripts/browser-tests.mjs install",
     "test:e2e": "node scripts/browser-tests.mjs test",
     "verify": "npm run lint && npm run typecheck && npm run test && npm run build"
   },
   "dependencies": {
+    "@fontsource/line-seed-jp": "5.3.2",
     "@fontsource/sora": "5.3.0",
     "@fontsource/zen-kaku-gothic-new": "5.3.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-router": "8.4.0"
+    "react-router": "8.4.0",
+    "three": "0.187.0"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

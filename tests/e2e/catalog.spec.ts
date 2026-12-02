@@ -150,3 +150,23 @@ test('404のタイルパズルをキーボードでそろえられる', async ({
   await page.keyboard.press('Enter')
   await expect(puzzle.getByRole('button')).toHaveText(['H', 'O', 'M', 'E'])
 })
+
+test('ヘッダーからロビーを開け、作品を選んで作品の一覧へ戻れる', async ({ page }) => {
+  const failures: string[] = []
+  page.on('pageerror', (error) => failures.push(error.message))
+  await page.goto('/')
+  await page.getByRole('navigation', { name: 'メインナビゲーション' }).getByRole('link', { name: 'ロビー' }).click()
+  await expect(page).toHaveURL(/\/lobby\/(?:#\/)?$/)
+  const dock = page.getByRole('navigation', { name: 'ロビーのメニュー' })
+  await expect(dock.getByRole('link', { name: 'ゲーム' })).toBeVisible()
+  // The rest runs in the still-image mode: without a GPU the 3D room draws too slowly for the browser to
+  // settle, and the menu and the works do not depend on it.
+  await page.goto('/lobby/?quality=still#/games')
+  await expect(page.getByRole('heading', { name: 'DOPASWEEPER' })).toBeVisible()
+  await expect(page.getByRole('link', { name: /あそぶ/ })).toHaveAttribute('target', '_blank')
+  await dock.getByRole('link', { name: 'プロフィール' }).click()
+  await page.getByRole('link', { name: '作品の一覧' }).click()
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.locator(projectLink('dopasweeper'))).toBeVisible()
+  expect(failures).toEqual([])
+})

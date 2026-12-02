@@ -68,14 +68,27 @@ async function verifyDist() {
     assert((await fs.readFile(path.join(dist, name))).equals(await fs.readFile(path.join(root, 'public', name))), `サイト用の固定ファイルが元ファイルと一致しません: ${name}`);
   }
 
+  // The 3D lobby (scripts/build-lobby.mjs) sits under lobby/. Its 3D space must be the copy kept in the
+  // repository, byte for byte, and its key visuals must be images that the portal itself publishes.
+  const spaceDirectory = path.join(root, 'prototypes/playground-lobby/space');
+  const lobbySpace = new Map();
+  for (const name of await walk(spaceDirectory)) lobbySpace.set(`lobby/assets/${name}`, await fs.readFile(path.join(spaceDirectory, name)));
+  const lobbyMedia = new Map([...expected.media].map(([name, bytes]) => [`lobby/assets/${name}`, bytes]));
+  const lobbyFixed = ['lobby/index.html', 'lobby/assets/lobby.json', 'lobby/assets/favicon.svg'];
+  for (const name of [...lobbyFixed, ...lobbySpace.keys()]) assert(files.includes(name), `ロビーの配信ファイルがありません: ${name}`);
+  assert((await fs.readFile(path.join(dist, 'lobby/assets/favicon.svg'))).equals(await fs.readFile(path.join(root, 'public/favicon.svg'))), 'ロビーのファビコンが元ファイルと一致しません');
+
   let javascriptFiles = 0;
   for (const name of files) {
     const permitted = name === 'index.html' || name === '_headers' || siteAssets.includes(name)
-      || /^assets\/[^/]+\.(?:js|css|woff2)$/.test(name) || expectedMedia.has(name);
+      || /^assets\/[^/]+\.(?:js|css|woff2)$/.test(name) || expectedMedia.has(name)
+      || lobbyFixed.includes(name) || lobbySpace.has(name) || lobbyMedia.has(name)
+      || /^lobby\/assets\/[^/]+\.(?:js|css|woff2)$/.test(name) || /^lobby\/assets\/topics\/[a-z0-9-]+\.webp$/.test(name);
     assert(permitted, `許可していない配信ファイルです: ${name}`);
     const bytes = await fs.readFile(path.join(dist, name));
-    if (expectedMedia.has(name)) {
-      assert(bytes.equals(expectedMedia.get(name)), `画像が検証済みの内容と一致しません: ${name}`);
+    const exact = expectedMedia.get(name) ?? lobbySpace.get(name) ?? lobbyMedia.get(name);
+    if (exact) {
+      assert(bytes.equals(exact), `配信ファイルが検証済みの内容と一致しません: ${name}`);
       continue;
     }
     const text = bytes.toString('utf8');

@@ -49,6 +49,8 @@ function SiteNav() {
         <span className="nav-label">{item.label}</span>
       </Link>
     })}
+    {/* The 3D lobby is a page of its own (scripts/build-lobby.mjs), outside this app: a plain link, loaded in full. */}
+    <a href="/lobby/"><span className="nav-label">ロビー</span></a>
   </nav>
 }
 
