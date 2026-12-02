@@ -60,7 +60,7 @@ const QUALITIES = [
 ]
 const LINKS = [
   // published under /lobby/ the list of works is the top of the same site; served on its own it is the public one
-  { label: '作品の一覧', href: BASE_URL.startsWith('/') ? '/' : 'https://pirafu2411.pages.dev' },
+  { label: '作品の一覧', href: BASE_URL === '/lobby/' ? '/' : 'https://pirafu2411.pages.dev' },
   { label: 'GitHub（Termnix-IT）', href: 'https://github.com/Termnix-IT' },
 ]
 
