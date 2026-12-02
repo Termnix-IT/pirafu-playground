@@ -502,9 +502,10 @@ def armillary(x, y):
 
 
 if 'armillary' in GENERATED:
-    armillary(4.35, 3.9)
+    # between the desk on the dais and the LAB signpost, as seen from the lobby
+    armillary(3.37, 3.9)
 else:
-    ORB_X = 1.0 if 'signpost' in GENERATED else 0.0     # seen from the lobby, clear of the EXPERIMENT signpost
+    ORB_X = 0.0     # they were once moved clear of the signpost of EXPERIMENT, which now stands beside its terminal
     for i, (x, y, r) in enumerate(((3.2 + ORB_X, 3.9, 0.3), (3.85 + ORB_X, 3.3, 0.17), (2.75 + ORB_X, 3.25, 0.11))):
         L.new_obj('Orb_%d' % i, L.sphere(r, 48, 24), INTERIOR, M['glass'], loc=(x, y, r + 0.012), grp='glass_solid', soft=True)
         L.new_obj('OrbCore_%d' % i, L.sphere(r * 0.26, 20, 10), INTERIOR, M['emit_warm'], loc=(x, y, r + 0.012), grp='emit', soft=True)
@@ -1214,7 +1215,8 @@ def build_experiment(root):
         L.new_obj('TableBase_experiment', L.cyl(0.34, 0.024, 0.006, 64), TERMS, M['alu'], parent=root, grp=grp, ao='terms')
     if 'terminal-experiment' in GENERATED:
         nameplate(key, root, grp, -0.42, -0.36, top, 0.35)
-        signpost(key, root, grp, *((-1.3, -0.9) if 'signpost' in GENERATED else (-0.95, -0.42)), 0.45)
+        # beside its terminal, clear of the side table in the foreground of the lobby
+        signpost(key, root, grp, *((-0.89, 0.17) if 'signpost' in GENERATED else (-0.95, -0.42)), 0.45)
         return generated_terminal(
             key, 'terminal-experiment', root, top, accent='blue', faces=11000, height=1.25, squash=0.8, back=0.2, soften=0.25,
             pieces=(('Keyboard', 0.4, 5000, (-0.05, -0.4), 0.0), ('Key', 0.2, 2500, (0.36, -0.27), -0.35)))
@@ -1262,6 +1264,7 @@ def build_media(root):
                 L.new_obj('CredenzaFoot_media_%d_%d' % (int(sx * 10), int(sy * 10)), L.cyl(0.022, 0.08, 0.003, 20), TERMS, M['alu'], loc=(sx, sy, 0), parent=root, grp=grp, ao='terms')
     if 'terminal-media' in GENERATED:
         nameplate(key, root, grp, -0.74, -0.2, top, 0.1)
+        # seen from the lobby its post passes behind the GAME signpost; further right it met the edge of the wall
         signpost(key, root, grp, *((1.7, -0.3) if 'signpost' in GENERATED else (1.12, -0.42)), -0.25)
         return generated_terminal(
             key, 'terminal-media', root, top, accent='yellow', faces=8000, width=1.3, squash=0.62, back=0.02, soften=0.25,
