@@ -68,14 +68,51 @@ async function verifyDist() {
     assert((await fs.readFile(path.join(dist, name))).equals(await fs.readFile(path.join(root, 'public', name))), `サイト用の固定ファイルが元ファイルと一致しません: ${name}`);
   }
 
-  let javascriptFiles = 0;
+  // The 3D lobby (scripts/build-lobby.mjs) sits under lobby/. Its 3D space must be the copy kept in the
+  // repository, byte for byte, and hold nothing but what the lobby loads. Its key visuals and banners must be
+  // exactly the ones its data names, and its works must be works that the portal lists.
+  const spaceDirectory = path.join(root, 'prototypes/playground-lobby/space');
+  const spaceFiles = await walk(spaceDirectory);
+  const spaceTextures = JSON.parse(await fs.readFile(path.join(spaceDirectory, 'space-textures.json'), 'utf8'));
+  assert(Array.isArray(spaceTextures) && spaceTextures.every((name) => /^[a-z0-9_]+\.webp$/.test(name)), 'space-textures.jsonはテクスチャのファイル名の配列である必要があります');
+  const spaceRequired = ['space.glb', 'space-textures.json', 'ao_room.webp', 'ao_terms.webp', 'ao_floor.webp', ...spaceTextures];
+  for (const name of spaceRequired) assert(spaceFiles.includes(name), `公開用の3D空間にファイルがありません: space/${name}`);
+  for (const name of spaceFiles) {
+    assert(spaceRequired.includes(name) || /^stills\/[a-z]+-[a-z]+(?:-s)?\.webp$/.test(name), `公開用の3D空間に置けないファイルです: space/${name}`);
+  }
+  const lobbySpace = new Map();
+  for (const name of spaceFiles) lobbySpace.set(`lobby/assets/${name}`, await fs.readFile(path.join(spaceDirectory, name)));
+  const lobbyFixed = ['lobby/index.html', 'lobby/assets/lobby.json', 'lobby/assets/favicon.svg'];
+  for (const name of [...lobbyFixed, ...lobbySpace.keys()]) assert(files.includes(name), `ロビーの配信ファイルがありません: ${name}`);
+  assert((await fs.readFile(path.join(dist, 'lobby/assets/favicon.svg'))).equals(await fs.readFile(path.join(root, 'public/favicon.svg'))), 'ロビーのファビコンが元ファイルと一致しません');
+
+  const lobbyData = JSON.parse(await fs.readFile(path.join(dist, 'lobby/assets/lobby.json'), 'utf8'));
+  const listedIds = new Set(compiled.projects.filter((project) => project.visibility === 'public').map((project) => project.id));
+  for (const work of lobbyData.works) assert(listedIds.has(work.id), `一覧に出していない作品がロビーのデータに含まれています: ${work.id}`);
+  const lobbyMedia = new Map();
+  for (const work of lobbyData.works) {
+    if (!work.image) continue;
+    const bytes = expected.media.get(work.image.src.replace(/^assets\//, ''));
+    assert(bytes, `ロビーの作品画像が検証済みの画像ではありません: ${work.image.src}`);
+    lobbyMedia.set(`lobby/${work.image.src}`, bytes);
+  }
+  const lobbyTopics = new Set(lobbyData.topics.flatMap((topic) => [`lobby/${topic.image}`, `lobby/${topic.imageSmall}`]));
+  for (const name of lobbyTopics) assert(/^lobby\/assets\/topics\/[a-z0-9-]+\.webp$/.test(name), `ロビーのトピック画像の場所が正しくありません: ${name}`);
+  for (const name of [...lobbyMedia.keys(), ...lobbyTopics]) assert(files.includes(name), `ロビーのデータが指す画像がありません: ${name}`);
+  for (const kind of ['js', 'css']) {
+    assert(files.some((name) => new RegExp(`^lobby/assets/[^/]+\\.${kind}$`).test(name)), `ロビーの${kind.toUpperCase()}成果物がありません`);
+  }
+
   for (const name of files) {
     const permitted = name === 'index.html' || name === '_headers' || siteAssets.includes(name)
-      || /^assets\/[^/]+\.(?:js|css|woff2)$/.test(name) || expectedMedia.has(name);
+      || /^assets\/[^/]+\.(?:js|css|woff2)$/.test(name) || expectedMedia.has(name)
+      || lobbyFixed.includes(name) || lobbySpace.has(name) || lobbyMedia.has(name)
+      || /^lobby\/assets\/[^/]+\.(?:js|css|woff2)$/.test(name) || lobbyTopics.has(name);
     assert(permitted, `許可していない配信ファイルです: ${name}`);
     const bytes = await fs.readFile(path.join(dist, name));
-    if (expectedMedia.has(name)) {
-      assert(bytes.equals(expectedMedia.get(name)), `画像が検証済みの内容と一致しません: ${name}`);
+    const exact = expectedMedia.get(name) ?? lobbySpace.get(name) ?? lobbyMedia.get(name);
+    if (exact) {
+      assert(bytes.equals(exact), `配信ファイルが検証済みの内容と一致しません: ${name}`);
       continue;
     }
     const text = bytes.toString('utf8');
@@ -88,9 +125,8 @@ async function verifyDist() {
       assert(!text.includes(JSON.stringify(value)), `非掲載作品の本文が配信物に含まれています: ${name}`);
     }
     if (name.endsWith('.css')) assert(!/url\(\s*["']?data:/i.test(text), `CSPで読み込めないdata: URLがCSSに含まれています: ${name}`);
-    if (name.endsWith('.js')) javascriptFiles += 1;
   }
-  assert(javascriptFiles > 0, 'アプリのJavaScript成果物がありません');
+  assert(files.some((name) => /^assets\/[^/]+\.js$/.test(name)), 'アプリのJavaScript成果物がありません');
   const sourceHeaders = await fs.readFile(path.join(root, 'public/_headers'));
   assert((await fs.readFile(path.join(dist, '_headers'))).equals(sourceHeaders), '_headersが配信成果物へ正しくコピーされていません');
   console.log(`配信物検証成功: ${compiled.projects.length}作品、${actualMedia.length}画像、${files.length}ファイル`);
