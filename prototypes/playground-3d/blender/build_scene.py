@@ -84,8 +84,8 @@ M['leaf_c'] = L.mat('LeafC', '#8cbf8f', rough=0.55, double_sided=True)
 M['blade_a'] = L.mat('BladeA', '#b7cc5c', rough=0.8)                        # the planter grass of the adopted concept
 M['blade_b'] = L.mat('BladeB', '#8db65a', rough=0.8)
 M['ear'] = L.mat('Ear', '#e2b660', rough=0.85)
-M['stucco'] = L.mat('Stucco', '#f1dcb8', rough=0.9)                        # the arched wall of the adopted concept
-M['stone'] = L.mat('Stone', '#d8c4a2', rough=0.85)
+M['stucco'] = L.mat('Stucco', '#f4e8d2', rough=0.9)                        # the arched wall of the adopted concept; paler than the concept, to sit with the porcelain
+M['stone'] = L.mat('Stone', '#e2d4b9', rough=0.85)
 M['brass'] = L.mat('Brass', '#cfa24c', rough=0.38, metal=1.0)              # the armillary sphere of the adopted concept
 M['sage'] = L.mat('Sage', '#86a07c', rough=0.7)
 M['porcelain'] = L.mat('Porcelain', '#f6f3ee', rough=0.3)                  # the vault, plinths and dais of the adopted concept
@@ -229,8 +229,8 @@ if ARCHI:
         t = radians(deg)
         L.new_obj('Purlin_%d' % i, L.tube([arch(t, Y0, -0.03), arch(t, Y1, -0.03)], 0.02, 8), ARCH, M['fine'], grp='structure')
     # a rail between two ribs for the vines to hang from
-    t = radians(130)
-    L.new_obj('VineRail', L.tube([arch(t, -2.0, -0.05), arch(t, 10.0, -0.05)], 0.022, 8), ARCH, M['fine'], grp='structure')
+    t = radians(120)
+    L.new_obj('VineRail', L.tube([arch(t, 4.0, -0.05), arch(t, 10.0, -0.05)], 0.022, 8), ARCH, M['fine'], grp='structure')
 else:
     # main ribs: deep, slender fins so their edges catch the light
     rib_section = L.rrect(0.30, 0.11, 0.022, 3)
@@ -640,7 +640,7 @@ def scatter(me, name, matrix):
 
 
 def generated_vines():
-    """The hanging vines: one generated strand with clusters of leaves, hung 22 times at different lengths."""
+    """The hanging vines: one generated strand with clusters of leaves, hung 12 times at different lengths."""
     me = scattered('vine', 'Vine', 700)
     co = np.empty(len(me.vertices) * 3, dtype=np.float32)
     me.vertices.foreach_get('co', co)
@@ -648,8 +648,15 @@ def generated_vines():
     tip = co[co[:, 2] > 0.96]                       # the strand hangs from the cut end of its stem
     me.transform(Matrix.Translation((-tip[:, 0].mean(), -tip[:, 1].mean(), -1.0)))
     for i in range(22):
-        top = Vector(arch(radians(rng.uniform(113, 148)), rng.uniform(0.3, 7.6), -0.08))
-        scatter(me, 'Vine_%d' % i, Matrix.Translation(top) @ Rz(rng.uniform(0, 2 * pi)) @ Matrix.Scale(rng.uniform(1.6, 3.8), 4))
+        # hung to the right of the panel at the upper left of the lobby's screen: the further back, the further
+        # round the vault a strand may hang. Every strand draws its numbers, so that what follows does not change.
+        # The strands are spread evenly from front to back, and end above the coping of the wall behind them.
+        u, v = (rng.uniform(113, 148) - 113) / 35, (rng.uniform(0.3, 7.6) - 0.3) / 7.3
+        y = 3.0 + 6.5 * (min(i, 11) + v) / 12
+        top = Vector(arch(radians(113 + u * (1.5 + (y - 3.0) * 2.0)), y, -0.08))
+        turn, length = rng.uniform(0, 2 * pi), 1.4 + (rng.uniform(1.6, 3.8) - 1.6) / 2.2 * 1.4
+        if i < 12:
+            scatter(me, 'Vine_%d' % i, Matrix.Translation(top) @ Rz(turn) @ Matrix.Scale(length, 4))
     bpy.data.meshes.remove(me)
 
 
