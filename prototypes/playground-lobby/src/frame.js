@@ -28,8 +28,8 @@ const E = 0.5
 const SOFT = {
   // rises from the bottom edge: slanted ends, rounded shoulders, flat top
   dock: (w, h, c, r) => `M${-OUT},${h + OUT} L${c - r * 0.45},${r * 1.1} Q${c},${E} ${c + r},${E} L${w - c - r},${E} Q${w - c},${E} ${w - c + r * 0.45},${r * 1.1} L${w + OUT},${h + OUT}Z`,
-  // comes out of the right edge: both far corners rounded
-  sheet: (w, h, c, r) => `M${w + OUT},${E} L${r},${E} Q${E},${E} ${E},${r} L${E},${h - r} Q${E},${h - E} ${r},${h - E} L${w + OUT},${h - E}Z`,
+  // a wing on the right edge, the dock turned on its side: the top and the bottom slant in towards a shorter, rounded face
+  wing: (w, h, c, r) => `M${w + OUT},${E} L${r * 1.1},${c * (1 - r * 1.1 / w)} Q${E},${c} ${E},${c + r} L${E},${h - c - r} Q${E},${h - c} ${r * 1.1},${h - c * (1 - r * 1.1 / w)} L${w + OUT},${h - E}Z`,
   // stands free of every edge: rounded all round
   soft: (w, h, c, r) => `M${r},${E} L${w - r},${E} Q${w - E},${E} ${w - E},${r} L${w - E},${h - r} Q${w - E},${h - E} ${w - r},${h - E} L${r},${h - E} Q${E},${h - E} ${E},${h - r} L${E},${r} Q${E},${E} ${r},${E}Z`,
 }

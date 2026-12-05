@@ -170,7 +170,7 @@ function sheetHead(page) {
     ? `<a class="close" href="${up.href}" id="sheetClose">${icon('prev', 18)}<span>${up.label}</span></a>`
     // the mark alone, with its name for assistive technology and the key that does the same beside it
     : `<a class="close close-x" href="#/" id="sheetClose" aria-label="閉じる" title="閉じる">${icon('close', 20)}<kbd aria-hidden="true">Esc</kbd></a>`
-  return `<header class="sheet-head"><h2 id="sheetTitle" tabindex="-1">${page.under ? icon('updates', 22) : art(page.key, 34)}<span>${page.label}</span>${page.count > 1 ? `<small class="head-count">${page.count}作品</small>` : ''}</h2>${close}</header>`
+  return `<header class="sheet-head"><h2 id="sheetTitle" tabindex="-1">${page.under ? icon('updates', 22) : art(page.key, 68)}<span>${page.label}</span>${page.count > 1 ? `<small class="head-count">${page.count}作品</small>` : ''}</h2>${close}</header>`
 }
 const thumb = (w) => (w.image ? `<img class="pk-thumb" src="${esc(BASE_URL + w.image.src)}" alt="" width="${w.image.width}" height="${w.image.height}" loading="lazy" decoding="async">` : '<span class="pk-thumb pk-none"></span>')
 const stateOf = (w) => `<span class="pk-meta"><span aria-hidden="true">${esc(w.statusMark)}</span>${esc(w.status)}</span>`
@@ -230,8 +230,11 @@ function profileSheet(page) {
     </section>
   </div>`
 }
+// The history, a month at a time, newest first.
 function updatesSheet(page) {
-  return `${sheetHead(page)}<div class="sheet-body"><ol class="upd-list">${DATA.updates.map(updateRow).join('')}</ol></div>`
+  const months = new Map()
+  for (const u of DATA.updates) months.set(u.date.slice(0, 7), [...(months.get(u.date.slice(0, 7)) ?? []), u])
+  return `${sheetHead(page)}<div class="sheet-body">${[...months].map(([m, list]) => `<section class="group upd-month"><h3>${+m.slice(0, 4)}年${+m.slice(5)}月</h3><ol class="upd-list">${list.map(updateRow).join('')}</ol></section>`).join('')}</div>`
 }
 // The settings are split over three tabs; where a setting is something to look at, its choices are pictures.
 const VIEWS = [{ key: 'auto', label: '自動' }, { key: 'room', label: '3D空間' }, { key: 'sky', label: '空だけ' }]
@@ -302,7 +305,7 @@ function applyRoute(first) {
     sheet.innerHTML = html
     sheet.dataset.area = page.key
     sheet.hidden = false
-    frame(sheet, 'sheet')
+    frame(sheet, 'wing')
     if (page.key === 'settings') bindSettings()
     const now = sheet.querySelector('.pick')
     if (now) {
