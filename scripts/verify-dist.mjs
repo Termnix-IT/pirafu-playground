@@ -78,7 +78,7 @@ async function verifyDist() {
   const spaceRequired = ['space.glb', 'space-textures.json', 'ao_room.webp', 'ao_terms.webp', 'ao_floor.webp', ...spaceTextures];
   for (const name of spaceRequired) assert(spaceFiles.includes(name), `公開用の3D空間にファイルがありません: space/${name}`);
   for (const name of spaceFiles) {
-    assert(spaceRequired.includes(name) || /^stills\/[a-z]+-[a-z]+(?:-s)?\.webp$/.test(name), `公開用の3D空間に置けないファイルです: space/${name}`);
+    assert(spaceRequired.includes(name) || /^stills\/[a-z]+-[a-z]+(?:-[st])?\.webp$/.test(name), `公開用の3D空間に置けないファイルです: space/${name}`);
   }
   const lobbySpace = new Map();
   for (const name of spaceFiles) lobbySpace.set(`lobby/assets/${name}`, await fs.readFile(path.join(spaceDirectory, name)));
@@ -89,6 +89,10 @@ async function verifyDist() {
   const lobbyData = JSON.parse(await fs.readFile(path.join(dist, 'lobby/assets/lobby.json'), 'utf8'));
   const listedIds = new Set(compiled.projects.filter((project) => project.visibility === 'public').map((project) => project.id));
   for (const work of lobbyData.works) assert(listedIds.has(work.id), `一覧に出していない作品がロビーのデータに含まれています: ${work.id}`);
+  // Every hour and scene the lobby can show as a still needs its three sizes: full, small, and the tile of the settings.
+  for (const still of lobbyData.stills ?? []) {
+    for (const suffix of ['', '-s', '-t']) assert(files.includes(`lobby/assets/stills/${still}${suffix}.webp`), `ロビーの静止画がありません: stills/${still}${suffix}.webp`);
+  }
   const lobbyMedia = new Map();
   for (const work of lobbyData.works) {
     if (!work.image) continue;
@@ -99,6 +103,16 @@ async function verifyDist() {
   const lobbyTopics = new Set(lobbyData.topics.flatMap((topic) => [`lobby/${topic.image}`, `lobby/${topic.imageSmall}`]));
   for (const name of lobbyTopics) assert(/^lobby\/assets\/topics\/[a-z0-9-]+\.webp$/.test(name), `ロビーのトピック画像の場所が正しくありません: ${name}`);
   for (const name of [...lobbyMedia.keys(), ...lobbyTopics]) assert(files.includes(name), `ロビーのデータが指す画像がありません: ${name}`);
+  // The pictures of the lobby's dock are bundled from its source, byte for byte, under a hashed name.
+  const lobbyIconDirectory = path.join(root, 'prototypes/playground-lobby/src/nav-icons');
+  const lobbyIcons = new Map();
+  for (const entry of ['games', 'tools', 'lab', 'media', 'profile', 'settings']) {
+    const file = `${entry}.webp`;
+    const bytes = await fs.readFile(path.join(lobbyIconDirectory, file));
+    const built = files.filter((name) => new RegExp(`^lobby/assets/${entry}-[\\w-]+\\.webp$`).test(name));
+    assert(built.length === 1, `ロビーのナビアイコンが配信物に1つずつありません: ${file}`);
+    lobbyIcons.set(built[0], bytes);
+  }
   for (const kind of ['js', 'css']) {
     assert(files.some((name) => new RegExp(`^lobby/assets/[^/]+\\.${kind}$`).test(name)), `ロビーの${kind.toUpperCase()}成果物がありません`);
   }
@@ -107,10 +121,10 @@ async function verifyDist() {
     const permitted = name === 'index.html' || name === '_headers' || siteAssets.includes(name)
       || /^assets\/[^/]+\.(?:js|css|woff2)$/.test(name) || expectedMedia.has(name)
       || lobbyFixed.includes(name) || lobbySpace.has(name) || lobbyMedia.has(name)
-      || /^lobby\/assets\/[^/]+\.(?:js|css|woff2)$/.test(name) || lobbyTopics.has(name);
+      || /^lobby\/assets\/[^/]+\.(?:js|css|woff2)$/.test(name) || lobbyTopics.has(name) || lobbyIcons.has(name);
     assert(permitted, `許可していない配信ファイルです: ${name}`);
     const bytes = await fs.readFile(path.join(dist, name));
-    const exact = expectedMedia.get(name) ?? lobbySpace.get(name) ?? lobbyMedia.get(name);
+    const exact = expectedMedia.get(name) ?? lobbySpace.get(name) ?? lobbyMedia.get(name) ?? lobbyIcons.get(name);
     if (exact) {
       assert(bytes.equals(exact), `配信ファイルが検証済みの内容と一致しません: ${name}`);
       continue;

@@ -16,7 +16,7 @@ const textures = JSON.parse(await readFile(path.join(assets, 'space-textures.jso
 }))
 if (!Array.isArray(textures) || !textures.every((name) => /^[a-z0-9_]+\.webp$/.test(name))) throw new Error('space-textures.json must list plain .webp file names')
 const files = ['space.glb', 'space-textures.json', 'ao_room.webp', 'ao_terms.webp', 'ao_floor.webp', ...textures]
-const stills = (await readdir(path.join(assets, 'stills')).catch(() => [])).filter((name) => /^[a-z]+-[a-z]+(?:-s)?\.webp$/.test(name))
+const stills = (await readdir(path.join(assets, 'stills')).catch(() => [])).filter((name) => /^[a-z]+-[a-z]+(?:-[st])?\.webp$/.test(name))
 if (!stills.length) throw new Error('public/assets/stills is empty: run scripts/render-stills.mjs first')
 for (const name of files) {
   if (!(await stat(path.join(assets, name)).catch(() => null))?.isFile()) throw new Error(`public/assets/${name} is missing: run scripts/prepare-lobby.mjs first`)
