@@ -3,13 +3,12 @@
    at. The topics are an announcement, not an instrument: their banner stands free, a little in from the left
    edge, and the two headings are plain type on the room.
 
-   The dock's pictures are drawn objects: a thick navy outline, rounded forms, a darker side that gives them
-   thickness, flat fills. What is operated is built the same way, so pictures and frame read as one thing:
-     outline  the dock, the sheets, the main button and the tiles are closed by a line in the pictures' navy
-     lip      a pale band along the top edge of a slab is its thickness
-     ivory    the one warm tone marks what is chosen now and the one thing to press (--paper)
-   What only informs (title bar, update, notes) stays flat and hairlined. Nothing blurs, glows or casts a
-   shadow: thickness is a band of a darker tone.
+   The dock's pictures are drawn objects with a thick outline of their own. The frame does not repeat that
+   outline: it is there to carry the pictures, so it stays light.
+     slabs     the dock and the sheets are plain faces, closed by one fine light line
+     controls  buttons, tabs, tiles and switches are faces with no line: a darker face waits, a lighter one answers
+     ivory     the one warm tone marks what is chosen now and the one thing to press (--paper)
+   What only informs (title bar, update, notes) stays flat and hairlined. Nothing blurs, glows or casts a shadow.
 
    A slab is told apart from the room by tone: a blue-grey that is darker than the daytime sky and lighter than
    the night, shifted a little with the time of day (main.js sets data-phase). Three tones of that blue-grey,
@@ -26,7 +25,9 @@
   --edge: rgb(255 255 255 / .4);
   --wash: rgb(255 255 255 / .09); --wash-2: rgb(255 255 255 / .17);
   --accent: #b9e7ff; --paper: #f6eddc; --paper-low: #d9ccb2; --paper-ink: #1a3559;
-  --outline: #14284a; --lip: #a1d2f6; --round: 16px; --lip-h: 5px;
+  --rim: rgb(255 255 255 / .3); --round: 12px;
+  /* the face of a control that waits: darker than any slab, at every hour */
+  --well: color-mix(in srgb, rgb(var(--ui-deep)) 70%, #050b1a);
   /* type and marks that sit directly on the room, with no slab under them: dark on the bright sky, light at night */
   --on-room: #0a1e3d;
   --bar-h: 38px; --dock-h: 58px;
@@ -53,8 +54,8 @@
   color-scheme: dark;
 }
 :root[data-phase="morning"] { --ui-deep: 40 64 102; --ui: 54 82 122; --ui-soft: 76 104 144; --sky: linear-gradient(#3f7fd0, #cfe6f8 60%, #f4ece6) }
-:root[data-phase="evening"] { --ui-deep: 44 50 98; --ui: 58 66 116; --ui-soft: 82 90 140; --accent: #ffd9c2; --outline: #17163e; --lip: #d2c8f2; --on-room: #1a123c; --sky: linear-gradient(#4a5eae, #e7a79c 58%, #f6cdb4) }
-:root[data-phase="night"] { --ui-deep: 42 62 108; --ui: 58 80 128; --ui-soft: 78 100 148; --edge: rgb(206 224 255 / .42); --outline: #0c1830; --lip: #8fb6ee; --paper: #efe8da; --on-room: #f5f8ff; --sky: linear-gradient(#060d26, #172a58 64%, #22386c) }
+:root[data-phase="evening"] { --ui-deep: 44 50 98; --ui: 58 66 116; --ui-soft: 82 90 140; --accent: #ffd9c2; --on-room: #1a123c; --sky: linear-gradient(#4a5eae, #e7a79c 58%, #f6cdb4) }
+:root[data-phase="night"] { --ui-deep: 42 62 108; --ui: 58 80 128; --ui-soft: 78 100 148; --edge: rgb(206 224 255 / .42); --paper: #efe8da; --rim: rgb(255 255 255 / .44); --on-room: #f5f8ff; --sky: linear-gradient(#060d26, #172a58 64%, #22386c) }
 :root[data-opaque] { --a-deep: 1; --a: 1; --a-soft: 1 }
 
 html, body { height: 100%; margin: 0 }
@@ -94,9 +95,7 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 .frame { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: -1 }
 .frame polygon { fill: var(--surface, var(--base)); stroke: var(--edge); stroke-width: 1 }
 .frame polygon[points=""] { display: none }
-.frame .f-lip { fill: var(--lip) }
-.frame .f-face { fill: var(--surface, var(--base)) }
-.frame .f-line { fill: none; stroke: var(--outline); stroke-width: 2.5; stroke-linejoin: round }
+.frame path { fill: var(--surface, var(--base)); stroke: var(--rim); stroke-width: 1 }
 
 /* ---------------------------------------------------------------- title bar */
 .bar { position: absolute; inset: 0 0 auto; box-sizing: border-box; height: calc(var(--bar-h) + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) max(18px, env(safe-area-inset-right, 0px)) 0 max(14px, env(safe-area-inset-left, 0px));
@@ -182,13 +181,13 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 .upd-list li { color: var(--ink-2) }
 
 /* ---------------------------------------------------------------- buttons
-   primary  the one thing to do here: an ivory key with an outline and a darker foot; pressed, it sinks by that foot
-   plain    an alternative: the same outline on a dark face
+   primary  the one thing to do here: an ivory key on a low, darker foot; pressed, it sinks by that foot
+   plain    an alternative: a dark face
    quiet    a side road: the same, in smaller type */
-.btn { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 2px solid var(--outline); border-radius: 10px; background: rgb(var(--ui-deep)); color: var(--ink); font-size: var(--t-sm); font-weight: 500; line-height: 1; text-decoration: none; white-space: nowrap; transition: background-color .15s, color .15s }
+.btn { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 10px; background: var(--well); color: var(--ink); font-size: var(--t-sm); font-weight: 500; line-height: 1; text-decoration: none; white-space: nowrap; transition: background-color .15s, color .15s }
 .btn:hover { background: rgb(var(--ui-soft)) }
 .btn:active { background: rgb(var(--ui)) }
-.btn.primary { border: 2.5px solid var(--outline); border-radius: 12px; --face: var(--paper); --foot: 5px; background: linear-gradient(var(--face) calc(100% - var(--foot)), var(--paper-low) 0); color: var(--paper-ink); font-weight: 700; transition: transform .08s }
+.btn.primary { --face: var(--paper); --foot: 3px; background: linear-gradient(var(--face) calc(100% - var(--foot)), var(--paper-low) 0); color: var(--paper-ink); font-weight: 700; transition: transform .08s }
 .btn.primary:hover { --face: #fffaf0 }
 .btn.primary:active { --foot: 1px; transform: translateY(2px) }
 .btn.big { flex: 1; min-height: 46px; padding: 0 24px; font-size: var(--t-lg); letter-spacing: var(--ls-head) }
@@ -198,7 +197,7 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 /* ---------------------------------------------------------------- dock: one slab that rises from the bottom edge
    Each entry is a picture that stands half out of the slab, with its name under it. An entry can be: at rest,
    under the pointer (the picture lifts), pressed (it sinks), the current page, or focused from the keyboard.
-   The current page is told by three things at once (an ivory plate set into the slab behind it, a picture that
+   The current page is told by three things at once (an ivory pad set into the slab behind it, a picture that
    stands taller, and heavier, dark type), so it does not depend on colour. */
 .dock { position: absolute; left: 0; right: 0; bottom: 0; margin-inline: auto; isolation: isolate; --surface: var(--deep); --cut: 30px; width: min(860px, calc(100% - 128px)); height: calc(var(--dock-h) + env(safe-area-inset-bottom, 0px)) }
 .dock-list { list-style: none; margin: 0; padding: 0 34px; height: var(--dock-h); display: grid; grid-template-columns: repeat(6, 1fr) }
@@ -208,7 +207,7 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 /* under the pointer, the entry's place in the slab lights up a little */
 .dock-list a::after { content: ""; position: absolute; z-index: -1; inset: 9px 4px 4px; border-radius: 9px; background: var(--wash-2); opacity: 0; transition: opacity .15s }
 .dock-list a:not([aria-current]):hover::after { opacity: 1 }
-.dock-plate { position: absolute; left: 0; top: 1px; box-sizing: border-box; width: var(--pw, 0); height: calc(var(--dock-h) - 6px); transform: translateX(var(--px, 0)); background: var(--paper); border: 2.5px solid var(--outline); border-top: 0; border-radius: 0 0 12px 12px; opacity: 0; pointer-events: none; transition: transform .34s var(--ease), width .34s var(--ease), opacity .12s }
+.dock-plate { position: absolute; left: 0; top: 6px; width: var(--pw, 0); height: calc(var(--dock-h) - 11px); transform: translateX(var(--px, 0)); background: var(--paper); border-radius: 10px; opacity: 0; pointer-events: none; transition: transform .34s var(--ease), width .34s var(--ease), opacity .12s }
 .dock-plate.is-jump { transition: opacity .12s }
 .dock[data-on] .dock-plate { opacity: 1 }
 /* so the focus ring is drawn on that whole area, round the picture and the name */
@@ -233,13 +232,13 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 /* ---------------------------------------------------------------- sheets: areas, profile, history and settings
    head (what this is) / list (which work) / body (what it is, scrolls) / foot (how to use it, always in reach) */
 /* A sheet is as tall as what it holds, up to the room there is: a short text leaves no empty slab under it. */
-.sheet { position: absolute; top: var(--bar-h); right: 0; max-height: calc(100% - var(--bar-h) - var(--dock-h) - 24px - var(--rise)); width: clamp(392px, 30vw, 500px); isolation: isolate; --surface: var(--base); --round: 22px;
+.sheet { position: absolute; top: var(--bar-h); right: 0; max-height: calc(100% - var(--bar-h) - var(--dock-h) - 24px - var(--rise)); width: clamp(392px, 30vw, 500px); isolation: isolate; --surface: var(--base); --round: 14px;
   display: flex; flex-direction: column; transform: translateX(104%); transition: transform .5s var(--ease) }
 .sheet.is-in { transform: none }
 /* going from one sheet to another, the sheet stays and its content arrives */
 .sheet.is-swap > :not(.frame) { animation: arrive .3s var(--ease) both }
 @keyframes arrive { from { opacity: 0; transform: translateX(14px) } }
-.sheet[data-area="settings"] { min-height: min(560px, calc(100% - var(--bar-h) - var(--dock-h) - 24px - var(--rise))) }
+.sheet[data-area="settings"] { min-height: min(524px, calc(100% - var(--bar-h) - var(--dock-h) - 24px - var(--rise))) }
 .sheet-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 26px max(20px, env(safe-area-inset-right, 0px)) 16px 36px }
 .sheet-head + .sheet-body { border-top: 1px solid var(--line) }
 .sheet-head h2 { display: flex; align-items: center; gap: 11px; font-size: var(--t-2xl); font-weight: 700; line-height: 1.3; letter-spacing: var(--ls-head); outline-offset: 5px }
@@ -250,21 +249,20 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 .close:hover { background: var(--wash); color: var(--ink) }
 .close:active { background: var(--wash-2) }
 /* closing a sheet: the mark, and the key that does the same */
-.close-x { gap: 8px; min-height: 40px; padding: 0 10px 0 9px; border: 2px solid var(--outline); background: var(--wash-2); color: var(--ink); transition: background-color .15s, color .15s, transform .1s }
+.close-x { gap: 8px; min-height: 40px; padding: 0 10px 0 9px; border-color: transparent; color: var(--ink); transition: background-color .15s, transform .1s }
 .close-x .icon { stroke-width: 2; transition: transform .2s var(--ease) }
-.close-x kbd { padding: 4px 5px 3px; border: 1px solid currentColor; border-radius: 4px; font: 600 10px/1 var(--font-display); letter-spacing: .08em; opacity: .8 }
-.close-x:hover { background: var(--paper); color: var(--paper-ink) }
+.close-x kbd { font: 600 10px/1 var(--font-display); letter-spacing: .08em }
+.close-x:hover { background: var(--wash-2) }
 .close-x:hover .icon { transform: rotate(90deg) }
-.close-x:active { background: var(--paper); transform: scale(.93) }
+.close-x:active { background: var(--wash-2); transform: scale(.93) }
 /* choosing a work: a row of pictures across the top of the sheet; the one on show is framed and points down at
    its details */
 .pick { flex: none; margin-left: 2px; background: rgb(var(--ui-deep) / .5) }
 .pick ul { list-style: none; margin: 0; padding: 0 }
 .pick a { position: relative; text-decoration: none; color: var(--ink-2) }
-.pk-thumb { display: block; box-sizing: border-box; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; background: rgb(var(--ui-deep)); border: 2px solid var(--outline); border-radius: 9px }
+.pk-thumb { display: block; box-sizing: border-box; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; background: rgb(var(--ui-deep)); border-radius: 8px }
 .pk-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 var(--t-sm)/1.5 var(--font-display) }
 .pk-meta { display: flex; align-items: center; gap: 4px; font-size: var(--t-2xs); line-height: 1.5; color: var(--ink-3) }
-.pick a[aria-current] { color: var(--ink) }
 .pick { container-type: inline-size; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-inline: 36px 20px }
 .pick ul { display: flex; gap: 12px; box-sizing: border-box; width: max-content; min-width: 100%; padding: 16px 20px 18px 36px }
 /* two pictures fill the width of the sheet; with more, the third shows its edge and the row scrolls */
@@ -275,9 +273,12 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 .pick a:hover { transform: translateY(-3px); color: var(--ink) }
 .pick a:hover .pk-thumb { opacity: 1 }
 .pick a:active { transform: scale(.96); transition-duration: .08s }
-.pick a[aria-current] .pk-thumb { opacity: 1; outline: 3px solid var(--paper); outline-offset: 2px }
+.pick a { border-radius: 9px }
+.pick a[aria-current], .pick a[aria-current]:hover { background: var(--paper); outline: 5px solid var(--paper); color: var(--paper-ink) }
+.pick a[aria-current] .pk-thumb { opacity: 1 }
+.pick a[aria-current] .pk-meta { color: var(--paper-ink) }
 .pick a[aria-current]::after { content: ""; position: absolute; left: 50%; top: calc(100% + 5px); margin-left: -8px; border: 8px solid transparent; border-top-color: var(--paper) }
-.pick a:focus-visible { outline-offset: 6px; border-radius: 10px }
+.pick a:focus-visible, .pick a[aria-current]:focus-visible { outline: 2px solid var(--focus); outline-offset: 6px }
 .sheet-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 22px max(20px, env(safe-area-inset-right, 0px)) 26px 36px; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent }
 .sheet-foot { container-type: inline-size; flex: none; display: flex; align-items: center; gap: 10px; padding: 14px max(20px, env(safe-area-inset-right, 0px)) 16px 36px; border-top: 1px solid var(--line-faint) }
 .empty { padding: 14px 0; color: var(--ink-2) }
@@ -292,9 +293,9 @@ h1, h2, h3, p, dl, dd { margin: 0 }
   :is(.sheet-body, .pick)::-webkit-scrollbar-thumb:hover { background-color: rgb(255 255 255 / .82) }
   :is(.sheet-body, .pick)::-webkit-scrollbar-thumb:active { background-color: var(--paper) }
 }
-.sheet[data-more] .sheet-body { mask-image: linear-gradient(#000 calc(100% - 44px), rgb(0 0 0 / .1)) }
+.sheet[data-more] .sheet-body { mask-image: linear-gradient(#000 calc(100% - 26px), rgb(0 0 0 / .3)) }
 .sheet[data-scrolled] .sheet-body { mask-image: linear-gradient(rgb(0 0 0 / .25), #000 26px) }
-.sheet[data-more][data-scrolled] .sheet-body { mask-image: linear-gradient(rgb(0 0 0 / .25), #000 26px, #000 calc(100% - 44px), rgb(0 0 0 / .1)) }
+.sheet[data-more][data-scrolled] .sheet-body { mask-image: linear-gradient(rgb(0 0 0 / .25), #000 26px, #000 calc(100% - 26px), rgb(0 0 0 / .3)) }
 
 /* a work, in the order it is read: its kind and state, its name, the one sentence that says what it is for, the rest */
 .work { display: flex; flex-direction: column }
@@ -312,7 +313,7 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 .go-host { flex: 0 1 auto; min-width: 0; margin-left: auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 500 var(--t-2xs)/1 var(--font-display); letter-spacing: var(--ls-ui); opacity: .68 }
 .go .icon { stroke-width: 2; transition: transform .15s var(--ease) }
 .go:hover .icon { transform: translate(2px, -2px) }
-.sheet-foot .btn.quiet { flex: none }
+.sheet-foot .btn.quiet { flex: none; align-self: stretch }
 @container (max-width: 470px) { .go-host { display: none } .go .icon { margin-left: auto } }
 /* the row of pictures already shows the work on show: the sheet does not repeat it underneath */
 .pick ~ .sheet-body .work-visual { display: none }
@@ -341,15 +342,17 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 /* a field that cannot be changed now: its pictures dim, its names stay readable */
 .fld:disabled > :is(.seg, .meter) { opacity: .6 }
 .fld:disabled .tile > :is(img, .tile-sky) { opacity: .35 }
+.fld:disabled .tile-name { color: var(--ink-3) }
+.fld:disabled .tiles input:checked + .tile { outline-color: var(--line-strong) }
+.fld:disabled .tiles input:checked + .tile .tile-name { background: rgb(var(--ui-soft)); color: var(--ink) }
 .fld:disabled input { cursor: not-allowed }
 .fld .btn { margin-top: 0 }
 .fld > div:not([class]) { clear: both }
 .fld .hint.desc { margin-top: 8px; padding: 6px 10px; border-radius: 8px; background: var(--wash); outline: 1px solid transparent; outline-offset: -1px }
 .desc b { margin-right: 9px; color: var(--ink) }
-.fld .hint.desc.is-preview { background: none; outline: 1.5px dashed var(--lip) }
-.desc.is-preview b::before { content: "▸ " }
+.fld .hint.desc.is-preview { background: none; outline: 1px dashed var(--line-strong) }
 .info { clear: both; margin-top: 4px }
-.info summary { display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 38px; padding: 0 12px; border: 2px solid var(--outline); border-radius: 10px; background: rgb(var(--ui-deep)); font-size: var(--t-xs); cursor: pointer; list-style: none; transition: background-color .15s }
+.info summary { display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 40px; padding: 0 12px; border-radius: 10px; background: var(--well); font-size: var(--t-xs); cursor: pointer; list-style: none; transition: background-color .15s }
 .info summary::-webkit-details-marker { display: none }
 .info summary::before { content: "▸"; transition: transform .15s var(--ease) }
 .info[open] summary::before { transform: rotate(90deg) }
@@ -362,12 +365,12 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 .tiles-time { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px }
 .tiles label, .meter label { position: relative; display: block }
 .tiles input, .meter input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer }
-.tile { position: relative; display: block; overflow: hidden; border: 2px solid var(--outline); border-radius: 10px; transition: transform .14s var(--ease) }
+.tile { position: relative; display: block; overflow: hidden; border-radius: 10px; transition: transform .14s var(--ease) }
 .tile img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; background: rgb(var(--ui-deep)) }
-.tile-name { position: relative; display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 30px; background: rgb(var(--ui-deep)); font-size: var(--t-sm); line-height: 1; color: var(--ink-2) }
+.tile-name { position: relative; display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 30px; background: var(--well); font-size: var(--t-sm); line-height: 1; color: var(--ink-2) }
 .tiles label:hover .tile { transform: translateY(-2px) }
 .tiles label:active .tile { transform: scale(.97) }
-.tiles input:checked + .tile { outline: 3px solid var(--paper); outline-offset: 0 }
+.tiles input:checked + .tile { outline: 2px solid var(--paper); outline-offset: 0 }
 .tiles input:checked:focus-visible + .tile { outline: 2px solid var(--focus); outline-offset: 2px }
 .tiles input:checked + .tile .tile-name { background: var(--paper); color: var(--paper-ink) }
 .tiles-scene input:checked + .tile::after { content: "✓"; position: absolute; left: 0; top: 0; width: 26px; height: 24px; background: var(--paper); color: var(--paper-ink); font: 700 14px/23px system-ui, sans-serif; text-align: center; border-radius: 0 0 9px 0 }
@@ -383,16 +386,16 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 .fld:disabled .tiles label:hover .tile { transform: none }
 /* the levels of drawing as a rising meter */
 .meter { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px }
-.lv { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 7px; box-sizing: border-box; min-height: 64px; padding: 9px 2px 8px; border: 2px solid var(--outline); border-radius: 10px; background: rgb(var(--ui-deep)); font-size: var(--t-xs); line-height: 1; color: var(--ink-2); white-space: nowrap; transition: transform .14s var(--ease), background-color .15s }
+.lv { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 7px; box-sizing: border-box; min-height: 64px; padding: 9px 2px 8px; border-radius: 10px; background: var(--well); font-size: var(--t-xs); line-height: 1; color: var(--ink-2); white-space: nowrap; transition: transform .14s var(--ease), background-color .15s }
 .lv i { display: flex; align-items: flex-end; gap: 3px; height: 22px }
 /* all four steps show faintly behind the ones that are lit */
 .lv i:not(.lv-auto) { --g: color-mix(in srgb, currentColor 24%, transparent); width: 29px; background: linear-gradient(var(--g), var(--g)) 0 100% / 5px 7px, linear-gradient(var(--g), var(--g)) 8px 100% / 5px 12px, linear-gradient(var(--g), var(--g)) 16px 100% / 5px 17px, linear-gradient(var(--g), var(--g)) 24px 100% / 5px 22px; background-repeat: no-repeat }
 .lv b { width: 5px; background: currentColor; opacity: .85 }
 .lv b:nth-child(1) { height: 7px } .lv b:nth-child(2) { height: 12px } .lv b:nth-child(3) { height: 17px } .lv b:nth-child(4) { height: 22px }
 .lv-auto { font: 600 19px/22px var(--font-display); font-style: normal }
-.meter label:hover .lv { background: rgb(var(--ui-soft)); border-color: var(--lip); color: var(--ink); transform: translateY(-2px) }
+.meter label:hover .lv { background: rgb(var(--ui-soft)); outline: 1px dashed var(--line-strong); outline-offset: -1px; color: var(--ink); transform: translateY(-2px) }
 .meter label:active .lv { transform: scale(.96) }
-.meter input:checked + .lv, .meter label:hover input:checked + .lv { background: var(--paper); border-color: var(--outline); color: var(--paper-ink) }
+.meter input:checked + .lv, .meter label:hover input:checked + .lv { background: var(--paper); outline: 0; color: var(--paper-ink) }
 .meter input:checked + .lv b { opacity: 1 }
 
 .group + .group { margin-top: 30px }
@@ -411,8 +414,8 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 .link-list a:active { background: var(--wash-2) }
 
 .hint { clear: both; padding-top: 4px; font-size: var(--t-xs); line-height: 1.75; color: var(--ink-2); text-wrap: pretty }
-.seg { clear: both; display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; overflow: hidden; border: 2px solid var(--outline); border-radius: 10px; background: rgb(var(--ui-deep)) }
-.seg label { position: relative; display: block; border-left: 2px solid var(--outline) }
+.seg { clear: both; display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; overflow: hidden; border-radius: 10px; background: var(--well) }
+.seg label { position: relative; display: block; border-left: 1px solid var(--line-faint) }
 .seg label:first-child { border-left: 0 }
 .seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer }
 .seg span { display: flex; align-items: center; min-height: 36px; padding: 0 14px; font-size: var(--t-sm); color: var(--ink-2); transition: background-color .15s }
@@ -438,13 +441,13 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 .tag-work { font-size: var(--t-sm); font-weight: 700; line-height: 1.1; color: var(--paper-ink) }
 .tag-in { display: flex; flex-direction: column; align-items: center; transform: translateY(9px); transition: transform .18s var(--ease) }
 .tag.is-on .tag-in { transform: none }
-.tag-plate { position: relative; isolation: isolate; --surface: var(--paper); --round: 12px; --lip-h: 0px; display: flex; align-items: center; gap: 9px; padding: 6px 7px 6px 10px; white-space: nowrap }
+.tag-plate { position: relative; isolation: isolate; --surface: var(--paper); --rim: color-mix(in srgb, var(--paper-ink) 30%, transparent); --round: 12px; display: flex; align-items: center; gap: 9px; padding: 6px 7px 6px 10px; white-space: nowrap }
 .tag-plate .art { margin: -3px 0 }
 .tag-text { display: flex; flex-direction: column; gap: 3px }
 .tag-go { display: inline-flex; align-items: center; margin-left: 5px; padding: 6px 4px 6px 9px; border-radius: 7px; background: var(--paper-ink); color: var(--paper); font-size: var(--t-2xs); font-weight: 700; line-height: 1 }
 .tag-go .icon { stroke-width: 2 }
-.tag-stem { position: relative; width: 2.5px; height: 16px; background: var(--outline) }
-.tag-stem::after { content: ""; position: absolute; left: -4.25px; bottom: -8px; box-sizing: border-box; width: 11px; height: 11px; border: 2.5px solid var(--outline); border-radius: 50%; background: var(--paper) }
+.tag-stem { position: relative; width: 1.5px; height: 16px; background: var(--paper) }
+.tag-stem::after { content: ""; position: absolute; left: -3.25px; bottom: -6px; width: 8px; height: 8px; border-radius: 50%; background: var(--paper) }
 :root[data-view="sheet"] .tag, :root[data-ui="hidden"] .tag, :root:not([data-space="ready"]) .tag { opacity: 0 }
 /* the note about loading: small, in a corner, never in the way of the lobby */
 .space-note { position: absolute; left: 0; bottom: calc(var(--dock-h) + 22px + var(--rise) + env(safe-area-inset-bottom, 0px)); isolation: isolate; --surface: var(--deep); --cut: 14px; box-sizing: border-box; max-width: min(520px, calc(100% - 32px));
@@ -503,8 +506,8 @@ h1, h2, h3, p, dl, dd { margin: 0 }
   .btn, .close { min-height: 44px }
   .btn.big { min-height: 50px }
   .seg span { min-height: 44px }
-  /* the dock spans the screen: a straight band with no ends, so the plate of the last entry meets no shoulder */
-  .dock { width: 100%; --cut: 0px; --round: 0px; --lip-h: 4px }
+  /* the dock spans the screen: a band with no slanted ends */
+  .dock { width: 100%; --cut: 0px }
   .dock-list { padding: 0 6px }
   .dock-list a { padding-bottom: 6px; font-size: var(--t-2xs); letter-spacing: 0 }
   .dk-art { --s: 46px }
