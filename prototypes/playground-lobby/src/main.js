@@ -30,6 +30,10 @@ const store = (area, key, value) => { try { if (value === undefined) return area
 
 const DATA = await fetch(BASE_URL + 'assets/lobby.json').then((r) => r.json())
 const WORKS = DATA.works
+
+// The pictures of the dock's entries: drawn for the lobby, kept in art/nav-icons and made ready for the web by
+// scripts/nav-icons.mjs.
+const ART = import.meta.glob('./nav-icons/*.webp', { eager: true, query: '?url', import: 'default' })
 // The Japanese font is large (hundreds of @font-face rules). It is fetched after the first paint, like on the portal.
 import('./fonts-ja.js')
 
@@ -101,7 +105,7 @@ function tickBar() {
   $('barTime').dateTime = `${pad(d.getHours())}:${pad(d.getMinutes())}`
   $('barTime').textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}`
   const phase = phaseOf(hour())
-  if (root.dataset.phase !== phase.key) { root.dataset.phase = phase.key; syncBackdrop() }
+  if (root.dataset.phase !== phase.key) { root.dataset.phase = phase.key; syncBackdrop(); settingsStatus() }
   // There is no weather source in this project, so no weather is shown. This slot tells what the lobby itself
   // has outside its windows: the scene and the time of day being drawn.
   const scene = SCENES.find((s) => s.key === prefs.scene)
@@ -134,44 +138,62 @@ function renderUpdates() {
 }
 
 // ------------------------------------------------------------------ dock
+const art = (key, size) => `<img class="art" src="${ART[`./nav-icons/${key}.webp`]}" alt="" width="${size}" height="${size}" decoding="async" draggable="false">`
 function renderDock() {
-  $('dock').innerHTML = `<ul class="dock-list">${AREAS.map((a) => `<li><a href="#/${a.key}" id="dock-${a.key}">${icon(a.key, 22)}<span data-label="${a.label}"><b>${a.label}</b></span></a></li>`).join('')}</ul>`
+  $('dock').innerHTML = `<ul class="dock-list">${AREAS.map((a) => `<li><a href="#/${a.key}" id="dock-${a.key}"><span class="dk-art">${art(a.key, 64)}</span><span data-label="${a.label}"><b>${a.label}</b></span></a></li>`).join('')}</ul>`
   frame($('dock'), 'rise')
 }
 
 // ------------------------------------------------------------------ sheets
 const sheet = $('sheet')
 function sheetHead(page) {
-  return `<header class="sheet-head"><h2 id="sheetTitle" tabindex="-1">${icon(page.under ? 'updates' : page.key, 22)}<span>${page.label}</span></h2>
-    <a class="close" href="${page.under ? `#/${page.under}` : '#/'}" id="sheetClose">${icon(page.under ? 'prev' : 'close', 18)}<span>${page.under ? PAGE[page.under].label + 'へ戻る' : '閉じる'}</span></a></header>`
+  const up = (page.under ? { href: `#/${page.under}`, label: PAGE[page.under].label + 'へ戻る' } : null)
+  const close = up
+    ? `<a class="close" href="${up.href}" id="sheetClose">${icon('prev', 18)}<span>${up.label}</span></a>`
+    // the mark alone, with its name for assistive technology and the key that does the same beside it
+    : `<a class="close close-x" href="#/" id="sheetClose" aria-label="閉じる" title="閉じる">${icon('close', 20)}<kbd aria-hidden="true">Esc</kbd></a>`
+  return `<header class="sheet-head"><h2 id="sheetTitle" tabindex="-1">${page.under ? icon('updates', 22) : art(page.key, 34)}<span>${page.label}</span>${page.count > 1 ? `<small class="head-count">${page.count}作品</small>` : ''}</h2>${close}</header>`
 }
-const NEW_TAB = '<span class="sr">（新しいタブで開きます）</span>'
-function metaLine(work) { return `<span class="state"><span aria-hidden="true">${esc(work.statusMark)}</span>${esc(work.status)}</span><span>${esc(work.category)}</span>` }
-function areaSheet(area, id) {
-  const works = worksIn(area.key)
-  if (!works.length) return { html: `${sheetHead(area)}<div class="sheet-body"><p class="empty">${area.empty}</p></div>`, work: null }
-  const work = works.find((w) => w.id === id) ?? works[0]
-  // one row per work; the list scrolls by itself, so many works never push the chosen one off the sheet
-  const list = works.length > 1
-    ? `<nav class="work-list" aria-label="${area.label}の一覧"><ul>${works.map((w) => `<li><a href="${hrefOf(w)}"${w === work ? ' aria-current="true"' : ''}><span class="wl-title">${esc(w.title)}</span><span class="wl-meta"><span aria-hidden="true">${esc(w.statusMark)}</span>${esc(w.status)}</span></a></li>`).join('')}</ul></nav>`
-    : ''
-  // The key visual is shown here only while no 3D terminal is showing it (CSS decides): on screen, the
-  // terminal gives the feel of the work and this sheet gives the words and the way in.
-  const html = `${sheetHead(area)}${list}
-    <div class="sheet-body"><article class="work" data-work="${esc(work.id)}">
-      ${work.image ? `<img class="work-visual" src="${esc(BASE_URL + work.image.src)}" alt="${esc(work.image.alt)}" width="${work.image.width}" height="${work.image.height}">` : ''}
+const thumb = (w) => (w.image ? `<img class="pk-thumb" src="${esc(BASE_URL + w.image.src)}" alt="" width="${w.image.width}" height="${w.image.height}" loading="lazy" decoding="async">` : '<span class="pk-thumb pk-none"></span>')
+const stateOf = (w) => `<span class="pk-meta"><span aria-hidden="true">${esc(w.statusMark)}</span>${esc(w.status)}</span>`
+// The works of an area, as a row of pictures across the top of its sheet. One work alone needs no choosing.
+function picker(area, works, work) {
+  if (works.length < 2) return ''
+  return `<nav class="pick" aria-label="${area.label}の一覧"><ul>${works.map((w) => `<li><a href="${hrefOf(w)}"${w === work ? ' aria-current="true"' : ''}>${thumb(w)}<span class="pk-text"><span class="pk-title">${esc(w.title)}</span>${stateOf(w)}</span></a></li>`).join('')}</ul></nav>`
+}
+const hostOf = (url) => { try { return new URL(url).host } catch { return '' } }
+function workBody(work) {
+  const visual = work.image ? `<img class="work-visual" src="${esc(BASE_URL + work.image.src)}" alt="${esc(work.image.alt)}" width="${work.image.width}" height="${work.image.height}">` : ''
+  // what it is, in the order it is read: its kind and state, its name, the one sentence that says what it is for,
+  // then the rest. The first sentence of the description is that sentence; nothing is written anew.
+  const cut = work.description.indexOf('。') + 1
+  const lead = cut > 0 && cut < work.description.length ? work.description.slice(0, cut) : work.description
+  const rest = work.description.slice(lead.length)
+  return `<article class="work" data-work="${esc(work.id)}">${visual}
+      <p class="kicker"><span>${esc(work.category)}</span><span class="kicker-state"><span aria-hidden="true">${esc(work.statusMark)}</span>${esc(work.status)}</span></p>
       <h3 class="work-title">${esc(work.title)}</h3>
-      <p class="meta">${metaLine(work)}</p>
-      <p class="work-desc">${esc(work.description)}</p>
+      <p class="work-lead">${esc(lead)}</p>
+      ${rest ? `<p class="work-desc">${esc(rest)}</p>` : ''}
       ${work.tags.length ? `<ul class="tags" aria-label="タグ">${work.tags.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
-    </article></div>
-    <footer class="sheet-foot">
+    </article>`
+}
+function workFoot(work) {
+  return `<footer class="sheet-foot">
       ${work.launchUrl
-        ? `<a class="btn primary big" href="${esc(work.launchUrl)}" target="_blank" rel="noopener">${esc(work.launchLabel)}${icon('out', 18)}${NEW_TAB}</a>`
+        ? `<a class="btn primary big go" href="${esc(work.launchUrl)}" target="_blank" rel="noopener"><span class="go-label">${esc(work.launchLabel)}</span><span class="go-host" aria-hidden="true">${esc(hostOf(work.launchUrl))}</span>${icon('out', 20)}${NEW_TAB}</a>`
         : '<p class="note">紹介だけの作品です。</p>'}
       ${work.repository ? `<a class="btn quiet" href="${esc(work.repository)}" target="_blank" rel="noopener">ソースコード${icon('out', 16)}${NEW_TAB}</a>` : ''}
     </footer>`
-  return { html, work }
+}
+const NEW_TAB = '<span class="sr">（新しいタブで開きます）</span>'
+function areaSheet(area, id) {
+  const works = worksIn(area.key)
+  if (!works.length) return { html: `${sheetHead(area)}<div class="sheet-body"><p class="empty">${area.empty}</p></div>`, work: null }
+  const head = { ...area, count: works.length }
+  const work = works.find((w) => w.id === id) ?? works[0]
+  // The key visual is shown here only while neither the row of pictures nor a 3D terminal is showing it (CSS
+  // decides): the sheet gives the words and the way in.
+  return { html: `${sheetHead(head)}${picker(area, works, work)}<div class="sheet-body">${workBody(work)}</div>${workFoot(work)}`, work }
 }
 function profileSheet(page) {
   return `${sheetHead(page)}<div class="sheet-body">
@@ -193,34 +215,47 @@ function profileSheet(page) {
 function updatesSheet(page) {
   return `${sheetHead(page)}<div class="sheet-body"><ol class="upd-list">${DATA.updates.map(updateRow).join('')}</ol></div>`
 }
-function choice(name, legend, options, value, hint, disabled) {
-  return `<fieldset class="row"${disabled ? ' disabled' : ''}><legend>${legend}</legend>${hint ? `<p class="hint">${hint}</p>` : ''}
-    <div class="seg">${options.map((o) => `<label><input type="radio" name="${name}" value="${o.key}"${o.key === value ? ' checked' : ''}><span>${o.label}</span></label>`).join('')}</div></fieldset>`
+// The settings are split over three tabs; where a setting is something to look at, its choices are pictures.
+const VIEWS = [{ key: 'auto', label: '自動' }, { key: 'room', label: '3D空間' }, { key: 'sky', label: '空だけ' }]
+const TIME_ICON = { auto: 'clock', morning: 'rise', noon: 'sky', evening: 'set', night: 'moon' }
+const TIME_PHASE = { morning: 'morning', noon: 'day', evening: 'evening', night: 'night' }
+let settingsTab = 'look'
+function field(name, legend, options, value, { cls = 'seg', disabled = false, note = '', option = (o) => `<span>${o.label}</span>` } = {}) {
+  return `<fieldset class="fld" data-field="${name}"${disabled ? ' disabled' : ''}><legend>${legend}</legend>
+    <div class="${cls}">${options.map((o) => `<label><input type="radio" name="${name}" value="${o.key}"${o.key === value ? ' checked' : ''}>${option(o)}</label>`).join('')}</div>${note}</fieldset>`
 }
 function settingsSheet(page) {
-  return `${sheetHead(page)}<form class="sheet-body" id="settings">
-    <section class="group"><h3>景色と時間</h3>
-      ${choice('scene', '景色', SCENES, prefs.scene, '窓の外に見えるものを選びます。')}
-      ${choice('time', '時間帯', TIMES, prefs.time, fixedHour === null ? '「いまの時刻」にすると、この端末の時計に合わせて朝・昼・夕方・夜が移り変わります。' : '確認用のURLで時刻を固定しているため、ここでは変えられません。', fixedHour !== null)}
-    </section>
-    <section class="group"><h3>表示</h3>
-      ${choice('view', '表示モード', [{ key: 'auto', label: '自動' }, { key: 'room', label: '3D空間' }, { key: 'sky', label: '空だけ' }], prefs.view, '「自動」にすると、広い画面では3D空間を表示し、スマートフォンでは空だけの軽い表示にします。', prefs.quality === 'still')}
-      ${choice('quality', '画質', QUALITIES, prefs.quality)}
-      <dl class="about" id="qualityAbout">${QUALITIES.map((q) => `<div${q.key === prefs.quality ? ' class="is-on"' : ''} data-q="${q.key}"><dt>${q.label}</dt><dd>${q.about}</dd></div>`).join('')}</dl>
-      <p class="hint" id="qualityNow" role="status"></p>
-      ${choice('opaque', 'UIの背景', [{ key: 'off', label: '半透明' }, { key: 'on', label: '不透明' }], prefs.opaque ? 'on' : 'off', '文字が読みにくいときは「不透明」にしてください。')}
-      <div class="row"><p class="row-label">UI非表示</p><p class="hint">メニューや札をしまって、空間だけを眺められます。Escキーか、画面右下の「UIを表示」で戻せます。</p><button class="btn" type="button" id="hideUi">UIを隠して眺める</button></div>
-    </section>
-    <section class="group"><h3>動き</h3>
-      ${choice('motion', '動き', [{ key: 'system', label: '端末の設定に合わせる' }, { key: 'reduce', label: '減らす' }], prefs.motion, '「減らす」にすると、カメラが動くときや札が出入りするときに、一瞬で切り替わります。最新トピックも自動では切り替わりません。')}
-    </section>
-  </form>`
+  const phase = root.dataset.phase ?? phaseOf(hour()).key
+  const has = (name) => (DATA.stills ?? []).includes(name)
+  // the pictures are the lobby's own view out of the window at this hour (scripts/render-stills.mjs): what is
+  // chosen is what is seen
+  const scene = field('scene', '景色', SCENES, prefs.scene, { cls: 'tiles tiles-scene', option: (o) => `<span class="tile">${has(`${phase}-${o.key}`) ? `<img src="${BASE_URL}assets/stills/${phase}-${o.key}-t.webp" alt="" data-scene="${o.key}" width="320" height="200" loading="lazy" decoding="async">` : ''}<span class="tile-name">${icon(o.key, 16)}${o.label}</span></span>` })
+  const time = field('time', '時間帯', TIMES, prefs.time, {
+    disabled: fixedHour !== null, note: '<p class="hint" id="timeNow" role="status"></p>',
+    cls: 'tiles tiles-time', option: (o) => `<span class="tile" data-sky="${TIME_PHASE[o.key] ?? 'auto'}"><span class="tile-sky">${icon(TIME_ICON[o.key], 22)}</span><span class="tile-name">${o.key === 'auto' ? 'いま' : o.label}</span></span>`,
+  })
+  const view = field('view', '表示モード', VIEWS, prefs.view, { disabled: prefs.quality === 'still', note: '<p class="hint" id="viewNote"></p>' })
+  const quality = field('quality', '画質', [QUALITIES[0], ...QUALITIES.slice(1).reverse()], prefs.quality, {
+    note: `<p class="hint desc" id="qualityDesc"></p><p class="hint" id="qualityNow" role="status"></p>
+      <details class="info"><summary>画質ごとのちがい</summary><dl class="about" id="qualityAbout">${QUALITIES.map((q) => `<div${q.key === prefs.quality ? ' class="is-on"' : ''} data-q="${q.key}"><dt>${q.label}</dt><dd>${q.about}</dd></div>`).join('')}</dl></details>`,
+    cls: 'meter', option: (o) => `<span class="lv" data-lv="${o.key}"><i aria-hidden="true"${o.key === 'auto' ? ' class="lv-auto">A' : `>${'<b></b>'.repeat({ still: 1, low: 2, standard: 3, high: 4 }[o.key])}`}</i>${o.label}</span>`,
+  })
+  const opaque = field('opaque', 'UIの背景', [{ key: 'off', label: '半透明' }, { key: 'on', label: '不透明' }], prefs.opaque ? 'on' : 'off', { note: '<p class="hint">文字が読みにくいときは「不透明」にしてください。</p>' })
+  const motion = field('motion', '動き', [{ key: 'system', label: '端末の設定に合わせる' }, { key: 'reduce', label: '減らす' }], prefs.motion, { note: '<p class="hint">「減らす」にすると、カメラや札は一瞬で切り替わり、最新トピックは自動では切り替わりません。</p>' })
+  const hide = `<div class="fld"><p class="fld-label">UI非表示</p><div><button class="btn" type="button" id="hideUi">UIを隠して眺める</button><p class="hint">Escキーか、画面右下の「UIを表示」を押すと元に戻せます。</p></div></div>`
+  const groups = [
+    { key: 'look', label: '景色・時間', body: scene + time },
+    { key: 'draw', label: '表示・画質', body: view + quality },
+    { key: 'feel', label: '画面・動き', body: opaque + motion + hide },
+  ]
+  return `${sheetHead(page)}
+    <div class="tabs" role="tablist" aria-label="設定の分類">${groups.map((g) => `<button type="button" role="tab" id="tab-${g.key}" aria-controls="panel-${g.key}" aria-selected="${g.key === settingsTab}"${g.key === settingsTab ? '' : ' tabindex="-1"'}><span>${g.label}</span></button>`).join('')}</div>
+    <form class="sheet-body set" id="settings">${groups.map((g) => `<section class="set-group" role="tabpanel" id="panel-${g.key}" aria-labelledby="tab-${g.key}"${g.key === settingsTab ? '' : ' hidden'}>${g.body}</section>`).join('')}</form>`
 }
-
 // ------------------------------------------------------------------ routes
 function readRoute() {
   const [area, id] = location.hash.replace(/^#\/?/, '').split('/')
-  return PAGE[area] ? { area, id: id || null } : { area: null, id: null }
+  return Object.hasOwn(PAGE, area) ? { area, id: id || null } : { area: null, id: null }
 }
 let route = { area: null, id: null }
 let lastArea = null
@@ -242,11 +277,23 @@ function applyRoute(first) {
     else if (page.key === 'settings') html = settingsSheet(page)
     else if (page.key === 'updates') html = updatesSheet(page)
     else ({ html, work: shownWork } = areaSheet(page, route.id))
+    // choosing another work of the same area redraws the sheet: the list keeps its place, and the keyboard its focus
+    const list = sameArea ? sheet.querySelector('.pick') : null
+    const kept = list ? { left: list.scrollLeft, top: list.scrollTop, focus: sheet.contains(document.activeElement) ? document.activeElement.getAttribute('href') : null, picked: list.contains(document.activeElement) } : null
     sheet.innerHTML = html
     sheet.dataset.area = page.key
     sheet.hidden = false
     frame(sheet, 'right')
     if (page.key === 'settings') bindSettings()
+    const now = sheet.querySelector('.pick')
+    if (now) {
+      if (kept) { now.scrollLeft = kept.left; now.scrollTop = kept.top }
+      now.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
+    // from the row of pictures the focus goes to the work now shown (after Back that is not the link last used)
+    if (kept?.picked) now?.querySelector('[aria-current]')?.focus({ preventScroll: true })
+    else if (kept?.focus) [...sheet.querySelectorAll('a[href]')].find((a) => a.getAttribute('href') === kept.focus)?.focus({ preventScroll: true })
+    scrollCue()
     // a sheet slides in once; going from one sheet to another only changes what is on it
     if (!sheet.classList.contains('is-in')) { void sheet.offsetWidth; sheet.classList.add('is-in') }
     else if (!sameArea) { sheet.classList.remove('is-swap'); void sheet.offsetWidth; sheet.classList.add('is-swap') }
@@ -261,6 +308,19 @@ function applyRoute(first) {
   syncStage()
 }
 addEventListener('hashchange', () => applyRoute(false))
+// Tells the sheet whether more of its body lies above or below, so that its edges can say so.
+let cueOff = null
+function scrollCue() {
+  cueOff?.()
+  const body = sheet.querySelector('.sheet-body')
+  if (!body) return
+  const update = () => { sheet.toggleAttribute('data-more', body.scrollHeight - body.scrollTop - body.clientHeight > 6); sheet.toggleAttribute('data-scrolled', body.scrollTop > 2) }
+  const watch = new ResizeObserver(update)
+  watch.observe(body)
+  body.addEventListener('scroll', update, { passive: true })
+  cueOff = () => watch.disconnect()
+  update()
+}
 
 // ------------------------------------------------------------------ settings form
 function bindSettings() {
@@ -273,9 +333,48 @@ function bindSettings() {
       for (const row of $('qualityAbout').children) row.classList.toggle('is-on', row.dataset.q === value)
       $('settings').querySelector('input[name="view"]').closest('fieldset').disabled = value === 'still'
     }
+    settingsStatus()
   })
   $('hideUi').addEventListener('click', () => setUiHidden(true))
   showLevel()
+  settingsStatus()
+  // what a level does can be read before choosing it: under the pointer, or on the way through with the keyboard
+  const quality = $('settings').querySelector('[data-field="quality"]')
+  const preview = (e) => { const input = e.target.closest?.('label')?.querySelector('input'); if (input) settingsStatus(input.value) }
+  quality.addEventListener('pointerover', preview)
+  quality.addEventListener('focusin', preview)
+  quality.addEventListener('pointerleave', () => settingsStatus())
+  quality.addEventListener('focusout', () => settingsStatus())
+  // tabs: arrow keys move between them, as the pattern asks
+  const tabs = [...sheet.querySelectorAll('[role="tab"]')]
+  const show = (tab) => {
+    settingsTab = tab.id.slice(4)
+    for (const t of tabs) { const on = t === tab; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; $(t.getAttribute('aria-controls')).hidden = !on }
+    $('settings').scrollTop = 0
+    scrollCue()
+  }
+  for (const [i, tab] of tabs.entries()) {
+    tab.addEventListener('click', () => show(tab))
+    tab.addEventListener('keydown', (e) => {
+      const to = { ArrowRight: tabs[(i + 1) % tabs.length], ArrowLeft: tabs[(i - 1 + tabs.length) % tabs.length], Home: tabs[0], End: tabs.at(-1) }[e.key]
+      if (!to) return
+      e.preventDefault(); show(to); to.focus()
+    })
+  }
+}
+// The lines of the settings that say what is in force right now.
+function settingsStatus(previewQuality) {
+  if (!$('settings')) return
+  const phase = phaseOf(hour())
+  const time = TIMES.find((t) => t.key === prefs.time)
+  $('timeNow').textContent = fixedHour !== null ? '確認用のURLで時刻を固定しているため、ここでは変えられません。'
+    : prefs.time === 'auto' ? `この端末の時計に合わせて移り変わります。いまは${phase.label}です。` : `${time.label}に固定しています。`
+  $('viewNote').textContent = prefs.quality === 'still' ? '画質が「静止画」のときは選べません。' : '「自動」は、広い画面では3D空間を、スマートフォンでは空だけを表示します。'
+  const q = QUALITIES.find((x) => x.key === (previewQuality ?? prefs.quality))
+  // the pictures of the scenes follow the hour that is being drawn
+  for (const img of $('settings').querySelectorAll('img[data-scene]')) { const src = `${BASE_URL}assets/stills/${phase.key}-${img.dataset.scene}-t.webp`; if (img.getAttribute('src') !== src) img.src = src }
+  $('qualityDesc').innerHTML = `<b>${q.label}</b>${esc(q.about)}`
+  $('qualityDesc').classList.toggle('is-preview', !!previewQuality && previewQuality !== prefs.quality)
 }
 const LEVEL_LABEL = { high: '高品質', standard: '標準', low: '軽量' }
 let levelInUse = null
@@ -361,7 +460,7 @@ function setSpace(status, detail) {
     if (!slowTimer) slowTimer = setTimeout(() => { root.dataset.slow = ''; setSpace('loading', detail) }, 9000)
     const slow = 'slow' in root.dataset
     setNote(detail.step + (slow ? '-slow' : ''), STEP_TEXT[detail.step] + (slow ? '。このままでも作品は開けます。' : ''),
-      slow ? { label: '静止画のままにする', run() { prefs.quality = 'still'; save(); applyPrefs('quality') } } : null)
+      slow ? { label: '静止画のままにする', run() { prefs.quality = 'still'; save(); applyPrefs('quality'); if (route.area === 'settings') applyRoute() } } : null)
   } else if (status === 'failed') setNote(status, '3D空間を読み込めませんでした。メニューから作品を開けます。', { label: 'もう一度読み込む', icon: 'retry', run() { stage?.retry() } })
   else if (status === 'lost') setNote(status, '3Dの表示が止まりました。', { label: '再開する', icon: 'retry', run() { location.reload() } })
   else if (status === 'none') setNote(status, 'この端末では3Dを表示できないため、静止画で表示しています。')
@@ -375,9 +474,10 @@ for (const a of TERMINALS) {
   const first = worksIn(a.key)[0]
   const el = document.createElement('div')
   el.className = 'tag'
-  el.innerHTML = `<span class="tag-area">${a.label}</span><span class="tag-work">${first ? esc(first.title) : 'まだ何もありません'}</span>`
+  // a small sign that rises from the terminal: its picture, its name, what is on it now, and that it opens
+  el.innerHTML = `<span class="tag-in"><span class="tag-plate">${art(a.key, 30)}<span class="tag-text"><span class="tag-area">${a.label}</span><span class="tag-work">${first ? esc(first.title) : 'まだ何もありません'}</span></span><span class="tag-go">ひらく${icon('next', 14)}</span></span><i class="tag-stem"></i></span>`
   $('tags').appendChild(el)
-  frame(el, 'plate')
+  frame(el.querySelector('.tag-plate'), 'plate')
   tags[a.term] = el
 }
 // What each terminal of the room shows at first: the first work of its area, or a dark screen while the area is empty.
