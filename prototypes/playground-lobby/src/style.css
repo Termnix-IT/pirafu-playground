@@ -79,7 +79,9 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 .bar-brand { display: flex; align-items: center; gap: 10px; min-width: 0; font: 600 var(--t-lg)/1 var(--font-display); letter-spacing: var(--ls-ui) }
 .mark { display: grid; place-items: center }
 .mark-svg { fill: currentColor; display: block }
-.bar-name { overflow: hidden; text-overflow: ellipsis }
+/* the name is cut with an ellipsis when the bar is narrow, and that clips at the line box: the box has to be as
+   tall as the letters reach (Sora's g and y go 4px under the baseline, the fallback fonts further) */
+.bar-name { overflow: hidden; text-overflow: ellipsis; line-height: 1.7 }
 .bar-sub { padding-left: 12px; border-left: 1px solid var(--line); font-size: var(--t-2xs); font-weight: 400; letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--ink-3) }
 .bar-env { display: flex; align-items: center; gap: 14px; font-family: var(--font-display); font-variant-numeric: tabular-nums }
 .bar-date { font: 400 var(--t-xs)/1 var(--font-body); color: var(--ink-3) }
