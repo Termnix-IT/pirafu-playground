@@ -140,8 +140,26 @@ function renderUpdates() {
 // ------------------------------------------------------------------ dock
 const art = (key, size) => `<img class="art" src="${ART[`./nav-icons/${key}.webp`]}" alt="" width="${size}" height="${size}" decoding="async" draggable="false">`
 function renderDock() {
-  $('dock').innerHTML = `<ul class="dock-list">${AREAS.map((a) => `<li><a href="#/${a.key}" id="dock-${a.key}"><span class="dk-art">${art(a.key, 64)}</span><span data-label="${a.label}"><b>${a.label}</b></span></a></li>`).join('')}</ul>`
-  frame($('dock'), 'rise')
+  $('dock').innerHTML = `<span class="dock-plate" aria-hidden="true"></span><ul class="dock-list">${AREAS.map((a) => `<li><a href="#/${a.key}" id="dock-${a.key}"><span class="dk-art">${art(a.key, 64)}</span><span data-label="${a.label}"><b>${a.label}</b></span></a></li>`).join('')}</ul>`
+  frame($('dock'), 'dock')
+  // the plate follows its entry when the dock is resized, and when only the entries are (text set larger)
+  const watch = new ResizeObserver(() => placePlate(true))
+  for (const el of [$('dock'), ...$('dock').querySelectorAll('li')]) watch.observe(el)
+}
+// The plate of the current page: it sits in the slab behind that entry and slides to the next one. Coming from
+// the lobby, where no entry is current, it appears in place.
+function placePlate(jump) {
+  const dock = $('dock'), plate = dock.querySelector('.dock-plate'), cur = dock.querySelector('a[aria-current]')
+  if (!plate) return
+  if (!cur) { delete dock.dataset.on; return }
+  const cell = cur.parentElement, w = Math.min(cell.offsetWidth - (cell.offsetWidth < 90 ? 2 : 8), 112)
+  // it slides only while it can be seen (also while it is still fading out); otherwise it appears in place
+  const slide = !jump && parseFloat(getComputedStyle(plate).opacity) > 0
+  plate.classList.toggle('is-jump', !slide)
+  dock.dataset.move = slide ? 'slide' : 'jump'
+  plate.style.setProperty('--pw', `${w}px`)
+  plate.style.setProperty('--px', `${cell.offsetLeft + (cell.offsetWidth - w) / 2}px`)
+  dock.dataset.on = ''
 }
 
 // ------------------------------------------------------------------ sheets
@@ -270,6 +288,7 @@ function applyRoute(first) {
   topics.suspend(!!page || root.dataset.ui === 'hidden')
   const current = page?.under ?? route.area
   for (const a of AREAS) { const link = $('dock-' + a.key); if (a.key === current) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current') }
+  placePlate()
   shownWork = null
   if (page) {
     let html
@@ -283,7 +302,7 @@ function applyRoute(first) {
     sheet.innerHTML = html
     sheet.dataset.area = page.key
     sheet.hidden = false
-    frame(sheet, 'right')
+    frame(sheet, 'sheet')
     if (page.key === 'settings') bindSettings()
     const now = sheet.querySelector('.pick')
     if (now) {
@@ -477,7 +496,7 @@ for (const a of TERMINALS) {
   // a small sign that rises from the terminal: its picture, its name, what is on it now, and that it opens
   el.innerHTML = `<span class="tag-in"><span class="tag-plate">${art(a.key, 30)}<span class="tag-text"><span class="tag-area">${a.label}</span><span class="tag-work">${first ? esc(first.title) : 'まだ何もありません'}</span></span><span class="tag-go">ひらく${icon('next', 14)}</span></span><i class="tag-stem"></i></span>`
   $('tags').appendChild(el)
-  frame(el.querySelector('.tag-plate'), 'plate')
+  frame(el.querySelector('.tag-plate'), 'soft')
   tags[a.term] = el
 }
 // What each terminal of the room shows at first: the first work of its area, or a dark screen while the area is empty.

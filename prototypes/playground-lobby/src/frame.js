@@ -1,6 +1,8 @@
-// Draws the outline of a slab as SVG behind its content: straight edges, diagonal cuts, a hairline border.
-// CSS clip-path could cut the same corners but would also cut the border away, and a blurred shadow is not
-// wanted here: the silhouette alone has to make the slab read as part of the screen's frame.
+// Draws the outline of a slab as SVG behind its content. Two families of shape:
+//   soft   what is operated (the dock, the sheets, the sign over a terminal): rounded shoulders, one fine line
+//   cut    what only informs (the update, notes, topics): straight edges, diagonal cuts, a hairline border
+// CSS could round or cut the same corners, but not slant an end and round its shoulder at once, nor keep the
+// outline on a clipped shape. Nothing blurs or casts a shadow: silhouette, line and tone do the work.
 // The side that touches the screen edge is drawn past it, so no line and no gap shows there.
 const NS = 'http://www.w3.org/2000/svg'
 const OUT = 3
@@ -21,6 +23,17 @@ const SHAPES = {
   plate: (w, h, c) => [[c, 0.5], [w - 0.5, 0.5], [w - 0.5, h - c], [w - c, h - 0.5], [0.5, h - 0.5], [0.5, c]],
 }
 
+// Soft shapes are paths. w, h: size; c: how far an end slants in (--cut); r: radius of a shoulder (--round).
+const E = 0.5
+const SOFT = {
+  // rises from the bottom edge: slanted ends, rounded shoulders, flat top
+  dock: (w, h, c, r) => `M${-OUT},${h + OUT} L${c - r * 0.45},${r * 1.1} Q${c},${E} ${c + r},${E} L${w - c - r},${E} Q${w - c},${E} ${w - c + r * 0.45},${r * 1.1} L${w + OUT},${h + OUT}Z`,
+  // comes out of the right edge: both far corners rounded
+  sheet: (w, h, c, r) => `M${w + OUT},${E} L${r},${E} Q${E},${E} ${E},${r} L${E},${h - r} Q${E},${h - E} ${r},${h - E} L${w + OUT},${h - E}Z`,
+  // stands free of every edge: rounded all round
+  soft: (w, h, c, r) => `M${r},${E} L${w - r},${E} Q${w - E},${E} ${w - E},${r} L${w - E},${h - r} Q${w - E},${h - E} ${w - r},${h - E} L${r},${h - E} Q${E},${h - E} ${E},${h - r} L${E},${r} Q${E},${E} ${r},${E}Z`,
+}
+
 const observer = new ResizeObserver((entries) => { for (const { target } of entries) draw(target) })
 
 function draw(el) {
@@ -30,6 +43,13 @@ function draw(el) {
   const style = getComputedStyle(el)
   const cut = parseFloat(style.getPropertyValue('--cut')) || 0
   const shape = style.getPropertyValue('--shape').trim() || el.dataset.shape
+  if (SOFT[shape]) {
+    const svg = polygon.parentNode
+    const path = svg.querySelector('path') ?? svg.appendChild(document.createElementNS(NS, 'path'))
+    path.setAttribute('d', SOFT[shape](w, h, cut, parseFloat(style.getPropertyValue('--round')) || 0))
+    polygon.setAttribute('points', '')
+    return
+  }
   polygon.setAttribute('points', (SHAPES[shape] ?? SHAPES.plate)(w, h, cut).map((p) => p.join(',')).join(' '))
 }
 

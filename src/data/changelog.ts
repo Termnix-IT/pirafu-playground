@@ -12,6 +12,7 @@ export type ChangelogEntry =
   | { date: string; kind: 'launch' }
 
 export const changelog: ChangelogEntry[] = [
+  { date: '2026-12-06', kind: 'site', area: 'ページ' },
   { date: '2026-12-05', kind: 'site', area: 'ページ' },
   { date: '2026-12-03', kind: 'site', area: 'ページ' },
   { date: '2026-11-10', kind: 'site', area: 'ページ' },
