@@ -79,7 +79,7 @@ for (const [name, [width, height], query, route, steps] of SHOTS) {
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
-  await page.goto(`${url}?${query}${route || '#/'}`, { waitUntil: 'domcontentloaded', timeout: 90000 })
+  await page.goto(`${url}?intro=off&${query}${route || '#/'}`, { waitUntil: 'domcontentloaded', timeout: 90000 })
   await page.waitForFunction(() => ['ready', 'sky', 'still', 'failed', 'none'].includes(document.documentElement.dataset.space), null, { timeout: 180000 })
   await page.waitForTimeout(route ? 2600 : 2200)
   if (steps) await steps(page)

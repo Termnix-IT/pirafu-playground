@@ -1,7 +1,7 @@
 // Drives the lobby the way a visitor would and reports what holds: loading that never blocks, the topics
 // carousel, routes, keyboard, settings, the still-image mode, the terminals of the 3D room, and what a phone
 // downloads.
-// Start the dev server first (npm run dev), then:  node scripts/check.mjs [--url http://127.0.0.1:5175/] [--only pc|tablet|phone]
+// Start the dev server first (npm run dev), then:  node scripts/check.mjs [--url http://127.0.0.1:5175/] [--only pc|tablet|phone|intro]
 // Exits with 1 if any check fails. Do not edit sources while it runs.
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -41,7 +41,7 @@ if (!only || only === 'pc') {
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
 
   // loading never blocks: the UI is there and usable before the room is
-  await page.goto(`${url}?t=12.5&scene=sky#/`, { waitUntil: 'commit' })
+  await page.goto(`${url}?intro=off&t=12.5&scene=sky#/`, { waitUntil: 'commit' })
   await page.waitForSelector('.dock a')
   const early = await space(page)
   await page.click('#dock-games')
@@ -139,7 +139,7 @@ if (!only || only === 'pc') {
   await page.keyboard.press('Escape')
 
   // a work can be reached by its address alone
-  await page.goto(`${url}?t=12.5&scene=sky#/tools/poseref`)
+  await page.goto(`${url}?intro=off&t=12.5&scene=sky#/tools/poseref`)
   await settled(page)
   check('a work opens from its URL', await page.locator('.work-title').textContent() === 'PoseRef')
   const launch = page.locator('.sheet-foot .btn.primary')
@@ -149,16 +149,16 @@ if (!only || only === 'pc') {
     return main.getBoundingClientRect().width > side.getBoundingClientRect().width * 1.5 && Number(getComputedStyle(main).fontWeight) > Number(getComputedStyle(side).fontWeight)
   }))
   check('with the room on, the sheet leaves the key visual to the terminal', !(await page.locator('.work-visual').isVisible()))
-  await page.goto(`${url}?t=12.5#/lab`)
+  await page.goto(`${url}?intro=off&t=12.5#/lab`)
   await settled(page)
   check('Lab says it is empty instead of borrowing works', await page.locator('.empty').count() === 1)
-  await page.goto(`${url}?t=12.5#/updates`)
+  await page.goto(`${url}?intro=off&t=12.5#/updates`)
   await settled(page)
   check('the history has every update', await page.locator('.upd-list li').count() >= 10 && await page.locator('#sheetTitle').textContent() === '更新履歴')
 
 
   // the settings are tabs: the arrow keys move between them, and only the chosen tab's controls are shown
-  await page.goto(`${url}#/settings`)
+  await page.goto(`${url}?intro=off#/settings`)
   await settled(page)
   await page.focus('#tab-look')
   await page.keyboard.press('ArrowRight')
@@ -167,7 +167,7 @@ if (!only || only === 'pc') {
   check('settings: End goes to the last tab', await active(page) === 'tab-feel' && await page.locator('#hideUi').isVisible())
   check('settings: the pictures of the scenes are the view out of the window', await page.evaluate(() => [...document.querySelectorAll('img[data-scene]')].length === 3 && [...document.querySelectorAll('img[data-scene]')].every((img) => /-t\.webp$/.test(img.getAttribute('src')))))
   // settings
-  await page.goto(`${url}#/settings`)
+  await page.goto(`${url}?intro=off#/settings`)
   await settled(page)
   await choose(page, 'scene', 'cloud')
   await page.waitForTimeout(1900)
@@ -198,7 +198,7 @@ if (!only || only === 'pc') {
   await page.waitForTimeout(900)
   check('the display mode can drop to the sky alone', await space(page) === 'sky')
   check('settings are remembered', await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('pirafu-lobby-prefs')); return p.scene === 'cloud' && p.motion === 'reduce' && p.view === 'sky' }))
-  await page.goto(`${url}#/`)
+  await page.goto(`${url}?intro=off#/`)
   await settled(page)
   const still = await topicIndex(page)
   await page.mouse.move(960, 560)
@@ -207,7 +207,7 @@ if (!only || only === 'pc') {
   await clearPrefs(page)
 
   // hiding the UI
-  await page.goto(`${url}?t=18.2&scene=cloud#/settings`)
+  await page.goto(`${url}?intro=off&t=18.2&scene=cloud#/settings`)
   await settled(page)
   await openTabOf(page, '#hideUi')
   await page.click('#hideUi')
@@ -218,7 +218,7 @@ if (!only || only === 'pc') {
   check('Escape brings the UI back', await page.evaluate(() => !document.getElementById('ui').inert && document.getElementById('restore').hidden))
 
   // the terminals of the room lead to the same places as the dock
-  await page.goto(`${url}?t=12.5&scene=sky#/`)
+  await page.goto(`${url}?intro=off&t=12.5&scene=sky#/`)
   await settled(page)
   await page.waitForTimeout(2000)
   await page.mouse.move(960, 400)
@@ -247,7 +247,7 @@ if (!only || only === 'pc') {
   const plain = await browser.newContext({ viewport: { width: 1366, height: 768 } })
   const noGl = await plain.newPage()
   await noGl.addInitScript(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (type, ...rest) { return /webgl/.test(type) ? null : get.call(this, type, ...rest) } })
-  await noGl.goto(`${url}?t=12.5&scene=sky#/games`)
+  await noGl.goto(`${url}?intro=off&t=12.5&scene=sky#/games`)
   await settled(noGl)
   check('without WebGL: the still is shown and works can be opened', await space(noGl) === 'none' && await noGl.locator('.sheet-foot .btn.primary').isVisible() && await noGl.evaluate(() => document.getElementById('still').naturalWidth > 0))
   await plain.close()
@@ -256,7 +256,7 @@ if (!only || only === 'pc') {
 // ------------------------------------------------------------------ tablet
 if (!only || only === 'tablet') {
   const page = await browser.newPage({ viewport: { width: 768, height: 1024 }, hasTouch: true })
-  await page.goto(`${url}?t=12.5&scene=sky#/`)
+  await page.goto(`${url}?intro=off&t=12.5&scene=sky#/`)
   await settled(page)
   await page.waitForTimeout(1500)
   check('tablet: the dock entries fit', !(await page.evaluate(() => [...document.querySelectorAll('.dock a')].some((a) => a.scrollWidth > a.clientWidth + 1))))
@@ -270,7 +270,7 @@ if (!only || only === 'phone') {
   const page = await context.newPage()
   const requests = []
   page.on('request', (r) => requests.push(r.url()))
-  await page.goto(`${url}?t=12.5&scene=sky#/`)
+  await page.goto(`${url}?intro=off&t=12.5&scene=sky#/`)
   await settled(page)
   await page.waitForTimeout(1500)
   check('phone: the 3D room is not downloaded', !requests.some((u) => /space\.glb|ao_.*\.webp|room\.js/.test(u)))
@@ -305,12 +305,53 @@ if (!only || only === 'phone') {
   const lightPage = await light.newPage()
   const lightRequests = []
   lightPage.on('request', (r) => lightRequests.push(r.url()))
-  await lightPage.goto(`${url}?t=18.2&scene=water&quality=still#/`)
+  await lightPage.goto(`${url}?intro=off&t=18.2&scene=water&quality=still#/`)
   await settled(lightPage)
   await lightPage.waitForTimeout(800)
   check('still-image mode: three.js and the 3D assets are not requested', !lightRequests.some((u) => /three|stage\.js|space\/|\.glb/.test(u)), lightRequests.filter((u) => /three|stage|glb/.test(u)).slice(0, 2).join(' '))
   check('still-image mode: the still is on screen', await lightPage.evaluate(() => document.getElementById('still').naturalWidth > 0 && document.getElementById('still').classList.contains('is-in')))
   await light.close()
+}
+
+// ------------------------------------------------------------------ the way in
+// Every check above opens the lobby with ?intro=off. Here the intro plays as a visitor meets it.
+if (!only || only === 'intro') {
+  const size = { viewport: { width: 1366, height: 768 } }
+  const open = async (context, tail = '?t=12.5&scene=sky#/') => { const page = await context.newPage(); await page.goto(url + tail, { waitUntil: 'commit' }); await page.waitForSelector('.dock a'); return page }
+  const intro = (page) => page.evaluate(() => { const el = document.getElementById('intro'); return el ? ('short' in el.dataset ? 'short' : 'full') : null })
+  const over = (page, timeout) => page.waitForFunction(() => !document.getElementById('intro') && 'ready' in document.documentElement.dataset && !('intro' in document.documentElement.dataset), null, { timeout }).then(() => true, () => false)
+
+  const context = await browser.newContext(size)
+  const first = await open(context)
+  check('intro: the first visit gets the whole of it', await intro(first) === 'full')
+  check('intro: it ends by itself and the UI is there', await over(first, 8000) && await first.locator('#dock-games').isVisible())
+  await first.reload({ waitUntil: 'commit' }); await first.waitForSelector('.dock a')
+  check('intro: not again on a reload', await intro(first) === null && await over(first, 1500))
+  const again = await open(context)
+  check('intro: a later visit in a new tab gets the brief version', await intro(again) === 'short' && await over(again, 5000))
+  await context.close()
+
+  const linked = await browser.newContext(size)
+  const work = await open(linked, '?t=12.5&scene=sky#/games')
+  check('intro: a link to a page opens the page at once', await intro(work) === null && await work.locator('#sheet.is-in').isVisible())
+  await linked.close()
+
+  const keys = await browser.newContext(size)
+  const byKey = await open(keys, '?intro=full&t=12.5&scene=sky#/')
+  await byKey.keyboard.press('Escape')
+  check('intro: a key cuts it short', await over(byKey, 900))
+  const byTab = await open(keys, '?intro=full&t=12.5&scene=sky#/')
+  await byTab.keyboard.press('Tab')
+  check('intro: Tab goes into the lobby and cuts it short', await over(byTab, 900) && await byTab.evaluate(() => !!document.activeElement?.closest('#ui, .skip, a, button')))
+  const byClick = await open(keys, '?intro=full&t=12.5&scene=sky#/')
+  await byClick.mouse.click(683, 384)
+  check('intro: a click cuts it short', await over(byClick, 900))
+  await keys.close()
+
+  const calm = await browser.newContext({ ...size, reducedMotion: 'reduce' })
+  const still = await open(calm)
+  check('intro: with reduced motion the veil only fades', await over(still, 900))
+  await calm.close()
 }
 
 await browser.close()
