@@ -60,7 +60,7 @@
 
 html, body { height: 100%; margin: 0 }
 [hidden] { display: none !important }
-body { background: var(--sky); color: var(--ink); font-family: var(--font-body); font-size: var(--t-md); line-height: 1.6; overflow: hidden; -webkit-text-size-adjust: 100% }
+body { background: var(--sky); color: var(--ink); font-family: var(--font-body); font-size: var(--t-md); line-height: 1.6; line-break: strict; overflow: hidden; -webkit-text-size-adjust: 100% }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer }
 a { color: inherit }
 h1, h2, h3, p, dl, dd { margin: 0 }
@@ -176,9 +176,13 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 .upd-latest a, .upd-list a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; text-decoration-color: var(--line-strong) }
 .upd-latest a:hover, .upd-list a:hover { text-decoration-color: currentColor }
 .upd-list { list-style: none; margin: 0; padding: 0 }
-.upd-list li { display: grid; grid-template-columns: 82px 1fr; align-items: baseline; gap: 10px; padding: 10px 0 9px; border-bottom: 1px solid var(--line-faint); font-size: var(--t-md); line-height: 1.5 }
-.upd-list li:first-child { color: var(--ink); font-weight: 500 }
-.upd-list li { color: var(--ink-2) }
+/* the history: a month to a group, a dot for every entry, the newest one lit */
+.upd-month + .upd-month { margin-top: 22px }
+.upd-month .upd-list { margin-top: 8px }
+.upd-list li { position: relative; display: grid; grid-template-columns: 78px 1fr; align-items: baseline; gap: 8px; padding: 7px 0 7px 18px; font-size: var(--t-md); line-height: 1.5; color: var(--ink-2) }
+.upd-list li::before { content: ""; position: absolute; left: 2px; top: 15px; width: 6px; height: 6px; border-radius: 50%; background: var(--line-strong) }
+.upd-month:first-child .upd-list li:first-child { color: var(--ink); font-weight: 700 }
+.upd-month:first-child .upd-list li:first-child::before { left: 0; top: 13px; width: 10px; height: 10px; background: var(--paper) }
 
 /* ---------------------------------------------------------------- buttons
    primary  the one thing to do here: an ivory key on a low, darker foot; pressed, it sinks by that foot
@@ -232,18 +236,22 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 /* ---------------------------------------------------------------- sheets: areas, profile, history and settings
    head (what this is) / list (which work) / body (what it is, scrolls) / foot (how to use it, always in reach) */
 /* A sheet is as tall as what it holds, up to the room there is: a short text leaves no empty slab under it. */
-.sheet { position: absolute; top: var(--bar-h); right: 0; max-height: calc(100% - var(--bar-h) - var(--dock-h) - 24px - var(--rise)); width: clamp(392px, 30vw, 500px); isolation: isolate; --surface: var(--base); --round: 14px;
+/* A sheet is the dock turned on its side: a wing on the right edge whose top and bottom slant in. Its shell carries the
+   title and the actions; what is read lies on a surface set into the shell. Tone and spacing part the groups, not rules. */
+.sheet { position: absolute; top: calc(var(--bar-h) + 22px); right: 0; max-height: calc(100% - var(--bar-h) - var(--dock-h) - 50px - var(--rise)); width: clamp(384px, 28vw, 470px); isolation: isolate; --surface: rgb(var(--ui-deep) / .9); --cut: 20px; --round: 18px; --inset: 10px; padding-block: var(--cut);
   display: flex; flex-direction: column; transform: translateX(104%); transition: transform .5s var(--ease) }
+.sheet:has(.sheet-foot) { padding-bottom: 0 }
+:root[data-opaque] .sheet { --surface: rgb(var(--ui-deep)) }
 .sheet.is-in { transform: none }
 /* going from one sheet to another, the sheet stays and its content arrives */
 .sheet.is-swap > :not(.frame) { animation: arrive .3s var(--ease) both }
 @keyframes arrive { from { opacity: 0; transform: translateX(14px) } }
-.sheet[data-area="settings"] { min-height: min(524px, calc(100% - var(--bar-h) - var(--dock-h) - 24px - var(--rise))) }
-.sheet-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 26px max(20px, env(safe-area-inset-right, 0px)) 16px 36px }
-.sheet-head + .sheet-body { border-top: 1px solid var(--line) }
-.sheet-head h2 { display: flex; align-items: center; gap: 11px; font-size: var(--t-2xl); font-weight: 700; line-height: 1.3; letter-spacing: var(--ls-head); outline-offset: 5px }
+.sheet[data-area="settings"] { min-height: min(560px, calc(100% - var(--bar-h) - var(--dock-h) - 50px - var(--rise))) }
+.sheet-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px max(18px, env(safe-area-inset-right, 0px)) 14px 30px }
+.sheet-head h2 { display: flex; align-items: center; gap: 11px; font-size: 22px; font-weight: 700; line-height: 1.3; letter-spacing: var(--ls-head); outline-offset: 5px }
 .sheet-head h2 .icon { color: var(--accent) }
-.sheet-head h2 .art { margin: -6px -2px -6px -6px }
+/* the area's picture stands out of the shoulder, as the pictures stand out of the dock */
+.sheet-head h2 .art { width: 68px; height: 68px; margin: -36px 0 -6px -10px }
 .head-count { margin-left: 2px; align-self: flex-end; padding-bottom: 5px; font: 500 var(--t-xs)/1 var(--font-body); letter-spacing: var(--ls-fig); color: var(--ink-3) }
 .close { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 0 12px 0 8px; border: 1.5px solid var(--line); border-radius: 10px; font-size: var(--t-sm); color: var(--ink-2); text-decoration: none; white-space: nowrap }
 .close:hover { background: var(--wash); color: var(--ink) }
@@ -257,14 +265,14 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 .close-x:active { background: var(--wash-2); transform: scale(.93) }
 /* choosing a work: a row of pictures across the top of the sheet; the one on show is framed and points down at
    its details */
-.pick { flex: none; margin-left: 2px; background: rgb(var(--ui-deep) / .5) }
+.pick { flex: none; margin-left: var(--inset); border-radius: 14px 0 0 0; background: linear-gradient(rgb(var(--ui-deep) / .5), rgb(var(--ui-deep) / .5)), rgb(var(--ui) / .96) }
 .pick ul { list-style: none; margin: 0; padding: 0 }
 .pick a { position: relative; text-decoration: none; color: var(--ink-2) }
 .pk-thumb { display: block; box-sizing: border-box; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; background: rgb(var(--ui-deep)); border-radius: 8px }
 .pk-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 var(--t-sm)/1.5 var(--font-display) }
 .pk-meta { display: flex; align-items: center; gap: 4px; font-size: var(--t-2xs); line-height: 1.5; color: var(--ink-3) }
-.pick { container-type: inline-size; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-inline: 36px 20px }
-.pick ul { display: flex; gap: 12px; box-sizing: border-box; width: max-content; min-width: 100%; padding: 16px 20px 18px 36px }
+.pick { container-type: inline-size; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-inline: 26px 20px }
+.pick ul { display: flex; gap: 12px; box-sizing: border-box; width: max-content; min-width: 100%; padding: 16px 20px 18px 26px }
 /* two pictures fill the width of the sheet; with more, the third shows its edge and the row scrolls */
 .pick li { flex: none; width: clamp(120px, calc((100cqi - 68px) / 2), 196px); scroll-snap-align: start }
 .pick a { display: block; transition: transform .14s var(--ease) }
@@ -279,8 +287,9 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 .pick a[aria-current] .pk-meta { color: var(--paper-ink) }
 .pick a[aria-current]::after { content: ""; position: absolute; left: 50%; top: calc(100% + 5px); margin-left: -8px; border: 8px solid transparent; border-top-color: var(--paper) }
 .pick a:focus-visible, .pick a[aria-current]:focus-visible { outline: 2px solid var(--focus); outline-offset: 6px }
-.sheet-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 22px max(20px, env(safe-area-inset-right, 0px)) 26px 36px; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent }
-.sheet-foot { container-type: inline-size; flex: none; display: flex; align-items: center; gap: 10px; padding: 14px max(20px, env(safe-area-inset-right, 0px)) 16px 36px; border-top: 1px solid var(--line-faint) }
+.sheet-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; margin-left: var(--inset); border-radius: 14px 0 0 14px; background: rgb(var(--ui) / .96); padding: 22px max(20px, env(safe-area-inset-right, 0px)) 26px 26px; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent }
+.sheet-foot { container-type: inline-size; flex: none; display: flex; align-items: center; gap: 10px; padding: 14px max(20px, env(safe-area-inset-right, 0px)) 24px 36px }
+:is(.pick, .tabs) ~ .sheet-body { border-radius: 0 0 0 14px }
 .empty { padding: 14px 0; color: var(--ink-2) }
 /* scrolling: a thin bar on a hairline rail where the browser lets it be drawn, the browser's thin bar elsewhere;
    and the edge of the body fades where more lies beyond it (main.js: scrollCue) */
@@ -303,8 +312,8 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 .kicker { display: flex; align-items: center; gap: 10px; font-size: var(--t-xs); font-weight: 700; line-height: 1.2; letter-spacing: var(--ls-head); color: var(--accent) }
 .kicker-state { display: inline-flex; gap: 5px; padding-left: 10px; border-left: 1px solid var(--line); font-weight: 400; letter-spacing: 0; color: var(--ink-2) }
 .work-title { margin-top: 8px; font: 600 30px/1.2 var(--font-display); letter-spacing: 0; overflow-wrap: anywhere }
-.work-lead { margin-top: 16px; font-size: var(--t-lg); font-weight: 700; line-height: 1.8 }
-.work-desc { margin-top: 10px; font-size: var(--t-md); line-height: 1.95; color: var(--ink-2) }
+.work-lead { margin-top: 16px; font-size: var(--t-lg); font-weight: 700; line-height: 1.8; text-wrap: pretty }
+.work-desc { margin-top: 10px; font-size: var(--t-md); line-height: 1.95; color: var(--ink-2); text-wrap: pretty }
 .tags { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: var(--t-xs); color: var(--ink-2) }
 .tags li::before { content: "#" }
 /* the way in: what it does, and where it leads */
@@ -321,17 +330,16 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 @media (min-width: 701px) { :root[data-space="ready"][data-mode="room"] .work-visual { display: none } }
 
 /* settings: three tabs, with pictures where the setting is something to look at */
-.tabs { flex: none; display: flex; gap: 4px; margin-left: 2px; padding: 7px max(20px, env(safe-area-inset-right, 0px)) 0 34px; background: rgb(var(--ui-deep) / .5) }
+.tabs { flex: none; display: flex; gap: 4px; margin-left: var(--inset); padding: 7px max(20px, env(safe-area-inset-right, 0px)) 0 24px; border-radius: 14px 0 0 0; background: linear-gradient(rgb(var(--ui-deep) / .5), rgb(var(--ui-deep) / .5)), rgb(var(--ui) / .96) }
 .tabs button { position: relative; flex: 1; min-height: 44px; border-radius: 11px 11px 0 0; padding: 0 6px; font-size: var(--t-sm); font-weight: 700; letter-spacing: var(--ls-ui); color: var(--ink-3); white-space: nowrap; transition: background-color .15s, color .15s }
 .tabs button > span { display: inline-block; transition: transform .14s var(--ease) }
 .tabs button:hover { background: var(--wash); color: var(--ink) }
 .tabs button:active > span { transform: translateY(1px) }
 .tabs button[aria-selected="true"], .tabs button[aria-selected="true"]:hover { background: var(--paper); color: var(--paper-ink) }
 .set { padding-top: 8px }
-.set-group > h3 { margin-top: 18px; padding-bottom: 7px; border-bottom: 1px solid var(--line-strong); font-size: var(--t-xs); font-weight: 700; letter-spacing: var(--ls-caps); color: var(--ink-3) }
+.set-group > h3 { margin-top: 12px; font-size: var(--t-xs); font-weight: 700; letter-spacing: var(--ls-caps); color: var(--accent) }
 .set-group:first-child > h3 { margin-top: 10px }
-.fld { min-width: 0; margin: 0; padding: 14px 0 15px; border: 0; border-bottom: 1px solid var(--line-faint) }
-.set-group > .fld:last-child { border-bottom: 0 }
+.fld { min-width: 0; margin: 0; padding: 12px 0 8px; border: 0 }
 .fld > legend, .fld-label { float: left; width: 100%; padding: 0 0 9px; font-size: var(--t-md); font-weight: 700; line-height: 1.4 }
 .fld .seg, .fld .tiles, .fld .meter { clear: both; margin-top: 0 }
 .fld .seg { width: 100%; box-sizing: border-box }
@@ -399,19 +407,22 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 .meter input:checked + .lv b { opacity: 1 }
 
 .group + .group { margin-top: 30px }
-.group h3 { padding-bottom: 9px; border-bottom: 1px solid var(--line-strong); font-size: var(--t-xs); font-weight: 700; letter-spacing: var(--ls-caps); color: var(--ink-3) }
-.group > p { margin-top: 13px; line-height: 1.95 }
-.counts { display: flex; flex-wrap: wrap; margin: 18px 0 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line) }
-.counts div { flex: 1; min-width: 72px; padding: 10px 12px 9px 0 }
-.counts div + div { padding-left: 14px; border-left: 1px solid var(--line-faint) }
-.counts dt { font-size: var(--t-xs); color: var(--ink-3) }
-.counts dd { font: 400 var(--t-3xl)/1.2 var(--font-display); font-variant-numeric: tabular-nums }
-.link-list { list-style: none; margin: 0; padding: 0 }
-.link-list li { border-bottom: 1px solid var(--line-faint) }
-.link-list a { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 46px; text-decoration: none }
-.link-list a .icon { color: var(--ink-3) }
-.link-list a:hover { background: var(--wash) }
-.link-list a:active { background: var(--wash-2) }
+.group h3 { font-size: var(--t-xs); font-weight: 700; letter-spacing: var(--ls-caps); color: var(--accent) }
+.group > p { margin-top: 10px; line-height: 1.95; text-wrap: pretty }
+.group > h3 + p { font-size: var(--t-lg); font-weight: 700; color: var(--ink) }
+.group > p + p { color: var(--ink-2) }
+/* the counts: one pale band (it is read, not pressed: the dark faces are the keys below), the total first and largest */
+.counts { display: grid; grid-template-columns: 1.5fr repeat(3, 1fr); align-items: end; margin: 20px 0 0; padding: 6px 4px; border-radius: 12px; background: var(--wash) }
+.counts div { min-width: 0; padding: 8px 8px 6px 12px }
+.counts dt { font-size: var(--t-xs); color: var(--ink-2) }
+.counts dd { font: 400 var(--t-2xl)/1.2 var(--font-display); font-variant-numeric: tabular-nums; color: var(--ink-2) }
+.counts div:first-child dd { font-size: 40px; line-height: 1; font-weight: 600; color: var(--paper) }
+/* the links: plain keys */
+.link-list { list-style: none; display: grid; gap: 6px; margin: 12px 0 0; padding: 0 }
+.link-list a { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; padding: 0 12px 0 14px; border-radius: 10px; background: color-mix(in srgb, var(--well) 55%, transparent); font-weight: 700; text-decoration: none; transition: background-color .15s, transform .14s var(--ease) }
+.link-list a .icon { color: var(--ink-2) }
+.link-list a:hover { background: var(--well); transform: translateX(3px) }
+.link-list a:active { background: var(--well); transform: none }
 
 .hint { clear: both; padding-top: 4px; font-size: var(--t-xs); line-height: 1.75; color: var(--ink-2); text-wrap: pretty }
 .seg { clear: both; display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; overflow: hidden; border-radius: 10px; background: var(--well) }
@@ -513,19 +524,27 @@ h1, h2, h3, p, dl, dd { margin: 0 }
   .dk-art { --s: 46px }
   /* the sheet stands free here, closed all round, clear of the title bar and of the picture that stands tallest */
   .sheet { --shape: soft; left: max(8px, env(safe-area-inset-left, 0px)); right: max(8px, env(safe-area-inset-right, 0px)); width: auto; top: auto; bottom: calc(var(--dock-h) + var(--rise) + 20px + env(safe-area-inset-bottom, 0px)); max-height: calc(100% - var(--bar-h) - var(--dock-h) - var(--rise) - 30px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); --round: 16px; transform: translateY(calc(100% + var(--dock-h) + var(--rise) + 40px)) }
-  .pick, .tabs { margin-right: 2px }
+  .sheet { --inset: 8px; padding-block: 0 var(--inset) }
+  :is(.pick, .tabs, .sheet-body) { margin-right: var(--inset) }
+  :is(.pick, .tabs) { border-radius: 12px 12px 0 0 }
+  .sheet-body { border-radius: 12px }
+  :is(.pick, .tabs) ~ .sheet-body { border-radius: 0 0 12px 12px }
+  .sheet-head h2 .art { width: 34px; height: 34px; margin: -6px -2px -6px -6px }
+  .counts { grid-template-columns: 1fr repeat(3, auto) }
+  .counts div { padding: 8px 9px 6px }
+  .counts dt { white-space: nowrap }
   .sheet[data-area="settings"] { min-height: 0 }
   .sheet-head { padding: 20px 14px 14px 20px }
   .sheet-head h2 { font-size: var(--t-2xl) }
-  .pick ul { padding: 14px 14px 18px 20px }
+  .pick ul { padding: 14px 14px 18px 14px }
   .pick li { width: clamp(120px, calc((100cqi - 46px) / 2), 152px) }
   .close-x { width: 46px; min-height: 44px; padding: 0; justify-content: center }
   .close-x kbd { display: none }
-  .tabs { padding: 7px 14px 0 18px }
+  .tabs { padding: 7px 14px 0 12px }
   .tabs button { min-height: 48px }
   .lv { min-height: 66px }
   .info summary { min-height: 44px }
-  .sheet-body { padding: 18px 16px 24px 20px }
+  .sheet-body { padding: 18px 16px 24px 16px }
   .sheet-foot { padding: 12px 14px calc(12px + env(safe-area-inset-bottom, 0px)) 20px }
   .work-title { font-size: 26px }
   .space-note { bottom: auto; top: calc(var(--bar-h) + env(safe-area-inset-top, 0px) + 12px) }
@@ -534,7 +553,7 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 @media (max-width: 430px) { .dock-list a { font-size: 10px } }
 @media (max-width: 379px) { .bar-phase { display: none } .dock-list a { font-size: 9.5px; letter-spacing: -.02em } }
 /* laptops: less air round the row of pictures, so that more of the text is in view */
-@media (min-width: 701px) and (max-height: 820px) { .sheet-head { padding-top: 16px; padding-bottom: 12px } .pick ul { padding-top: 12px; padding-bottom: 16px } .pick li { width: clamp(120px, calc((100cqi - 68px) / 2), 150px) } }
+@media (min-width: 701px) and (max-height: 820px) { .sheet-head { padding-bottom: 10px } .pick ul { padding-top: 12px; padding-bottom: 16px } .pick li { width: clamp(120px, calc((100cqi - 68px) / 2), 150px) } }
 /* short, wide screens (a phone on its side): keep the topics, drop the update */
 @media (min-width: 701px) and (max-height: 460px) { .updates { display: none } .topics { top: 14px; width: 300px } }
 /* and with so little height the works are chosen by name, so that the text and the main action stay in view */
