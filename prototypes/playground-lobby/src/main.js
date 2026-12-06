@@ -56,16 +56,19 @@ const hrefOf = (work) => `#/${work.area}/${work.id}`
 const SCENES = [{ key: 'sky', label: '空' }, { key: 'cloud', label: '雲' }, { key: 'water', label: '水面' }]
 const TIMES = [{ key: 'auto', label: 'いまの時刻' }, { key: 'morning', label: '朝', hour: 7.6 }, { key: 'noon', label: '昼', hour: 12.5 }, { key: 'evening', label: '夕方', hour: 18.2 }, { key: 'night', label: '夜', hour: 22 }]
 const QUALITIES = [
-  { key: 'auto', label: '自動', about: 'この端末の描画の速さに合わせて、下の3つから選びます。' },
-  { key: 'high', label: '高品質', about: '床の映り込み、影、ガラスの屈折をすべて細かく描きます。' },
-  { key: 'standard', label: '標準', about: '解像度と影の細かさを少し抑えます。見た目はほぼ変わりません。' },
-  { key: 'low', label: '軽量', about: '映り込みを粗くし、ガラスの屈折と光のにじみを省きます。' },
-  { key: 'still', label: '静止画', about: '3Dを動かさず、同じ構図の画像を背景にします。いちばん軽い表示です。' },
+  { key: 'auto', label: '自動', about: 'この端末の性能に合わせて選びます。' },
+  { key: 'high', label: '高品質', about: '映り込み、影、ガラスの屈折を細かく描きます。' },
+  { key: 'standard', label: '標準', about: '解像度と影の細かさを少し抑えます。' },
+  { key: 'low', label: '軽量', about: '映り込みを粗くし、屈折と光のにじみを省きます。' },
+  { key: 'still', label: '静止画', about: '3Dを動かさず、同じ構図の画像を背景にします。' },
 ]
+// The portal: the list of works, and the page of each work with its whole description, pictures and tags.
+// Published under /lobby/ it is the top of the same site; served on its own it is the public one.
+const PORTAL = BASE_URL === '/lobby/' ? '/' : 'https://pirafu2411.pages.dev/'
 const LINKS = [
-  // published under /lobby/ the list of works is the top of the same site; served on its own it is the public one
-  { label: '作品の一覧', href: BASE_URL === '/lobby/' ? '/' : 'https://pirafu2411.pages.dev' },
-  { label: 'GitHub（Termnix-IT）', href: 'https://github.com/Termnix-IT' },
+  { label: '作品の一覧', href: PORTAL },
+  { label: '更新履歴', href: '#/updates' },
+  { label: 'GitHub', href: 'https://github.com/Termnix-IT' },
 ]
 
 // ------------------------------------------------------------------ settings
@@ -120,7 +123,7 @@ const topics = createTopics({ host: $('topics'), topics: DATA.topics ?? [], base
 function frames(host) { for (const el of host.querySelectorAll('[data-frame]')) frame(el, el.dataset.frame) }
 function updateRow(u) {
   const text = u.workId ? `<a href="#/${u.area}/${u.workId}">${esc(u.text)}</a>` : esc(u.text)
-  return `<li><time datetime="${u.date}">${u.date.replaceAll('-', '.')}</time><span>${text}</span></li>`
+  return `<li><time datetime="${u.date}">${+u.date.slice(8)}日</time><span>${text}</span></li>`
 }
 function renderUpdates() {
   // The lobby says only what changed last; everything before that is on the history page.
@@ -170,29 +173,30 @@ function sheetHead(page) {
     ? `<a class="close" href="${up.href}" id="sheetClose">${icon('prev', 18)}<span>${up.label}</span></a>`
     // the mark alone, with its name for assistive technology and the key that does the same beside it
     : `<a class="close close-x" href="#/" id="sheetClose" aria-label="閉じる" title="閉じる">${icon('close', 20)}<kbd aria-hidden="true">Esc</kbd></a>`
-  return `<header class="sheet-head"><h2 id="sheetTitle" tabindex="-1">${page.under ? icon('updates', 22) : art(page.key, 68)}<span>${page.label}</span>${page.count > 1 ? `<small class="head-count">${page.count}作品</small>` : ''}</h2>${close}</header>`
+  return `<header class="sheet-head"><h2 id="sheetTitle" tabindex="-1">${page.under ? icon('updates', 22) : art(page.key, 68)}<span>${page.label}</span></h2>${close}</header>`
 }
 const thumb = (w) => (w.image ? `<img class="pk-thumb" src="${esc(BASE_URL + w.image.src)}" alt="" width="${w.image.width}" height="${w.image.height}" loading="lazy" decoding="async">` : '<span class="pk-thumb pk-none"></span>')
-const stateOf = (w) => `<span class="pk-meta"><span aria-hidden="true">${esc(w.statusMark)}</span>${esc(w.status)}</span>`
+// a state is named only when it is not the usual one (statusShown)
+const stateOf = (w) => !w.statusShown ? '' : `<span class="pk-meta"><span aria-hidden="true">${esc(w.statusMark)}</span>${esc(w.status)}</span>`
 // The works of an area, as a row of pictures across the top of its sheet. One work alone needs no choosing.
 function picker(area, works, work) {
   if (works.length < 2) return ''
   return `<nav class="pick" aria-label="${area.label}の一覧"><ul>${works.map((w) => `<li><a href="${hrefOf(w)}"${w === work ? ' aria-current="true"' : ''}>${thumb(w)}<span class="pk-text"><span class="pk-title">${esc(w.title)}</span>${stateOf(w)}</span></a></li>`).join('')}</ul></nav>`
 }
 const hostOf = (url) => { try { return new URL(url).host } catch { return '' } }
-function workBody(work) {
+// What a work says here: its name, a sentence or two to meet it by, and what a visitor has to know before opening
+// it. Its kind is the sheet's own title, the usual state goes without saying, and the tags, the full description
+// and the technical notes stay with the record: the portal's page of the work and its README carry them.
+// `alone`: no row of pictures stands above, so the state is named here instead.
+function workBody(work, alone) {
   const visual = work.image ? `<img class="work-visual" src="${esc(BASE_URL + work.image.src)}" alt="${esc(work.image.alt)}" width="${work.image.width}" height="${work.image.height}">` : ''
-  // what it is, in the order it is read: its kind and state, its name, the one sentence that says what it is for,
-  // then the rest. The first sentence of the description is that sentence; nothing is written anew.
-  const cut = work.description.indexOf('。') + 1
-  const lead = cut > 0 && cut < work.description.length ? work.description.slice(0, cut) : work.description
-  const rest = work.description.slice(lead.length)
+  const { lead, note } = work.copy
   return `<article class="work" data-work="${esc(work.id)}">${visual}
-      <p class="kicker"><span>${esc(work.category)}</span><span class="kicker-state"><span aria-hidden="true">${esc(work.statusMark)}</span>${esc(work.status)}</span></p>
       <h3 class="work-title">${esc(work.title)}</h3>
+      ${alone && work.statusShown ? `<p class="work-state"><span aria-hidden="true">${esc(work.statusMark)}</span>${esc(work.status)}</p>` : ''}
       <p class="work-lead">${esc(lead)}</p>
-      ${rest ? `<p class="work-desc">${esc(rest)}</p>` : ''}
-      ${work.tags.length ? `<ul class="tags" aria-label="タグ">${work.tags.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+      ${note ? `<p class="work-note">${esc(note)}</p>` : ''}
+      <p class="work-more">${PORTAL === '/' ? `<a href="/projects/${esc(work.id)}"><span>くわしく見る</span>${icon('next', 14)}</a>` : `<a href="${PORTAL}projects/${esc(work.id)}" target="_blank" rel="noopener"><span>くわしく見る</span>${icon('out', 14)}${NEW_TAB}</a>`}</p>
     </article>`
 }
 function workFoot(work) {
@@ -207,34 +211,27 @@ const NEW_TAB = '<span class="sr">（新しいタブで開きます）</span>'
 function areaSheet(area, id) {
   const works = worksIn(area.key)
   if (!works.length) return { html: `${sheetHead(area)}<div class="sheet-body"><p class="empty">${area.empty}</p></div>`, work: null }
-  const head = { ...area, count: works.length }
   const work = works.find((w) => w.id === id) ?? works[0]
   // The key visual is shown here only while neither the row of pictures nor a 3D terminal is showing it (CSS
   // decides): the sheet gives the words and the way in.
-  return { html: `${sheetHead(head)}${picker(area, works, work)}<div class="sheet-body">${workBody(work)}</div>${workFoot(work)}`, work }
+  return { html: `${sheetHead(area)}${picker(area, works, work)}<div class="sheet-body">${workBody(work, works.length < 2)}</div>${workFoot(work)}`, work }
 }
+// The profile says who makes what is here, the way a caption beside an exhibit would, and leads on.
 function profileSheet(page) {
+  const link = (l) => (l.href.startsWith('http')
+    ? `<a href="${l.href}" target="_blank" rel="noopener"><span>${esc(l.label)}</span>${icon('out', 16)}${NEW_TAB}</a>`
+    : `<a href="${l.href}"><span>${esc(l.label)}</span>${icon('next', 16)}</a>`)   // a page of this site opens in this tab
   return `${sheetHead(page)}<div class="sheet-body">
-    <section class="group"><h3>このサイトについて</h3>
-      <p>Pirafu2411が作ったゲームやWebアプリ、ツールを置いています。気になったものから触ってみてください。</p>
-      <p>ブラウザで動くものは、「あそぶ」や「つかう」から新しいタブで開けます。</p>
-      <dl class="counts"><div><dt>作品</dt><dd>${WORKS.length}</dd></div>${DATA.counts.map((c) => `<div><dt>${esc(c.label)}</dt><dd>${c.count}</dd></div>`).join('')}</dl>
-    </section>
-    <section class="group"><h3>リンク</h3>
-      <ul class="link-list">
-        <li><a href="#/updates">更新履歴${icon('next', 16)}</a></li>
-        ${LINKS.map((l) => (l.href.startsWith('/')
-    ? `<li><a href="${l.href}">${esc(l.label)}${icon('next', 16)}</a></li>`   // a page of this site opens in this tab
-    : `<li><a href="${l.href}" target="_blank" rel="noopener">${esc(l.label)}${icon('out', 16)}${NEW_TAB}</a></li>`)).join('')}
-      </ul>
-    </section>
+    <div class="who"><span class="who-mark" aria-hidden="true">${MARK}</span><p class="who-cap">このロビーを作っている人</p><p class="who-name">Pirafu2411</p>
+      <p class="who-text">ゲーム、ツール、技術の実験。興味のあるものを、自由に形にしています。</p></div>
+    <nav aria-label="リンク"><ul class="rows">${LINKS.map((l) => `<li>${link(l)}</li>`).join('')}</ul></nav>
   </div>`
 }
 // The history, a month at a time, newest first.
 function updatesSheet(page) {
   const months = new Map()
   for (const u of DATA.updates) months.set(u.date.slice(0, 7), [...(months.get(u.date.slice(0, 7)) ?? []), u])
-  return `${sheetHead(page)}<div class="sheet-body">${[...months].map(([m, list]) => `<section class="group upd-month"><h3>${+m.slice(0, 4)}年${+m.slice(5)}月</h3><ol class="upd-list">${list.map(updateRow).join('')}</ol></section>`).join('')}</div>`
+  return `${sheetHead(page)}<div class="sheet-body">${[...months].map(([m, list]) => `<section class="upd-month"><h3>${+m.slice(0, 4)}年${+m.slice(5)}月</h3><ol class="upd-list">${list.map(updateRow).join('')}</ol></section>`).join('')}</div>`
 }
 // The settings are split over three tabs; where a setting is something to look at, its choices are pictures.
 const VIEWS = [{ key: 'auto', label: '自動' }, { key: 'room', label: '3D空間' }, { key: 'sky', label: '空だけ' }]
@@ -262,8 +259,8 @@ function settingsSheet(page) {
     cls: 'meter', option: (o) => `<span class="lv" data-lv="${o.key}"><i aria-hidden="true"${o.key === 'auto' ? ' class="lv-auto">A' : `>${'<b></b>'.repeat({ still: 1, low: 2, standard: 3, high: 4 }[o.key])}`}</i>${o.label}</span>`,
   })
   const opaque = field('opaque', 'UIの背景', [{ key: 'off', label: '半透明' }, { key: 'on', label: '不透明' }], prefs.opaque ? 'on' : 'off', { note: '<p class="hint">文字が読みにくいときは「不透明」にしてください。</p>' })
-  const motion = field('motion', '動き', [{ key: 'system', label: '端末の設定に合わせる' }, { key: 'reduce', label: '減らす' }], prefs.motion, { note: '<p class="hint">「減らす」にすると、カメラや札は一瞬で切り替わり、最新トピックは自動では切り替わりません。</p>' })
-  const hide = `<div class="fld"><p class="fld-label">UI非表示</p><div><button class="btn" type="button" id="hideUi">UIを隠して眺める</button><p class="hint">Escキーか、画面右下の「UIを表示」を押すと元に戻せます。</p></div></div>`
+  const motion = field('motion', '動き', [{ key: 'system', label: '端末の設定に合わせる' }, { key: 'reduce', label: '減らす' }], prefs.motion, { note: '<p class="hint">「減らす」は、カメラや札の動きと、最新トピックの自動切り替えを止めます。</p>' })
+  const hide = `<div class="fld"><p class="fld-label">UI非表示</p><div><button class="btn" type="button" id="hideUi">UIを隠して眺める</button><p class="hint">Escキーか、右下の「UIを表示」で戻せます。</p></div></div>`
   const groups = [
     { key: 'look', label: '景色・時間', body: scene + time },
     { key: 'draw', label: '表示・画質', body: view + quality },
@@ -388,10 +385,9 @@ function bindSettings() {
 function settingsStatus(previewQuality) {
   if (!$('settings')) return
   const phase = phaseOf(hour())
-  const time = TIMES.find((t) => t.key === prefs.time)
   $('timeNow').textContent = fixedHour !== null ? '確認用のURLで時刻を固定しているため、ここでは変えられません。'
-    : prefs.time === 'auto' ? `この端末の時計に合わせて移り変わります。いまは${phase.label}です。` : `${time.label}に固定しています。`
-  $('viewNote').textContent = prefs.quality === 'still' ? '画質が「静止画」のときは選べません。' : '「自動」は、広い画面では3D空間を、スマートフォンでは空だけを表示します。'
+    : prefs.time === 'auto' ? `いまは${phase.label}です。` : ''
+  $('viewNote').textContent = prefs.quality === 'still' ? '画質が「静止画」のときは選べません。' : '「自動」は、スマートフォンでは空だけを表示します。'
   const q = QUALITIES.find((x) => x.key === (previewQuality ?? prefs.quality))
   // the pictures of the scenes follow the hour that is being drawn
   for (const img of $('settings').querySelectorAll('img[data-scene]')) { const src = `${BASE_URL}assets/stills/${phase.key}-${img.dataset.scene}-t.webp`; if (img.getAttribute('src') !== src) img.src = src }

@@ -18,10 +18,11 @@ describe('changelog', () => {
       expect(catalog.projects.some(({ id }) => id === entry.projectId)).toBe(true)
     }
   })
-  it('writes every line in the shared form and never repeats one on the same day', () => {
+  it('writes every line in its form and never repeats one on the same day', () => {
     const lines = changelog.map((entry) => `${entry.date} ${changelogText(entry, catalog.projects)}`)
     expect(new Set(lines).size).toBe(lines.length)
     expect(changelogText({ date: '2026-01-01', kind: 'site', area: '画像' }, catalog.projects)).toBe('サイトの画像改善')
+    expect(changelogText({ date: '2026-01-01', kind: 'site', area: 'ページ', text: '3Dのロビーを公開' }, catalog.projects)).toBe('3Dのロビーを公開')
     expect(changelogText({ date: '2026-01-01', kind: 'project', projectId: 'dopasweeper', action: '更新' }, catalog.projects)).toBe('DOPASWEEPERを更新')
     expect(changelogText({ date: '2026-01-01', kind: 'launch' }, catalog.projects)).toBe('サイトを公開')
   })

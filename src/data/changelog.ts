@@ -1,40 +1,42 @@
 // Visitor-facing update history shown on the home and About pages. Add new entries at the top.
-// Entries hold only what changed, and changelogText() writes every line the same way:
-// site changes read "サイトの{area}改善", works read "{title}を追加/更新", and the opening reads "サイトを公開".
+// changelogText() writes the line of an entry: works read "{title}を追加/更新", the opening reads "サイトを公開",
+// and a site change reads its own `text`, which says what a visitor would notice ("3Dのロビーを公開"), ending
+// in a noun like the lines of the works. A site entry without `text` reads "サイトの{area}改善".
 // Record one site entry per area and date; several changes to the same area on one day share it.
 import type { CatalogProject } from '../features/catalog/types'
 
 export type SiteArea = 'ページ' | '文章' | '画像' | 'システム'
 
 export type ChangelogEntry =
-  | { date: string; kind: 'site'; area: SiteArea }
+  | { date: string; kind: 'site'; area: SiteArea; text?: string }
   | { date: string; kind: 'project'; projectId: string; action: '追加' | '更新' }
   | { date: string; kind: 'launch' }
 
 export const changelog: ChangelogEntry[] = [
-  { date: '2026-12-06', kind: 'site', area: 'ページ' },
-  { date: '2026-12-05', kind: 'site', area: 'ページ' },
-  { date: '2026-12-03', kind: 'site', area: 'ページ' },
-  { date: '2026-11-10', kind: 'site', area: 'ページ' },
-  { date: '2026-11-09', kind: 'site', area: 'ページ' },
-  { date: '2026-11-08', kind: 'site', area: 'ページ' },
-  { date: '2026-11-08', kind: 'site', area: '文章' },
-  { date: '2026-10-27', kind: 'site', area: 'ページ' },
+  { date: '2026-12-06', kind: 'site', area: '文章', text: 'ロビーの紹介文を短く整理' },
+  { date: '2026-12-06', kind: 'site', area: 'ページ', text: 'ロビーのパネルと枠を軽いデザインに変更' },
+  { date: '2026-12-05', kind: 'site', area: 'ページ', text: 'ロビーにアイコンと、作品を選ぶ行を追加' },
+  { date: '2026-12-03', kind: 'site', area: 'ページ', text: '3Dのロビーを公開' },
+  { date: '2026-11-10', kind: 'site', area: 'ページ', text: 'トップページを、作品が並ぶ棚の形に変更' },
+  { date: '2026-11-09', kind: 'site', area: 'ページ', text: 'トップページの線と塗りを軽く調整' },
+  { date: '2026-11-08', kind: 'site', area: 'ページ', text: 'トップページを文字タイルの遊び場に変更' },
+  { date: '2026-11-08', kind: 'site', area: '文章', text: 'サイトの文章を、内容をそのまま書く形に変更' },
+  { date: '2026-10-27', kind: 'site', area: 'ページ', text: 'トップの紹介文と注目の作品を1つに統合' },
   { date: '2026-10-26', kind: 'project', projectId: 'poseref', action: '追加' },
   { date: '2026-10-18', kind: 'project', projectId: 'blue-archive-db', action: '追加' },
   { date: '2026-10-18', kind: 'project', projectId: 'dopasweeper', action: '更新' },
-  { date: '2026-10-17', kind: 'site', area: 'ページ' },
-  { date: '2026-10-17', kind: 'site', area: 'システム' },
-  { date: '2026-10-16', kind: 'site', area: 'ページ' },
-  { date: '2026-10-16', kind: 'site', area: '文章' },
-  { date: '2026-10-16', kind: 'site', area: '画像' },
+  { date: '2026-10-17', kind: 'site', area: 'ページ', text: 'ライトテーマと切り替えボタンを追加' },
+  { date: '2026-10-17', kind: 'site', area: 'システム', text: '日本語フォントの読み込みを高速化' },
+  { date: '2026-10-16', kind: 'site', area: 'ページ', text: 'デザインを作り直し、画面の切り替えに動きを追加' },
+  { date: '2026-10-16', kind: 'site', area: '文章', text: 'サイトの文章を見直し' },
+  { date: '2026-10-16', kind: 'site', area: '画像', text: 'ファビコンと共有用の画像を追加' },
   { date: '2026-10-16', kind: 'project', projectId: 'dopasweeper', action: '追加' },
   { date: '2026-10-15', kind: 'launch' },
 ]
 
 export function changelogText(entry: ChangelogEntry, projects: CatalogProject[]): string {
   switch (entry.kind) {
-    case 'site': return `サイトの${entry.area}改善`
+    case 'site': return entry.text ?? `サイトの${entry.area}改善`
     case 'launch': return 'サイトを公開'
     case 'project': return `${projects.find(({ id }) => id === entry.projectId)?.title ?? entry.projectId}を${entry.action}`
   }
