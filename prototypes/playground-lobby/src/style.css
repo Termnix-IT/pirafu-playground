@@ -163,7 +163,8 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 /* 更新情報: one line of what changed last. Quiet by design; the topics are what asks for attention.
    Heading and the way to the history stand on the room, in one row; the slab under them holds the date and the
    text side by side. A long text wraps inside its own column, under itself. */
-.updates { position: absolute; right: 0; top: 30px; width: clamp(292px, 18vw, 360px); display: flex; flex-direction: column; gap: 8px }
+/* as wide as what it says: a line that names the change is longer than a label, up to a width that leaves the banner alone */
+.updates { position: absolute; right: 0; top: 30px; width: max-content; min-width: clamp(292px, 18vw, 360px); max-width: min(40vw, 520px); display: flex; flex-direction: column; gap: 8px }
 .upd-head { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 0 max(16px, env(safe-area-inset-right, 0px)) 0 22px; color: var(--on-room) }
 .upd-slab { position: relative; isolation: isolate; --surface: var(--soft); --cut: 11px; box-sizing: border-box; width: 100%; padding: 6px max(16px, env(safe-area-inset-right, 0px)) 6px 22px }
 .upd-latest { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 12px }
@@ -177,9 +178,14 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 .upd-latest a:hover, .upd-list a:hover { text-decoration-color: currentColor }
 .upd-list { list-style: none; margin: 0; padding: 0 }
 /* the history: a month to a group, a dot for every entry, the newest one lit */
+.upd-month h3 { font-size: var(--t-xs); font-weight: 700; letter-spacing: var(--ls-caps); color: var(--accent) }
 .upd-month + .upd-month { margin-top: 22px }
 .upd-month .upd-list { margin-top: 8px }
-.upd-list li { position: relative; display: grid; grid-template-columns: 78px 1fr; align-items: baseline; gap: 8px; padding: 7px 0 7px 18px; font-size: var(--t-md); line-height: 1.5; color: var(--ink-2) }
+.upd-list li { position: relative; display: grid; grid-template-columns: 30px 1fr; align-items: baseline; gap: 10px; padding: 7px 0 7px 16px; font-size: var(--t-md); line-height: 1.5; color: var(--ink-2) }
+.upd-latest time, .upd-list time { color: var(--ink-2) }
+.upd-list time { text-align: right }
+.upd-month:first-child .upd-list li:first-child time { color: inherit }
+.upd-list a { display: inline-block; margin: -5px 0; padding: 5px 0 }
 .upd-list li::before { content: ""; position: absolute; left: 2px; top: 15px; width: 6px; height: 6px; border-radius: 50%; background: var(--line-strong) }
 .upd-month:first-child .upd-list li:first-child { color: var(--ink); font-weight: 700 }
 .upd-month:first-child .upd-list li:first-child::before { left: 0; top: 13px; width: 10px; height: 10px; background: var(--paper) }
@@ -246,13 +252,12 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 /* going from one sheet to another, the sheet stays and its content arrives */
 .sheet.is-swap > :not(.frame) { animation: arrive .3s var(--ease) both }
 @keyframes arrive { from { opacity: 0; transform: translateX(14px) } }
-.sheet[data-area="settings"] { min-height: min(560px, calc(100% - var(--bar-h) - var(--dock-h) - 50px - var(--rise))) }
+.sheet[data-area="settings"] { min-height: min(512px, calc(100% - var(--bar-h) - var(--dock-h) - 50px - var(--rise))) }
 .sheet-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px max(18px, env(safe-area-inset-right, 0px)) 14px 30px }
 .sheet-head h2 { display: flex; align-items: center; gap: 11px; font-size: 22px; font-weight: 700; line-height: 1.3; letter-spacing: var(--ls-head); outline-offset: 5px }
 .sheet-head h2 .icon { color: var(--accent) }
 /* the area's picture stands out of the shoulder, as the pictures stand out of the dock */
 .sheet-head h2 .art { width: 68px; height: 68px; margin: -36px 0 -6px -10px }
-.head-count { margin-left: 2px; align-self: flex-end; padding-bottom: 5px; font: 500 var(--t-xs)/1 var(--font-body); letter-spacing: var(--ls-fig); color: var(--ink-3) }
 .close { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 0 12px 0 8px; border: 1.5px solid var(--line); border-radius: 10px; font-size: var(--t-sm); color: var(--ink-2); text-decoration: none; white-space: nowrap }
 .close:hover { background: var(--wash); color: var(--ink) }
 .close:active { background: var(--wash-2) }
@@ -272,10 +277,10 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 .pk-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 var(--t-sm)/1.5 var(--font-display) }
 .pk-meta { display: flex; align-items: center; gap: 4px; font-size: var(--t-2xs); line-height: 1.5; color: var(--ink-3) }
 .pick { container-type: inline-size; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-inline: 26px 20px }
-.pick ul { display: flex; gap: 12px; box-sizing: border-box; width: max-content; min-width: 100%; padding: 16px 20px 18px 26px }
+.pick ul { display: flex; align-items: stretch; gap: 12px; box-sizing: border-box; width: max-content; min-width: 100%; padding: 16px 20px 18px 26px }
 /* two pictures fill the width of the sheet; with more, the third shows its edge and the row scrolls */
 .pick li { flex: none; width: clamp(120px, calc((100cqi - 68px) / 2), 196px); scroll-snap-align: start }
-.pick a { display: block; transition: transform .14s var(--ease) }
+.pick a { display: block; box-sizing: border-box; height: 100%; transition: transform .14s var(--ease) }
 .pick .pk-thumb { opacity: .7; transition: opacity .15s }
 .pick .pk-text { display: block; padding-top: 7px }
 .pick a:hover { transform: translateY(-3px); color: var(--ink) }
@@ -309,13 +314,15 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 /* a work, in the order it is read: its kind and state, its name, the one sentence that says what it is for, the rest */
 .work { display: flex; flex-direction: column }
 .work-visual { display: block; box-sizing: border-box; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; margin-bottom: 18px; border: 1px solid var(--edge) }
-.kicker { display: flex; align-items: center; gap: 10px; font-size: var(--t-xs); font-weight: 700; line-height: 1.2; letter-spacing: var(--ls-head); color: var(--accent) }
-.kicker-state { display: inline-flex; gap: 5px; padding-left: 10px; border-left: 1px solid var(--line); font-weight: 400; letter-spacing: 0; color: var(--ink-2) }
-.work-title { margin-top: 8px; font: 600 30px/1.2 var(--font-display); letter-spacing: 0; overflow-wrap: anywhere }
-.work-lead { margin-top: 16px; font-size: var(--t-lg); font-weight: 700; line-height: 1.8; text-wrap: pretty }
-.work-desc { margin-top: 10px; font-size: var(--t-md); line-height: 1.95; color: var(--ink-2); text-wrap: pretty }
-.tags { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: var(--t-xs); color: var(--ink-2) }
-.tags li::before { content: "#" }
+.work-title { font: 600 30px/1.2 var(--font-display); letter-spacing: 0; overflow-wrap: anywhere }
+.work-state { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: var(--t-xs); color: var(--ink-2) }
+.work-lead { margin-top: 16px; font-size: var(--t-lg); line-height: 1.9; text-wrap: pretty }
+.work-note { margin-top: 14px; font-size: var(--t-sm); line-height: 1.8; text-wrap: pretty }
+.work-more { margin-top: 8px }
+.work-more a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; text-decoration: none }
+.work-more a span, .rows a span { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; text-decoration-color: var(--line-strong) }
+.work-more a:hover span, .rows a:hover span { text-decoration-color: currentColor }
+.work-more a .icon { color: var(--ink-2) }
 /* the way in: what it does, and where it leads */
 .go { flex: 1 1 0; min-width: 0; justify-content: flex-start; gap: 10px; min-height: 54px; padding: 0 16px 0 22px }
 .go-label { flex: none; font-size: var(--t-xl) }
@@ -406,24 +413,7 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 .meter input:checked + .lv, .meter label:hover input:checked + .lv { background: var(--paper); outline: 0; color: var(--paper-ink) }
 .meter input:checked + .lv b { opacity: 1 }
 
-.group + .group { margin-top: 30px }
-.group h3 { font-size: var(--t-xs); font-weight: 700; letter-spacing: var(--ls-caps); color: var(--accent) }
-.group > p { margin-top: 10px; line-height: 1.95; text-wrap: pretty }
-.group > h3 + p { font-size: var(--t-lg); font-weight: 700; color: var(--ink) }
-.group > p + p { color: var(--ink-2) }
-/* the counts: one pale band (it is read, not pressed: the dark faces are the keys below), the total first and largest */
-.counts { display: grid; grid-template-columns: 1.5fr repeat(3, 1fr); align-items: end; margin: 20px 0 0; padding: 6px 4px; border-radius: 12px; background: var(--wash) }
-.counts div { min-width: 0; padding: 8px 8px 6px 12px }
-.counts dt { font-size: var(--t-xs); color: var(--ink-2) }
-.counts dd { font: 400 var(--t-2xl)/1.2 var(--font-display); font-variant-numeric: tabular-nums; color: var(--ink-2) }
-.counts div:first-child dd { font-size: 40px; line-height: 1; font-weight: 600; color: var(--paper) }
-/* the links: plain keys */
-.link-list { list-style: none; display: grid; gap: 6px; margin: 12px 0 0; padding: 0 }
-.link-list a { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; padding: 0 12px 0 14px; border-radius: 10px; background: color-mix(in srgb, var(--well) 55%, transparent); font-weight: 700; text-decoration: none; transition: background-color .15s, transform .14s var(--ease) }
-.link-list a .icon { color: var(--ink-2) }
-.link-list a:hover { background: var(--well); transform: translateX(3px) }
-.link-list a:active { background: var(--well); transform: none }
-
+.hint:empty { display: none }
 .hint { clear: both; padding-top: 4px; font-size: var(--t-xs); line-height: 1.75; color: var(--ink-2); text-wrap: pretty }
 .seg { clear: both; display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; overflow: hidden; border-radius: 10px; background: var(--well) }
 .seg label { position: relative; display: block; border-left: 1px solid var(--line-faint) }
@@ -512,7 +502,7 @@ h1, h2, h3, p, dl, dd { margin: 0 }
   .tp-bar { height: 40px }
   .tp-dots button, .tp-pause, .tp-step { height: 40px }
   .tp-pause, .tp-step { width: 38px }
-  .updates { align-self: flex-end; width: calc(100% - 84px) }
+  .updates { align-self: flex-end; width: calc(100% - 84px); min-width: 0; max-width: none }
   .more { margin: -15px 0; padding: 15px 0 }
   .btn, .close { min-height: 44px }
   .btn.big { min-height: 50px }
@@ -530,9 +520,6 @@ h1, h2, h3, p, dl, dd { margin: 0 }
   .sheet-body { border-radius: 12px }
   :is(.pick, .tabs) ~ .sheet-body { border-radius: 0 0 12px 12px }
   .sheet-head h2 .art { width: 34px; height: 34px; margin: -6px -2px -6px -6px }
-  .counts { grid-template-columns: 1fr repeat(3, auto) }
-  .counts div { padding: 8px 9px 6px }
-  .counts dt { white-space: nowrap }
   .sheet[data-area="settings"] { min-height: 0 }
   .sheet-head { padding: 20px 14px 14px 20px }
   .sheet-head h2 { font-size: var(--t-2xl) }
@@ -563,3 +550,19 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 :root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before, :root[data-motion="reduce"] *::after { transition: none !important; animation: none !important }
 /* photographing a still (scripts/render-stills.mjs): the room alone */
 :root[data-shoot] .ui, :root[data-shoot] .restore, :root[data-shoot] #tags, :root[data-shoot] .backdrop { display: none }
+
+/* ---- profile: a caption beside an exhibit (the mark, who, a sentence), then where to go next as plain rows */
+.who-mark { display: block; width: 34px; height: 34px; color: var(--accent) }
+.who-mark svg { width: 100%; height: 100% }
+.who-cap { margin-top: 14px; font-size: var(--t-xs); letter-spacing: var(--ls-head) }
+.who-name { margin-top: 2px; font: 600 24px/1.3 var(--font-display); letter-spacing: 0 }
+.who-text { margin-top: 10px; font-size: var(--t-lg); line-height: 1.9; text-wrap: pretty }
+.rows { list-style: none; margin: 20px 0 0 -2px; padding: 0 }
+.rows a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding-right: 10px; font-weight: 500; text-decoration: none; transition: transform .14s var(--ease), color .15s }
+.rows a .icon { color: var(--ink-2); transition: color .15s }
+.rows a:hover { transform: translateX(3px); color: var(--paper) }
+.rows a:hover .icon { color: var(--paper) }
+
+/* short lines break between phrases where the browser can tell them apart, and no line is left with a word or two */
+.work-lead, .work-note, .who-text, .hint { word-break: auto-phrase }
+.upd-list span, .upd-latest span { word-break: auto-phrase; text-wrap: balance }

@@ -11,7 +11,7 @@
 //                      publish-space.mjs) instead of the model built on this machine. The portal's build uses
 //                      this, because Blender and the generated models are not there.
 import { createRequire } from 'node:module'
-import { copyFile, cp, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { copyFile, cp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -35,6 +35,17 @@ const { KIND_LABEL, loadTopics, stateAt, topicsDir } = await import('./topics-li
 const AREA_OF = { games: 'games', tools: 'tools', apps: 'tools', other: 'tools' }
 const STATUS = {
   planned: ['○', '構想中'], 'in-development': ['◐', '開発中'], stable: ['●', '安定版'], maintenance: ['●', '保守中'], archived: ['○', '開発終了'],
+}
+
+// What the lobby says about a work: `lead`, a sentence or two to meet it by, and `note`, what a visitor has to
+// know before opening it, written for the lobby (works-copy.json, by work id). The record's own description stays whole in the catalog and on the portal's page of the work; a
+// work without an entry here is introduced by the first sentence of that description.
+const worksCopy = JSON.parse(await readFile(path.join(here, '..', 'works-copy.json'), 'utf8'))
+function copyOf(project) {
+  const own = worksCopy[project.id]
+  if (own) return { lead: own.lead, note: own.note ?? null }
+  const cut = project.description.indexOf('。') + 1
+  return { lead: cut > 0 ? project.description.slice(0, cut) : project.description, note: null }
 }
 
 function hsv(r, g, b) {
@@ -101,9 +112,12 @@ for (const project of listed) {
     area: AREA_OF[project.category] ?? 'tools',
     title: project.title,
     description: project.description,
+    copy: copyOf(project),
     category: categoryLabel[project.category] ?? project.category,
     status,
     statusMark: mark,
+    // the usual state goes without saying; the lobby names a state only when it is another one
+    statusShown: project.status !== 'stable',
     tags: project.tags,
     featured: project.featured,
     launchUrl: launchable ? project.launch.url : null,
@@ -113,6 +127,8 @@ for (const project of listed) {
     color,
   })
 }
+
+for (const id of Object.keys(worksCopy)) if (!works.some((w) => w.id === id)) console.warn(`works-copy.json: no listed work is called "${id}"`)
 
 const areaOf = Object.fromEntries(works.map(({ id, area }) => [id, area]))
 const updates = changelog.map((entry) => ({
