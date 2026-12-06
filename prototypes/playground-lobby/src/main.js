@@ -18,6 +18,7 @@ import '@fontsource/sora/600.css'
 import './style.css'
 import { frame, redrawFrames } from './frame.js'
 import { icon, MARK } from './icons.js'
+import { intro } from './intro.js'
 import { createTopics } from './topics.js'
 import { STILL, stillSize } from './view.js'
 
@@ -569,7 +570,16 @@ setInterval(tickBar, 1000)
 narrow.addEventListener('change', () => { redrawFrames(); if (prefs.view === 'auto') applySpace(); syncStage() })
 systemReduced.addEventListener('change', () => applyPrefs('motion'))
 if (query.get('ui') === 'hidden' || shoot) setUiHidden(true)
-requestAnimationFrame(() => requestAnimationFrame(() => { root.dataset.ready = ''; applySpace() }))
+requestAnimationFrame(() => requestAnimationFrame(() => {
+  if (!intro) { root.dataset.ready = ''; applySpace(); return }
+  // the room loads as always; the intro only holds the UI back until its veil opens
+  const sceneReady = new Promise((resolve) => {
+    $('still').addEventListener('load', resolve, { once: true })
+    new MutationObserver((_, o) => { if (['ready', 'sky', 'failed', 'none'].includes(root.dataset.space)) { o.disconnect(); resolve() } }).observe(root, { attributes: true, attributeFilter: ['data-space'] })
+  })
+  applySpace()
+  intro.run({ sceneReady, reduced: reduced(), showUi() { root.dataset.ready = '' } })
+}))
 
 // Photographing stills (scripts/render-stills.mjs): draws a given hour and scene and resolves once it is on screen.
 if (shoot) {
