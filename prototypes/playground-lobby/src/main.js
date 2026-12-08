@@ -19,6 +19,7 @@ import './style.css'
 import { frame, redrawFrames } from './frame.js'
 import { icon, MARK } from './icons.js'
 import { intro } from './intro.js'
+import { boot } from './boot/gate.js'   // TRIAL: sketches of another way in, played only with ?boot
 import { createTopics } from './topics.js'
 import { STILL, stillSize } from './view.js'
 
@@ -571,14 +572,22 @@ narrow.addEventListener('change', () => { redrawFrames(); if (prefs.view === 'au
 systemReduced.addEventListener('change', () => applyPrefs('motion'))
 if (query.get('ui') === 'hidden' || shoot) setUiHidden(true)
 requestAnimationFrame(() => requestAnimationFrame(() => {
-  if (!intro) { root.dataset.ready = ''; applySpace(); return }
+  const entry = boot ?? intro
+  if (!entry) { root.dataset.ready = ''; applySpace(); return }
   // the room loads as always; the intro only holds the UI back until its veil opens
   const sceneReady = new Promise((resolve) => {
     $('still').addEventListener('load', resolve, { once: true })
     new MutationObserver((_, o) => { if (['ready', 'sky', 'failed', 'none'].includes(root.dataset.space)) { o.disconnect(); resolve() } }).observe(root, { attributes: true, attributeFilter: ['data-space'] })
   })
   applySpace()
-  intro.run({ sceneReady, reduced: reduced(), showUi() { root.dataset.ready = '' } })
+  entry.run({
+    sceneReady, reduced: reduced(), showUi() { root.dataset.ready = '' },
+    // TRIAL: what a boot sketch may show of the lobby; all of it is what the lobby itself shows
+    lobby: {
+      mode: spaceMode(), phase: phaseOf(hour()), scene: SCENES.find((s) => s.key === prefs.scene), time: $('barTime').textContent, date: $('barDate').textContent,
+      areas: AREAS.map((a) => ({ key: a.key, label: a.label, art: ART[`./nav-icons/${a.key}.webp`], count: a.term ? worksIn(a.key).length : null })),
+    },
+  })
 }))
 
 // Photographing stills (scripts/render-stills.mjs): draws a given hour and scene and resolves once it is on screen.

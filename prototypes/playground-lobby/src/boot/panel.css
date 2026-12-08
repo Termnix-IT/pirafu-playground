@@ -1,0 +1,8 @@
+/* TRIAL (Phase 7.3.1): the strip of links for comparing the ways in (panel.js). */
+#boot-panel { position: fixed; left: 10px; bottom: 10px; z-index: 80; display: grid; gap: 3px; padding: 8px 10px; background: rgb(8 14 28 / .9); color: #e9f1fb; font: 500 12px/1 var(--font-body); border-radius: 8px }
+#boot-panel div { display: flex; align-items: center; gap: 3px }
+#boot-panel span { width: 3.2em; color: #a9bbd4 }
+#boot-panel :is(a, button) { min-width: 26px; padding: 6px 7px; border-radius: 5px; color: inherit; text-align: center; text-decoration: none; background: rgb(255 255 255 / .08) }
+#boot-panel :is(a, button):hover { background: rgb(255 255 255 / .2) }
+#boot-panel a[aria-current] { background: #f6eddc; color: #1a3559; font-weight: 700 }
+@media (max-width: 700px) { #boot-panel { left: 6px; right: 6px; bottom: auto; top: 50px; font-size: 11px } #boot-panel span { width: 2.6em } #boot-panel :is(a, button) { padding: 6px 5px; min-width: 22px } }

@@ -24,7 +24,8 @@ function kind() {
   const query = new URLSearchParams(location.search)
   const asked = query.get('intro')
   // the scripts that take pictures of the room want the room alone
-  if (asked === 'off' || query.has('shoot') || query.has('debug') || query.get('ui') === 'hidden') return null
+  // TRIAL: ?boot plays a sketch of another way in instead (boot/gate.js)
+  if (asked === 'off' || query.has('boot') || query.has('shoot') || query.has('debug') || query.get('ui') === 'hidden') return null
   if (asked === 'full' || asked === 'short') return asked
   const nav = performance.getEntriesByType('navigation')[0]?.type
   if (seenHere || nav === 'reload' || nav === 'back_forward') return null
