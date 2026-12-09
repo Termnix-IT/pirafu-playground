@@ -15,19 +15,31 @@ const textures = JSON.parse(await readFile(path.join(assets, 'space-textures.jso
   throw new Error('public/assets/space-textures.json is missing: run scripts/prepare-lobby.mjs first')
 }))
 if (!Array.isArray(textures) || !textures.every((name) => /^[a-z0-9_]+\.webp$/.test(name))) throw new Error('space-textures.json must list plain .webp file names')
-const files = ['space.glb', 'space-textures.json', 'ao_room.webp', 'ao_terms.webp', 'ao_floor.webp', ...textures]
+// in the order they are put in place: what the model and its list of textures name comes before them
+const files = [...new Set(['ao_room.webp', 'ao_terms.webp', 'ao_floor.webp', ...textures, 'space.glb', 'space-textures.json'])]
 const stills = (await readdir(path.join(assets, 'stills')).catch(() => [])).filter((name) => /^[a-z]+-[a-z]+(?:-[st])?\.webp$/.test(name))
 if (!stills.length) throw new Error('public/assets/stills is empty: run scripts/render-stills.mjs first')
 for (const name of files) {
   if (!(await stat(path.join(assets, name)).catch(() => null))?.isFile()) throw new Error(`public/assets/${name} is missing: run scripts/prepare-lobby.mjs first`)
 }
 
-// Written beside the old copy and swapped in at the end, so a failure half way leaves the old copy as it was.
+// The files are first made ready beside the old copy, so a failure while copying leaves the old copy as it was.
+// Then they are moved in one by one (the model and its list last, after what they name), and only when all are in
+// place is what the new copy does not have removed. Should a move fail half way, run this again, or put space/
+// back from git. The folder itself stays: a dev server that watches it (the stills are shot with one running)
+// keeps the name of a removed folder taken on Windows, and a new folder could not be given that name.
 const fresh = target + '.new'
 await rm(fresh, { recursive: true, force: true })
 await mkdir(path.join(fresh, 'stills'), { recursive: true })
 for (const name of files) await copyFile(path.join(assets, name), path.join(fresh, name))
 for (const name of stills) await copyFile(path.join(assets, 'stills', name), path.join(fresh, 'stills', name))
-await rm(target, { recursive: true, force: true })
-await rename(fresh, target)
+await mkdir(path.join(target, 'stills'), { recursive: true })
+const sets = [['stills', stills], ['', files]]
+for (const [dir, names] of sets) for (const name of names) await rename(path.join(fresh, dir, name), path.join(target, dir, name))
+for (const [dir, names] of sets) {
+  for (const entry of await readdir(path.join(target, dir), { withFileTypes: true })) {
+    if (entry.isDirectory() ? dir || entry.name !== 'stills' : !names.includes(entry.name)) await rm(path.join(target, dir, entry.name), { recursive: true, force: true })
+  }
+}
+await rm(fresh, { recursive: true, force: true })
 console.log(`space/: ${files.length} files, ${stills.length} stills`)

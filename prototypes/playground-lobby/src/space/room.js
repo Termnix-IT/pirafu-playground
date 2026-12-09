@@ -11,10 +11,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { U, P, SKY_GLSL, createDome } from './sky.js'
 
-// TRIAL: ?space=nowall (or nowallbench) reads a copy of the space built without the free-standing wall (and the bench
-// in front of it), for comparing them (prototypes/playground-3d: build_scene.py --without wall). The stills still show the wall.
-const TRIAL = new URLSearchParams(location.search).get('space')
-const ASSETS = import.meta.env.BASE_URL + 'assets/' + (['nowall', 'nowallbench'].includes(TRIAL) ? TRIAL + '/' : '')
+const ASSETS = import.meta.env.BASE_URL + 'assets/'
 // Extent of the floor mesh in three.js coordinates, used to look up its AO map (see build_scene.py: FX, FY0, FY1).
 const FLOOR = { x0: -9.1, x1: 9.1, z0: -25, z1: 13 }
 // The floor's inlay, in three.js coordinates: a ring of radius r about the dais (see build_scene.py: DAIS).

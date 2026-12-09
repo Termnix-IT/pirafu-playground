@@ -1,9 +1,6 @@
 """Joins the assets into a few meshes, bakes ambient occlusion and exports the GLB for the web.
 
-    blender --background --factory-startup --python bake_export.py -- [--out DIR] [--samples 96] [--skip-bake] [--blend NAME]
-
---blend names the scene to read from build/ (see --name of build_scene.py); with it, give --out as well, so that
-the usual model is not written over.
+    blender --background --factory-startup --python bake_export.py -- [--out DIR] [--samples 96] [--skip-bake]
 
 Only ambient occlusion is baked. Sun, shadows and sky stay dynamic in three.js so the
 time of day can keep changing. Outputs:
@@ -32,10 +29,9 @@ def arg(name, default):
 OUT = os.path.abspath(arg('--out', os.path.join(HERE, '..', 'public', 'assets')))
 SAMPLES = int(arg('--samples', '96'))
 SKIP_BAKE = '--skip-bake' in argv
-BLEND = arg('--blend', 'playground')
 os.makedirs(OUT, exist_ok=True)
 
-bpy.ops.wm.open_mainfile(filepath=os.path.join(HERE, 'build', BLEND + '.blend'))
+bpy.ops.wm.open_mainfile(filepath=os.path.join(HERE, 'build', 'playground.blend'))
 scene = bpy.context.scene
 view_layer = bpy.context.view_layer
 view_layer.update()
@@ -190,7 +186,7 @@ for ob in scene.objects:
         ob.data.uv_layers['UVMap'].active_render = True
         ob.data.uv_layers.active = ob.data.uv_layers['UVMap']
 
-bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, 'build', BLEND + '_export.blend'))
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, 'build', 'playground_export.blend'))
 
 # ---- 5. export
 export = [ob for ob in scene.objects if ob.type == 'MESH' or ob.name.startswith('Light_')]

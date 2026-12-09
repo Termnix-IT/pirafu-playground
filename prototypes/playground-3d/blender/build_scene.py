@@ -29,12 +29,6 @@ import generated as G  # noqa: E402
 
 ARGV = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 GENERATED = set(ARGV[ARGV.index('--generated') + 1].split(',')) if '--generated' in ARGV else set()
-# Parts left out for comparing: 'wall' (the free-standing wall with the arched doorway) and 'bench' (the bench in
-# front of it). With --name the scene is saved beside the usual one instead of over it.
-WITHOUT = set(ARGV[ARGV.index('--without') + 1].split(',')) if '--without' in ARGV else set()
-if WITHOUT - {'wall', 'bench'}:
-    raise SystemExit('unknown part to leave out: ' + ','.join(sorted(WITHOUT - {'wall', 'bench'})))
-NAME = ARGV[ARGV.index('--name') + 1] if '--name' in ARGV else 'playground'
 GEN_PARTS = {'terminal-game': ('body', 'parts'), 'terminal-tool': ('body', 'parts'), 'terminal-experiment': ('body', 'parts'),
              'terminal-media': ('body',), 'floor-lamp': ('lamp',), 'daybed': ('body', 'parts'),
              'tree': ('tree',), 'vine': ('vine',),
@@ -90,7 +84,6 @@ M['leaf_c'] = L.mat('LeafC', '#8cbf8f', rough=0.55, double_sided=True)
 M['blade_a'] = L.mat('BladeA', '#b7cc5c', rough=0.8)                        # the planter grass of the adopted concept
 M['blade_b'] = L.mat('BladeB', '#8db65a', rough=0.8)
 M['ear'] = L.mat('Ear', '#e2b660', rough=0.85)
-M['stucco'] = L.mat('Stucco', '#f4e8d2', rough=0.9)                        # the arched wall of the adopted concept; paler than the concept, to sit with the porcelain
 M['stone'] = L.mat('Stone', '#e2d4b9', rough=0.85)
 M['brass'] = L.mat('Brass', '#cfa24c', rough=0.38, metal=1.0)              # the armillary sphere of the adopted concept
 M['sage'] = L.mat('Sage', '#86a07c', rough=0.7)
@@ -354,50 +347,23 @@ else:
     L.new_obj('DaisInlay', L.lathe([(2.3, 0.2408), (2.34, 0.2408)], 96, caps=False), ARCH, M['champagne'], loc=(*DAIS, 0), grp='interior', recalc=False)
 DAIS_Z = 0.24
 
-# free-standing wall with an arched doorway, and a bench in front of it
-WALL = T(-4.9, 9.4, 0) @ Rz(1.2)        # turned to face the viewer, so the doorway frames the sky
-wl, wh, s0, hw, spring = 2.6, 4.3, 0.6, 1.0, 2.2
-outline = [(-wl, 0), (s0 - hw, 0)] + [(s0 - hw * cos(pi * k / 20), spring + hw * sin(pi * k / 20)) for k in range(21)] + [(s0 + hw, 0), (wl, 0), (wl, wh), (-wl, wh)]
-bm, caps = L.prism_y(outline, 0.34)
-L.bevel(bm, [e for c in caps for e in c.edges], 0.014, 2)
+# A bench at the back, in the open floor between the MEDIA signpost and the desk of TOOL as seen from the lobby.
+# It used to stand further left and nearer, in front of a free-standing wall with an arched doorway. The wall was
+# taken out, because it hid the sky and the vault behind the MEDIA terminal; the bench, left alone, then showed
+# right behind the MEDIA signpost like a plinth of it, so it was moved here. Moved to the right alone it would
+# touch the desk of TOOL in the view; further back it is seen clear of both. It is this far back so that the view
+# of the MEDIA terminal shows the whole of it too: nearer, the edge of the screen cut it.
+BENCH = T(-2.45, 13.0, 0) @ Rz(1.35)
 if 'wall-bench' in GENERATED:
-    # the adopted concept: a stone surround to the arch, a coping, a plinth, and a bench on two stone blocks
-    FACE = WALL @ Rz(pi / 2)                # x along the wall, z up; the wall is 0.34 thick
-
-    def stone(name, w, d, h, x, z, b=0.02):
-        if 'wall' in WITHOUT:
-            return
-        place(name, L.box(w, d, h, b), M['stone'], FACE @ T(x, 0, z), ARCH, 'interior', 'room')
-
-    if 'wall' not in WITHOUT:
-        place('Wall', bm, M['stucco'], FACE, ARCH, 'interior', 'room')
-    stone('WallCoping', 2 * wl + 0.18, 0.5, 0.22, 0, wh + 0.11, 0.03)
-    fw = 0.28                               # width of the surround
-    ri = hw - 0.02                          # just inside the opening, so that the surround lines it
-    ring = [(s0 - hw - fw, 0), (s0 - ri, 0)] + [(s0 - ri * cos(pi * k / 20), spring + ri * sin(pi * k / 20)) for k in range(21)]
-    ring += [(s0 + ri, 0), (s0 + hw + fw, 0)] + [(s0 + (hw + fw) * cos(pi * k / 20), spring + (hw + fw) * sin(pi * k / 20)) for k in range(21)]
-    surround, caps = L.prism_y(ring, 0.46)
-    L.bevel(surround, [e for c in caps for e in c.edges], 0.016, 2)
-    if 'wall' not in WITHOUT:
-        place('WallSurround', surround, M['stone'], FACE, ARCH, 'interior', 'room')
-    for i, side in enumerate((-1, 1)):
-        x = s0 + side * (hw + fw / 2)
-        stone('WallImpost_%d' % i, fw + 0.1, 0.54, 0.2, x, spring)
-        stone('WallFoot_%d' % i, fw + 0.1, 0.54, 0.36, x, 0.18)
-    stone('WallKeystone', 0.3, 0.54, fw + 0.12, s0, spring + hw + fw / 2, 0.025)
-    left, right = s0 - hw - fw - 0.05, s0 + hw + fw + 0.05
-    stone('WallPlinth_0', left + wl + 0.04, 0.42, 0.3, (left - wl - 0.04) / 2, 0.15)
-    stone('WallPlinth_1', wl + 0.04 - right, 0.42, 0.3, (right + wl + 0.04) / 2, 0.15)
-    if 'bench' not in WITHOUT:
-        for i, y in enumerate((-0.52, 0.52)):
-            place('WallBenchBlock_%d' % i, L.box(0.42, 0.26, 0.38, 0.03), M['stone'], WALL @ T(0.45, -1.7 + y, 0.19), INTERIOR, 'interior', 'room')
-        ob = place('WallBenchTop', L.slab_z(0.5, 1.6, 0.07, 0.03, 0.008), M['wood'], WALL @ T(0.45, -1.7, 0.415), INTERIOR, 'interior', 'room')
-        box_uv(ob, 1.2)
-        place('WallBenchCap', L.box(0.52, 0.12, 0.09, 0.012), M['lilac'], WALL @ T(0.45, -1.7 + 0.76, 0.415), INTERIOR, 'interior', 'room')
+    # the adopted concept: a wooden seat on two stone blocks
+    for i, y in enumerate((-0.52, 0.52)):
+        place('WallBenchBlock_%d' % i, L.box(0.42, 0.26, 0.38, 0.03), M['stone'], BENCH @ T(0, y, 0.19), INTERIOR, 'interior', 'room')
+    ob = place('WallBenchTop', L.slab_z(0.5, 1.6, 0.07, 0.03, 0.008), M['wood'], BENCH @ T(0, 0, 0.415), INTERIOR, 'interior', 'room')
+    box_uv(ob, 1.2)
+    place('WallBenchCap', L.box(0.52, 0.12, 0.09, 0.012), M['lilac'], BENCH @ T(0, 0.76, 0.415), INTERIOR, 'interior', 'room')
 else:
-    place('Wall', bm, M['plaster'], WALL @ Rz(pi / 2), ARCH, 'interior', 'room')
-    place('WallBench', L.box(0.5, 1.5, 0.4, 0.014), M['plaster'], WALL @ T(0.45, -1.7, 0.2), INTERIOR, 'interior', 'room')
-    ob = place('WallBenchTop', L.slab_z(0.54, 1.56, 0.035, 0.02, 0.005), M['wood'], WALL @ T(0.45, -1.7, 0.418), INTERIOR, 'interior', 'room')
+    place('WallBench', L.box(0.5, 1.5, 0.4, 0.014), M['plaster'], BENCH @ T(0, 0, 0.2), INTERIOR, 'interior', 'room')
+    ob = place('WallBenchTop', L.slab_z(0.54, 1.56, 0.035, 0.02, 0.005), M['wood'], BENCH @ T(0, 0, 0.418), INTERIOR, 'interior', 'room')
     box_uv(ob, 1.2)
 
 # ring light
@@ -661,7 +627,8 @@ def generated_vines():
     for i in range(22):
         # hung to the right of the panel at the upper left of the lobby's screen: the further back, the further
         # round the vault a strand may hang. Every strand draws its numbers, so that what follows does not change.
-        # The strands are spread evenly from front to back, and end above the coping of the wall behind them.
+        # The strands are spread evenly from front to back. (Their lengths were set to end above a wall that stood
+        # behind them and has since been taken out.)
         u, v = (rng.uniform(113, 148) - 113) / 35, (rng.uniform(0.3, 7.6) - 0.3) / 7.3
         y = 3.0 + 6.5 * (min(i, 11) + v) / 12
         top = Vector(arch(radians(113 + u * (1.5 + (y - 3.0) * 2.0)), y, -0.08))
@@ -1323,5 +1290,5 @@ tris = sum(sum(len(p.vertices) - 2 for p in ob.data.polygons) for ob in scene.ob
 print('OBJECTS', len(scene.objects), 'TRIANGLES', tris)
 for key, (sw, sh, zc) in SCREEN_INFO.items():
     print('SCREEN', key, round(sw, 3), round(sh, 3))
-bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, NAME + '.blend'))
-print('SAVED', os.path.join(OUT, NAME + '.blend'))
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'playground.blend'))
+print('SAVED', os.path.join(OUT, 'playground.blend'))
