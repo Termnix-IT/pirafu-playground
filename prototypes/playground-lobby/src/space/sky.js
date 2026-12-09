@@ -182,21 +182,22 @@ void main(){
 
 // Keyframes of the day. Colours are sRGB; everything in between is interpolated continuously.
 // sunI: sun (or moon) strength, envI: strength of the sky's fill light, glow: how much lamps and screens stand out.
-const NIGHT = { zen: '#040a22', hor: '#1b3163', sun: '#b9ceff', lit: '#7d9ad2', sh: '#17264f', wd: '#07122e', wh: '#33456f', sunI: 0.5, envI: 0.9, disc: 1, night: 1, glow: 1, exp: 1.25 }
+// fs: the colour a shadow lays over the floor, shI: how much of the sun a shadow takes away (the rest still reaches the shade).
+const NIGHT = { zen: '#040a22', hor: '#1b3163', sun: '#b9ceff', lit: '#7d9ad2', sh: '#17264f', wd: '#07122e', wh: '#33456f', fs: '#97a3de', shI: 0.6, sunI: 0.5, envI: 0.9, disc: 1, night: 1, glow: 1, exp: 1.25 }
 const KEYS = [
   { h: 0, ...NIGHT }, { h: 4.6, ...NIGHT },
-  { h: 5.2, zen: '#0d1a44', hor: '#5a5a8f', sun: '#ffb9a0', lit: '#8f8fbf', sh: '#232f60', wd: '#101c44', wh: '#5a6390', sunI: 0.05, envI: 1.0, disc: 0, night: 0.5, glow: 0.8, exp: 1.15 },
-  { h: 6.0, zen: '#3f6fc0', hor: '#f6cdb8', sun: '#ffc9a2', lit: '#ffe0d0', sh: '#8d9bd0', wd: '#3a66a8', wh: '#f0e3e0', sunI: 2.0, envI: 1.0, disc: 1, night: 0, glow: 0.45, exp: 1.0 },
-  { h: 7.8, zen: '#2f8ae6', hor: '#cfe9fb', sun: '#fff2de', lit: '#ffffff', sh: '#a6c6ee', wd: '#2f79c8', wh: '#f7fafd', sunI: 3.0, envI: 1.0, disc: 1, night: 0, glow: 0.25, exp: 0.95 },
-  { h: 12, zen: '#1268dc', hor: '#a3d3fa', sun: '#ffffff', lit: '#ffffff', sh: '#98bfee', wd: '#155cb8', wh: '#ffffff', sunI: 3.4, envI: 1.0, disc: 1, night: 0, glow: 0.2, exp: 0.9 },
-  { h: 15.5, zen: '#1d70d8', hor: '#b8dcf9', sun: '#fff5e4', lit: '#ffffff', sh: '#a0c2ec', wd: '#1d62b8', wh: '#fffdfa', sunI: 3.3, envI: 1.0, disc: 1, night: 0, glow: 0.22, exp: 0.92 },
-  { h: 17.7, zen: '#3d5fb6', hor: '#ffc39c', sun: '#ffad74', lit: '#ffd8c0', sh: '#8c85c2', wd: '#4a4f96', wh: '#ffe6d8', sunI: 2.8, envI: 1.05, disc: 1, night: 0, glow: 0.45, exp: 1.0 },
-  { h: 18.8, zen: '#1d2c6c', hor: '#d98a8f', sun: '#ff8f7a', lit: '#d9a3bd', sh: '#44438a', wd: '#27275f', wh: '#9c8db8', sunI: 1.0, envI: 1.1, disc: 0.8, night: 0.25, glow: 0.75, exp: 1.1 },
-  { h: 19.3, zen: '#0c1640', hor: '#4a4a86', sun: '#c9a0c0', lit: '#7d7fb5', sh: '#1f2a5c', wd: '#0e183c', wh: '#4c5788', sunI: 0.05, envI: 1.0, disc: 0, night: 0.7, glow: 0.95, exp: 1.2 },
+  { h: 5.2, zen: '#0d1a44', hor: '#5a5a8f', sun: '#ffb9a0', lit: '#8f8fbf', sh: '#232f60', wd: '#101c44', wh: '#5a6390', fs: '#a7a3dc', shI: 0.6, sunI: 0.05, envI: 1.0, disc: 0, night: 0.5, glow: 0.8, exp: 1.15 },
+  { h: 6.0, zen: '#3f6fc0', hor: '#f6cdb8', sun: '#ffc9a2', lit: '#ffe0d0', sh: '#8d9bd0', wd: '#3a66a8', wh: '#f0e3e0', fs: '#bdb9ee', shI: 0.7, sunI: 2.0, envI: 1.0, disc: 1, night: 0, glow: 0.45, exp: 1.0 },
+  { h: 7.8, zen: '#2f8ae6', hor: '#cfe9fb', sun: '#fff2de', lit: '#ffffff', sh: '#a6c6ee', wd: '#2f79c8', wh: '#f7fafd', fs: '#bccaf4', shI: 0.78, sunI: 3.0, envI: 1.0, disc: 1, night: 0, glow: 0.25, exp: 0.95 },
+  { h: 12, zen: '#1268dc', hor: '#a3d3fa', sun: '#ffffff', lit: '#ffffff', sh: '#98bfee', wd: '#155cb8', wh: '#ffffff', fs: '#b6caf2', shI: 0.76, sunI: 3.4, envI: 1.0, disc: 1, night: 0, glow: 0.2, exp: 0.9 },
+  { h: 15.5, zen: '#1d70d8', hor: '#b8dcf9', sun: '#fff5e4', lit: '#ffffff', sh: '#a0c2ec', wd: '#1d62b8', wh: '#fffdfa', fs: '#b8caf1', shI: 0.78, sunI: 3.3, envI: 1.0, disc: 1, night: 0, glow: 0.22, exp: 0.92 },
+  { h: 17.7, zen: '#3d5fb6', hor: '#ffc39c', sun: '#ffad74', lit: '#ffd8c0', sh: '#8c85c2', wd: '#4a4f96', wh: '#ffe6d8', fs: '#a497e6', shI: 1.0, sunI: 2.8, envI: 1.05, disc: 1, night: 0, glow: 0.45, exp: 1.0 },
+  { h: 18.8, zen: '#1d2c6c', hor: '#d98a8f', sun: '#ff8f7a', lit: '#d9a3bd', sh: '#44438a', wd: '#27275f', wh: '#9c8db8', fs: '#988be0', shI: 1.0, sunI: 1.0, envI: 1.1, disc: 0.8, night: 0.25, glow: 0.75, exp: 1.1 },
+  { h: 19.3, zen: '#0c1640', hor: '#4a4a86', sun: '#c9a0c0', lit: '#7d7fb5', sh: '#1f2a5c', wd: '#0e183c', wh: '#4c5788', fs: '#9a96d8', shI: 0.7, sunI: 0.05, envI: 1.0, disc: 0, night: 0.7, glow: 0.95, exp: 1.2 },
   { h: 20.6, ...NIGHT }, { h: 24, ...NIGHT },
 ]
-const COLOR_KEYS = ['zen', 'hor', 'sun', 'lit', 'sh', 'wd', 'wh']
-const NUMBER_KEYS = ['sunI', 'envI', 'disc', 'night', 'glow', 'exp']
+const COLOR_KEYS = ['zen', 'hor', 'sun', 'lit', 'sh', 'wd', 'wh', 'fs']
+const NUMBER_KEYS = ['sunI', 'envI', 'disc', 'night', 'glow', 'exp', 'shI']
 for (const k of KEYS) for (const c of COLOR_KEYS) k[c] = C(k[c])
 
 // The interpolated state of the sky right now. Other modules read it after applyTime().

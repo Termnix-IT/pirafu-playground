@@ -24,9 +24,31 @@ const ENV_GAIN = 0.95
 // `shadow` the size of the sun's shadow map, `refraction` whether glass bends what is behind it (an extra pass
 // over the room), `clouds` whether the clouds shade themselves.
 export const QUALITY = {
-  high: { reflection: 0.5, shadow: 4096, refraction: true, clouds: true },
+  high: { reflection: 0.5, shadow: 2048, refraction: true, clouds: true },
   standard: { reflection: 0.4, shadow: 2048, refraction: true, clouds: true },
   low: { reflection: 0.3, shadow: 1024, refraction: false, clouds: false },
+}
+
+// Shadows are soft, and take their colour and depth from the hour (the keys `fs` and `shI` in sky.js).
+// soft: the radius of the blur in metres, measured across the sun's rays: an edge is twice that wide. On the floor
+// it is that wide across the sun's direction and longer along it the lower the sun stands, as a real penumbra is.
+// The filter is sized in metres, not in texels of the shadow map, so an edge is as wide at every quality level,
+// and a soft edge needs no finer map than 2048.
+// taps: how often the filter reads the map for one pixel; deep: the colour of the baked contact shading under
+// furniture (a blue violet rather than grey); fill: strength of a flat light in the shade colour of the hour,
+// which tints the shadows on desks and cushions.
+const SHADOW = { soft: 0.12, taps: 16, deep: [0.12, 0.13, 0.3], fill: 0.1 }
+{
+  // three.js softens a shadow with 5 readings of the map, which breaks an edge this wide into grain: its filter
+  // is made to read the map SHADOW.taps times instead. Should a later three.js word the filter differently, the
+  // stock one stays in place (grainier, but whole) and the console says so; scripts/check.mjs fails on that line.
+  const stock = /shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample\( 0, 5, phi \)[\s\S]*?\) \* 0\.2;/
+  const chunk = THREE.ShaderChunk.shadowmap_pars_fragment
+  if (stock.test(chunk)) {
+    THREE.ShaderChunk.shadowmap_pars_fragment = chunk.replace(stock, `shadow = 0.0;
+				for ( int i = 0; i < ${SHADOW.taps}; i ++ ) shadow += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, ${SHADOW.taps}, phi ) * radius, shadowCoord.z ) );
+				shadow /= ${SHADOW.taps}.0;`)
+  } else console.error('room: the shadow filter of three.js is not the one the soft shadows were written for; shadows keep the stock filter')
 }
 
 function mixHex(a, b, t) {
@@ -94,17 +116,24 @@ export async function createRoom({ renderer, scene, camera, works, order, onProg
   const reflRT = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter })
   const uRes = { value: new THREE.Vector2(1, 1) }
   const uDirect = { value: new THREE.Vector2(0.5, 1) }
+  // x: the share of the sun that reaches the shade; the colour a shadow lays over the floor; the colour of the contact shading
+  const uShadow = { value: new THREE.Vector2(0, 0) }
+  const uShade = { value: new THREE.Color(0.7, 0.79, 0.95) }
+  const uDeep = { value: new THREE.Color(...SHADOW.deep) }
   const floorMat = new THREE.MeshStandardMaterial({ color: 0xe6e2dc, roughness: 0.3, metalness: 0, envMapIntensity: 0.2 })
   floorMat.onBeforeCompile = (sh) => {
     sh.uniforms.tRefl = { value: reflRT.texture }
     sh.uniforms.tAO = { value: aoFloor }
     sh.uniforms.uRes = uRes
     sh.uniforms.uDirect = uDirect
+    sh.uniforms.uShadow = uShadow
+    sh.uniforms.uShade = uShade
+    sh.uniforms.uDeep = uDeep
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP=(modelMatrix*vec4(position,1.)).xyz;')
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D tRefl;uniform sampler2D tAO;uniform vec2 uRes;uniform vec2 uDirect;varying vec3 vWP;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D tRefl;uniform sampler2D tAO;uniform vec2 uRes;uniform vec2 uDirect;uniform vec2 uShadow;uniform vec3 uShade;uniform vec3 uDeep;varying vec3 vWP;')
       .replace('#include <opaque_fragment>', /* glsl */ `
         vec2 suv=gl_FragCoord.xy/uRes;suv.y=1.-suv.y;
         // stone slabs: fine joints that fade with distance
@@ -139,12 +168,13 @@ export async function createRoom({ renderer, scene, camera, works, order, onProg
         // baked contact shading under the furniture, and the sun's shadow kept visible in the reflection
         float ao=texture2D(tAO,vec2((vWP.x-(${FLOOR.x0.toFixed(1)}))/${(FLOOR.x1 - FLOOR.x0).toFixed(1)},(${FLOOR.z1.toFixed(1)}-vWP.z)/${(FLOOR.z1 - FLOOR.z0).toFixed(1)})).r;
         float shd=clamp(dot(reflectedLight.directDiffuse,vec3(.3,.5,.2))/max(uDirect.x,1e-3),0.,1.);
-        vec3 shc=mix(vec3(1.),mix(vec3(.7,.79,.95),vec3(1.),shd),uDirect.y);
+        shd=clamp((shd-uShadow.x)/max(1.-uShadow.x,1e-3),0.,1.);
+        vec3 shc=mix(vec3(1.),mix(uShade,vec3(1.),shd),uDirect.y);
         vec3 base=outgoingLight;
         outgoingLight=mix(base*(1.-line*.12),rf*(1.-line*.05),fr);
         outgoingLight=mix(outgoingLight,vec3(.92,.7,.34)*(base*.55+rf*.75),gold);
         outgoingLight=mix(outgoingLight,vec3(.2,.66,.62)*(base*.9+rf*.25),teal);
-        outgoingLight*=shc*mix(1.,ao,.85);
+        outgoingLight*=shc*mix(uDeep,vec3(1.),ao);
         #include <opaque_fragment>`)
   }
 
@@ -399,14 +429,16 @@ void main(){
   // ---------- lights ----------
   const sun = new THREE.DirectionalLight(0xffffff, 3)
   sun.castShadow = true
-  sun.shadow.mapSize.set(4096, 4096)
+  sun.shadow.mapSize.set(QUALITY.high.shadow, QUALITY.high.shadow)
   const sc = sun.shadow.camera
   sc.left = -15; sc.right = 15; sc.top = 17; sc.bottom = -17; sc.near = 1; sc.far = 100
   sun.shadow.bias = -0.0003
   sun.shadow.normalBias = 0.035
-  sun.shadow.radius = 3
   sun.target.position.set(0, 0, -3)
   room.add(sun, sun.target)
+  // a flat light in the colour of the shade: it is what tints a shadow on a desk or a cushion
+  const fill = new THREE.AmbientLight(0xffffff, 0)
+  room.add(fill)
   const points = []
   gltf.scene.traverse((o) => {
     if (!o.name.startsWith('Light_')) return
@@ -471,7 +503,11 @@ void main(){
     if (sun.shadow.mapSize.x !== q.shadow) {
       sun.shadow.mapSize.set(q.shadow, q.shadow)
       if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null }
+      // the level can change between this frame's update and its draw: the new map is drawn in that same frame
+      renderer.shadowMap.needsUpdate = true
     }
+    // the edge of a shadow is as wide on the floor at every level: the filter is sized in metres, not in texels of the map
+    sun.shadow.radius = SHADOW.soft * q.shadow / (sc.right - sc.left)
     shadowFrames = 4
     renderer.transmissionResolutionScale = 0.5
     for (const m of glassMats) {
@@ -499,6 +535,12 @@ void main(){
     // light bounced off the pale floor: this is what keeps shaded white surfaces light instead of sky-blue
     U.uBounce.value = 0.3 + 0.62 * Math.min(1, P.sunI / 3.4) * Math.sqrt(Math.sin(P.elevation))
     uDirect.value.set(sun.intensity * (P.sun.r * 0.3 + P.sun.g * 0.5 + P.sun.b * 0.2) * Math.sin(P.elevation) * 0.62 / Math.PI, Math.min(1, P.sunI * 0.6))
+    // shadows: how much of the sun they take away, and the colour they lay over the floor and lend to the shade
+    sun.shadow.intensity = P.shI
+    uShadow.value.x = 1 - P.shI
+    uShade.value.copy(P.fs)
+    fill.color.copy(P.fs)
+    fill.intensity = SHADOW.fill * (0.4 + 0.6 * Math.min(1, P.sunI / 3))
     for (const m of emit.cool) m.emissiveIntensity = 0.5 + 5 * glow
     for (const m of emit.warm) m.emissiveIntensity = 0.8 + 6 * glow
     for (const m of emit.core) m.emissiveIntensity = m.userData.on ? 0.6 + 3.2 * glow : 0
