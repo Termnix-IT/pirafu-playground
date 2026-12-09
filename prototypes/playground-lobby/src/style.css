@@ -567,48 +567,72 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 .work-lead, .work-note, .who-text, .hint { word-break: auto-phrase }
 .upd-list span, .upd-latest span { word-break: auto-phrase; text-wrap: balance }
 
-/* ---------------------------------------------------------------- the way in (intro.js)
-   A veil over the lobby with an opening that grows from a glint on the horizon. The room behind it is the lobby's
-   own still or live view, held a little closer and let back to its place as the veil opens. No blur, no glow:
-   a shape and the light of the room itself. */
-@property --in-rx { syntax: '<length>'; inherits: true; initial-value: 0px }
-@property --in-ry { syntax: '<length>'; inherits: true; initial-value: 0px }
-#intro { position: fixed; inset: 0; z-index: 60; --hy: 56%; --by: 31%; --in-veil: #0b1730; --in-light: #e4f2ff; --in-w: min(46vw, 620px); color: #f3ecdf; transition: opacity .22s linear }
-#intro[data-cut] { opacity: 0 }
-:root[data-phase="night"] #intro { --in-veil: #050a1c; --in-light: #cdd9ff }
-:root[data-phase="evening"] #intro { --in-light: #ffd9c7 }
-:root[data-phase="morning"] #intro { --in-light: #fff0d6 }
-.in-veil { position: absolute; inset: 0; background: var(--in-veil); --in-rx: .01px; --in-ry: .01px; mask-image: radial-gradient(ellipse var(--in-rx) var(--in-ry) at 50% var(--hy), transparent calc(100% - 1px), #000 100%); transition: --in-rx 1.05s cubic-bezier(.5, 0, .2, 1), --in-ry 1.05s cubic-bezier(.5, 0, .2, 1) }
-/* the line of light is a line of its own: a sliver of the room would show its furniture cut to pieces */
-.in-line { position: absolute; left: calc(50% - var(--in-w) / 2); top: calc(var(--hy) - 1px); width: var(--in-w); height: 2px; background: var(--in-light); transform: scaleX(0); transition: transform .6s var(--ease), opacity .3s linear }
-:root[data-intro="line"] .in-line { transform: none }
-:root[data-intro="open"] .in-line { transform: scaleX(1.6); opacity: 0 }
-#intro[data-short] .in-line { display: none }
-:root[data-intro="open"] .in-veil { --in-rx: 150vmax; --in-ry: 150vmax }
-#intro[data-short] .in-veil { transition-duration: .55s }
-.in-brand { position: absolute; left: 0; right: 0; top: var(--by); margin: 0; display: flex; flex-direction: column; align-items: center; gap: 16px; transition: opacity .32s linear, transform .5s var(--ease) }
-.in-mark { display: block; width: 34px; height: 44px; animation: in-rise .5s var(--ease) both }
+/* ---------------------------------------------------------------- the way in (intro.js, intro/system.js)
+   A dark veil over the lobby, in the blue of the lobby's own slabs (darker at night), on which a system starts:
+   a line on the horizon, a ring, the name, the hour and the six entries. The ring opens onto the room, grows
+   into the whole screen, and everything that was shown goes to its place in the lobby. No blur, no glow, no
+   shadow: lines, flat shapes and the light of the room itself. */
+#intro { position: fixed; inset: 0; z-index: 60; overflow: hidden; --in-veil: #152844; --in-ink: #e9f5fc; --in-line: #8bb9d8; --in-dim: #35527c; background: var(--in-veil); color: var(--in-ink); font-family: var(--font-display); line-height: 1; user-select: none; -webkit-user-select: none }
+:root[data-phase="night"] #intro { --in-veil: #050b18; --in-dim: #2a4668 }
+/* once the veil with the porthole is in place the plain cover under it goes */
+#intro[data-on] { background: none }
+#intro i { display: inline-block; font-style: normal }
+#intro svg { display: block; overflow: visible }
+#intro img { display: block }
+/* the veil: a ring so wide that it covers the screen, the porthole being its hole. It opens by growing, which is a
+   transform and so keeps going while the page is busy (a mask that changes would not) */
+.in-veil { position: absolute; left: calc(var(--in-cx) - var(--in-far)); top: calc(var(--in-cy) - var(--in-far)); width: calc(var(--in-far) * 2); height: calc(var(--in-far) * 2); box-sizing: border-box; border: calc(var(--in-far) - var(--in-r)) solid var(--in-veil); border-radius: 50% }
+/* the lids that keep the porthole shut until there is something to see */
+.in-lid { position: absolute; left: calc(var(--in-cx) - var(--in-r) - 1px); top: calc(var(--in-cy) - var(--in-r) - 1px); width: calc(var(--in-r) * 2 + 2px); height: calc(var(--in-r) * 2 + 2px); border-radius: 50%; overflow: hidden }
+.in-lid b { position: absolute; left: 0; right: 0; height: calc(50% + .5px); background: var(--in-veil) }
+.in-lid b:first-child { top: 0 }
+.in-lid b:last-child { bottom: 0 }
+.in-horizon { position: absolute; left: 0; right: 0; top: var(--in-cy); height: 1px; background: var(--in-line) }
+.in-fig { position: absolute; inset: 0 }
+.in-fig > * { fill: none; vector-effect: non-scaling-stroke }
+.in-ring { fill: none; stroke: var(--in-ink); stroke-width: 1.5; vector-effect: non-scaling-stroke; transform-box: fill-box; transform-origin: center }
+.in-ghost { stroke: var(--in-dim); stroke-width: 1; stroke-dasharray: 1 }
+/* shown only while the room is being waited for: a short arc going round the ring */
+.in-wait { stroke: var(--in-line); stroke-width: 3; stroke-dasharray: .08 .92; opacity: 0 }
+.is-waiting .in-wait { opacity: 1; animation: in-wait 1.2s linear infinite }
+@keyframes in-wait { to { stroke-dashoffset: -1 } }
+/* a box that is uncovered by moving it over its one child (kit.js wipe) */
+.in-first { position: absolute }
+.in-wipe { overflow: hidden }
+.in-wipe > * { display: block; width: 100%; height: 100% }
+/* the name and the hour stand on the line, on either side of the ring */
+.in-fly { display: block }
+.in-rise { display: block; overflow: hidden }
+.in-left, .in-right { position: absolute; bottom: calc(100% - var(--in-cy) + 2px); display: flex; align-items: flex-end; gap: 12px; white-space: nowrap }
+.in-left { right: calc(100% - var(--in-cx) + var(--in-r) + clamp(28px, 4vw, 72px)) }
+.in-right { left: calc(var(--in-cx) + var(--in-r) + clamp(28px, 4vw, 72px)) }
+.in-name, .in-time { font: 600 clamp(20px, 2.15vw, 31px)/1.2 var(--font-display); letter-spacing: var(--ls-ui) }
+.in-time { font-weight: 500; letter-spacing: var(--ls-fig); font-variant-numeric: tabular-nums }
+/* the mark stands level with the capitals of the name, as it does in the title bar; its box is the drawing alone, so that it lands on the bar's mark exactly */
+.in-at-mark { align-self: center }
+.in-mark { display: block; width: 21px; height: 27px }
 .in-mark svg { width: 100%; height: 100%; fill: currentColor }
-.in-name { font: 600 clamp(19px, 2.1vw, 26px)/1.2 var(--font-display); letter-spacing: .05em; animation: in-name .7s .14s var(--ease) both }
-@keyframes in-rise { from { opacity: 0; transform: translateY(8px) } }
-@keyframes in-name { from { opacity: 0; letter-spacing: .14em } }
-:root[data-intro="open"] .in-brand { opacity: 0; transform: translateY(-10px) }
-#intro[data-short] .in-brand { display: none }
-.in-hint { position: absolute; left: 0; right: 0; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); margin: 0; text-align: center; font-size: var(--t-md); letter-spacing: var(--ls-head); opacity: .9; animation: in-rise .4s .5s both; transition: opacity .2s }
-:root[data-intro="open"] .in-hint { opacity: 0 }
-/* the room is held a little closer and settles as the veil opens; the still and the live view move as one */
-:root[data-intro] :is(#gl, .backdrop) { transform-origin: 50% 56% }
-:root[data-intro] #gl { transition: opacity .9s ease, transform 1.5s cubic-bezier(.2, .7, .2, 1) }
-:root[data-intro] .backdrop { transition: transform 1.5s cubic-bezier(.2, .7, .2, 1) }
-:root:is([data-intro="hold"], [data-intro="line"]) :is(#gl, .backdrop) { transform: scale(1.07) }
-/* the UI comes in after the veil, one part after another */
-:root[data-intro] .dock { transition-delay: .1s }
-:root[data-intro] .topics { transition-delay: .24s }
-:root[data-intro] .updates { transition-delay: .32s }
+.in-sub { position: absolute; top: calc(100% + 14px); font: 400 var(--t-xs)/1 var(--font-display); letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--in-line) }
+.in-left .in-sub { left: 33px }
+.in-sub > span { display: block }
+.in-right .in-sub { left: 0; font: 500 var(--t-sm)/1 var(--font-body); letter-spacing: var(--ls-ui) }
+.in-right .in-sub > span { display: flex; align-items: center; gap: 9px }
+.in-right .in-sub i { width: 1px; height: 11px; background: var(--in-line); opacity: .6 }
+/* where the name does not fit beside the ring (a phone, a narrow window) it stands under it */
+.is-stacked .in-left { left: 0; right: 0; bottom: auto; top: calc(var(--in-cy) + var(--in-r) + 30px); justify-content: center; align-items: center; gap: 10px }
+.is-stacked .in-left .in-sub { left: 0; right: 0; top: calc(100% + 12px); text-align: center }
+.in-icons { position: absolute; inset: 0 }
+.in-icons img { position: absolute }
+.in-hint { position: absolute; left: 0; right: 0; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); margin: 0; text-align: center; font: 400 var(--t-md)/1 var(--font-body); letter-spacing: var(--ls-head); color: var(--in-line) }
+.in-hint span { display: block }
+/* the title bar and the dock come in under what the intro carries onto them (kit.js frameIn); the cards follow
+   once the name has landed */
+:root[data-intro] :is(.bar, .dock) { transition: none }
+:root[data-intro="full"] .topics { transition-delay: .5s }
+:root[data-intro="full"] .updates { transition-delay: .58s }
+:root[data-intro="short"] .topics { transition-delay: .24s }
+:root[data-intro="short"] .updates { transition-delay: .32s }
+/* where the parts of the UI will stand is read with their entrance undone for a moment (kit.js uiRects) */
+:root[data-intro-measure] :is(.bar, .dock, .topics, .updates) { transform: none !important; transition: none !important }
 /* the note about loading waits until the veil is gone */
 :root[data-intro] .space-note { visibility: hidden }
-@media (max-width: 700px) {
-  #intro { --hy: 35%; --by: 42%; --in-w: 78vw }
-  :root[data-intro] :is(#gl, .backdrop) { transform-origin: 50% 35% }
-}
-:root[data-motion="reduce"] :is(.in-mark, .in-name, .in-hint) { animation: none }
