@@ -39,6 +39,18 @@ if (!only || only === 'pc') {
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+  // nothing may be fetched from another site: the lobby shows X and YouTube as links, never as content of theirs
+  const foreign = []
+  page.on('request', (r) => { if (!/^(?:data|blob):/.test(r.url()) && new URL(r.url()).origin !== new URL(url).origin) foreign.push(r.url()) })
+  // The two links out are followed below. No request of any tab leaves this machine: the two accounts are answered
+  // by a stand-in, and anything else that asks for another site is refused and counted.
+  const ACCOUNTS = ['https://x.com/Pirafu2411', 'https://www.youtube.com/@Pirafu2411']
+  const stray = []
+  await context.route((to) => /^https?:$/.test(to.protocol) && to.origin !== new URL(url).origin, (route) => {
+    if (ACCOUNTS.includes(route.request().url())) return route.fulfill({ contentType: 'text/html', body: '<title>stand-in</title>' })
+    stray.push(route.request().url())
+    return route.abort()
+  })
 
   // loading never blocks: the UI is there and usable before the room is
   await page.goto(`${url}?intro=off&t=12.5&scene=sky#/`, { waitUntil: 'commit' })
@@ -57,7 +69,7 @@ if (!only || only === 'pc') {
   // layout and wording
   check('the site name appears once', await page.getByText('Pirafu2411 Playground', { exact: true }).count() === 1)
   check('the lobby is labelled in Japanese', await page.locator('#topicsTitle').textContent() === '最新トピック' && await page.locator('#updatesTitle').textContent() === '更新情報'
-    && (await page.locator('.dock a').allTextContents()).join() === 'ゲーム,ツール,ラボ,メディア,プロフィール,設定')
+    && (await page.locator('.dock a').allTextContents()).join() === 'ゲーム,ツール,X（新しいタブで開きます）,YouTube（新しいタブで開きます）,プロフィール,設定')
   const dock = await page.locator('.dock').boundingBox()
   check('the dock touches the bottom edge', Math.abs(dock.y + dock.height - 1080) < 0.5, `bottom ${dock.y + dock.height}`)
   check('no blur, glow or shadow on the UI', await page.evaluate(() => [...document.querySelectorAll('.ui *, .restore, .tag')].every((el) => {
@@ -128,8 +140,21 @@ if (!only || only === 'pc') {
   check('Escape returns to the lobby', await hash(page) === '#/' && !(await page.locator('#sheet').isVisible()))
   check('focus returns to the dock entry', await active(page) === 'dock-games')
 
+  // X and YouTube: links out of the site. A new tab, said so, marked with an arrow, and never the current page
+  for (const [key, name, href] of [['x', 'X', 'https://x.com/Pirafu2411'], ['youtube', 'YouTube', 'https://www.youtube.com/@Pirafu2411']]) {
+    const link = page.locator(`#dock-${key}`)
+    check(`the dock's ${name} is a real link to the account, in a new tab`, await link.evaluate((a) => a.tagName === 'A' && a.target === '_blank' && a.relList.contains('noopener')) && await link.getAttribute('href') === href)
+    check(`the dock's ${name} says that it opens a new tab, and shows it with an arrow`, await link.textContent() === `${name}（新しいタブで開きます）` && await link.locator('.icon').isVisible())
+    await page.focus('#dock-games')
+    for (let i = 0; i < 6 && await active(page) !== `dock-${key}`; i++) await page.keyboard.press('Tab')
+    const [tab] = await Promise.all([context.waitForEvent('page'), page.keyboard.press('Enter')])
+    await tab.waitForLoadState().catch(() => {})
+    check(`Enter on the dock's ${name} opens the account in a new tab and leaves the lobby as it was`, tab.url() === href && await hash(page) === '#/' && await space(page) === 'ready' && !(await page.locator('#sheet').isVisible()) && await page.locator('.dock a[aria-current]').count() === 0)
+    await tab.close()
+  }
+
   // choosing areas faster than the camera travels
-  for (const key of ['games', 'tools', 'lab', 'media', 'tools']) { await page.click(`#dock-${key}`); await page.waitForTimeout(120) }
+  for (const key of ['games', 'tools', 'games', 'profile', 'tools']) { await page.click(`#dock-${key}`); await page.waitForTimeout(120) }
   await page.waitForTimeout(1600)
   check('quick changes of area end on the last one', await hash(page) === '#/tools' && await page.locator('#sheetTitle > span').textContent() === 'ツール' && await page.locator('.work-title').isVisible())
   await page.click('.pick a:not([aria-current])')
@@ -149,9 +174,21 @@ if (!only || only === 'pc') {
     return main.getBoundingClientRect().width > side.getBoundingClientRect().width * 1.5 && Number(getComputedStyle(main).fontWeight) > Number(getComputedStyle(side).fontWeight)
   }))
   check('with the room on, the sheet leaves the key visual to the terminal', !(await page.locator('.work-visual').isVisible()))
-  await page.goto(`${url}?intro=off&t=12.5#/lab`)
-  await settled(page)
-  check('Lab says it is empty instead of borrowing works', await page.locator('.empty').count() === 1)
+  // Lab and Media left the dock for X and YouTube. Their addresses still open, as the empty lists they always were
+  for (const [key, label] of [['lab', 'ラボ'], ['media', 'メディア']]) {
+    await page.goto(`${url}?intro=off&t=12.5#/${key}`)
+    await settled(page)
+    check(`the old address #/${key} still opens its list, which says it is empty`, await page.locator('#sheetTitle > span').textContent() === label && await page.locator('.empty').count() === 1 && await page.locator('.dock a[aria-current]').count() === 0)
+  }
+  // the notes on the two accounts, which the terminals of the room open
+  for (const [key, cap, go, href] of [['x', 'Xのアカウント', 'Xをひらく', 'https://x.com/Pirafu2411'], ['youtube', 'YouTubeのチャンネル', 'YouTubeをひらく', 'https://www.youtube.com/@Pirafu2411']]) {
+    await page.goto(`${url}?intro=off&t=12.5#/${key}`)
+    await settled(page)
+    const out = page.locator('.sheet-foot .btn.primary')
+    check(`#/${key} says whose account it is and leads out in a new tab`, await page.locator('.who-cap').textContent() === cap && await page.locator('.who-name').textContent() === '@Pirafu2411' && await out.locator('.go-label').textContent() === go
+      && await out.getAttribute('href') === href && await out.getAttribute('target') === '_blank' && (await out.getAttribute('rel')).includes('noopener'))
+    check(`#/${key} marks no entry of the dock as the current page`, await page.locator('.dock a[aria-current]').count() === 0)
+  }
   await page.goto(`${url}?intro=off&t=12.5#/updates`)
   await settled(page)
   check('the history has every update', await page.locator('.upd-list li').count() >= 10 && await page.locator('#sheetTitle').textContent() === '更新履歴')
@@ -229,6 +266,57 @@ if (!only || only === 'pc') {
   await page.waitForTimeout(400)
   check('clicking the terminal opens its area', await hash(page) === '#/games')
   await page.keyboard.press('Escape')
+  // the terminals of X and YouTube: found where the room draws them, not at a place written down here
+  const screenOf = (key) => page.evaluate((key) => {
+    const { room, camera } = window.__lobby.debug
+    const v = room.terms[key].center.clone().project(camera)
+    return [(v.x * 0.5 + 0.5) * innerWidth, (-v.y * 0.5 + 0.5) * innerHeight]
+  }, key)
+  for (const [term, key, name, cap] of [['experiment', 'x', 'X', 'Xのアカウント'], ['media', 'youtube', 'YouTube', 'YouTubeのチャンネル']]) {
+    await page.waitForTimeout(1800)   // the camera is back at its place
+    await page.mouse.move(960, 400)
+    await page.mouse.move(...await screenOf(term), { steps: 8 })
+    await page.waitForTimeout(700)
+    const at = await screenOf(term)   // the view leans a little towards the pointer
+    await page.mouse.move(...at)
+    await page.waitForTimeout(300)
+    const tag = page.locator('.tag.is-on .tag-area')
+    const tagged = await tag.count() === 1 ? await tag.textContent() : null
+    await page.mouse.click(...at)
+    await page.waitForTimeout(400)
+    check(`the terminal of ${name} shows its label and opens the note on the account, not the service`, tagged === name && await hash(page) === `#/${key}` && await page.locator('.who-cap').textContent() === cap, `label "${tagged}", ${await hash(page)}`)
+    await page.keyboard.press('Escape')
+  }
+  // their screens: a standby picture drawn by the room. A dark ground with light drawing on it, not an empty canvas
+  const standby = await page.evaluate(() => Object.values(window.__lobby.debug.room.terms).map((t) => {
+    const d = t.canvas.getContext('2d').getImageData(0, 0, t.canvas.width, t.canvas.height).data
+    let light = 0, dark = 0
+    for (let i = 0; i < d.length; i += 4) { if (d[i] > 220 && d[i + 1] > 215 && d[i + 2] > 195) light++; else if (d[i] < 60 && d[i + 1] < 70 && d[i + 2] < 110) dark++ }
+    return { key: t.key, standby: t.standby, light: light / (d.length / 4), dark: dark / (d.length / 4) }
+  }))
+  const pictured = (key, kind) => standby.some((s) => s.key === key && s.standby === kind && s.light > 0.005 && s.dark > 0.3)
+  check('the terminals of X and YouTube show a standby screen of their own', pictured('experiment', 'x') && pictured('media', 'youtube') && standby.filter((s) => s.standby).length === 2, JSON.stringify(standby.filter((s) => s.standby).map((s) => [s.key, +s.light.toFixed(3), +s.dark.toFixed(2)])))
+
+  // shadows: an edge as wide on the floor at every quality level, on a map no larger than 2048
+  const shadowOf = (level) => page.evaluate(async (level) => {
+    window.__lobby.debug.room.setQuality(level)
+    const { shadow } = window.__lobby.debug.scene.getObjectsByProperty('isDirectionalLight', true)[0]
+    return { map: shadow.mapSize.x, edge: shadow.radius * (shadow.camera.right - shadow.camera.left) / shadow.mapSize.x }
+  }, level)
+  const edges = [await shadowOf('high'), await shadowOf('standard'), await shadowOf('low')]
+  const taps = await page.evaluate(() => Number(/for \( int i = 0; i < (\d+); i \+\+ \) shadow \+= texture\( shadowMap/.exec(window.__lobby.debug.THREE.ShaderChunk.shadowmap_pars_fragment)?.[1] ?? 0))
+  check('the shadow filter of three.js reads the map more often than the stock one, which reads it 5 times', taps > 5, `${taps} times`)
+  check('shadows are as soft at every quality level', edges.every((e) => Math.abs(e.edge - edges[0].edge) < 1e-6 && e.edge > 0.08 && e.map <= 2048), JSON.stringify(edges))
+  await page.evaluate(() => window.__lobby.debug.room.setQuality(window.__lobby.stage.level))
+  // screens at night: a white picture stays under the level where the tone mapping presses light colours into one white
+  await page.goto(`${url}?intro=off&t=22&scene=sky#/`)
+  await settled(page)
+  await page.mouse.move(960, 400)
+  await page.waitForTimeout(1500)
+  const white = await page.evaluate(() => { const { room, renderer } = window.__lobby.debug; return Math.max(...Object.values(room.terms).filter((t) => t.shown || t.standby).map((t) => t.mat.color.r)) * renderer.toneMappingExposure })
+  check('at night a screen is not driven into white', white > 0.6 && white <= 1.0, white.toFixed(2))
+  await page.goto(`${url}?intro=off&t=12.5&scene=sky#/`)
+  await settled(page)
 
   // at rest the lobby draws less often
   await page.mouse.move(960, 560)
@@ -241,6 +329,8 @@ if (!only || only === 'pc') {
   await page.waitForTimeout(600)
   check('a lost graphics context is reported with a way to resume', await space(page) === 'lost' && await page.locator('#spaceAction').isVisible() && await page.evaluate(() => !document.getElementById('backdrop').hidden))
   check('no errors in the console', errors.filter((e) => !/context lost|CONTEXT_LOST/i.test(e)).length === 0, errors.join(' | '))
+  check('nothing is fetched from another site', foreign.length === 0, foreign.slice(0, 3).join(' '))
+  check('the links out lead to the two accounts and nowhere else', stray.length === 0, stray.slice(0, 3).join(' '))
   await context.close()
 
   // without WebGL: the still, and everything still works
