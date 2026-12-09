@@ -43,18 +43,19 @@ const STEP_DOWN = { high: 'standard', standard: 'low' }
  * @param {HTMLCanvasElement} o.canvas
  * @param {Record<string, object>} o.terminals what each 3D terminal shows (title, color, img), keyed by terminal
  * @param {string[]} o.order terminal keys
- * @param {Record<string, HTMLElement>} o.tags small labels that follow the terminals on screen
+ * @param {Record<string, HTMLElement>} o.tags the signs of the terminals, which follow them on screen
  * @param {() => number} o.hour the hour to draw, 0-24
  * @param {() => boolean} o.reduced whether motion should be reduced right now
  * @param {object | null} o.shoot set when a still is being photographed: { fov } fixes the view and lifts every limit
  * @param {boolean} o.uncapped draw as often as the browser allows, to measure what a frame costs (scripts/measure.mjs)
- * @param {(key: string | null) => void} o.onHover
+ * @param {(key: string | null) => void} o.onHover the pointer came onto a terminal, or left it
  * @param {(key: string) => void} o.onPick
+ * @param {(keys: string[]) => void} o.onOrder the room is there: its terminals from left to right, as the lobby view shows them
  * @param {(status: 'loading' | 'sky' | 'ready' | 'failed' | 'lost', detail?: object) => void} o.onStatus
  *   'loading' carries { step: 'sky' | 'download' | 'build', loaded, total }: bytes are reported only when they are known
  * @param {(level: string) => void} o.onLevel the quality level in use changed
  */
-export function createStage({ canvas, terminals, order, tags, hour, reduced, shoot = null, uncapped = false, onHover, onPick, onStatus, onLevel }) {
+export function createStage({ canvas, terminals, order, tags, hour, reduced, shoot = null, uncapped = false, onHover, onPick, onOrder, onStatus, onLevel }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.NeutralToneMapping
@@ -73,6 +74,7 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
   composer.addPass(new OutputPass())
 
   // S.hover and S.sel are read by room.update() to brighten a terminal; S.scene and S.envDirty drive its sky light.
+  // S.hover is the terminal under the pointer, or else the one the keyboard is on (stage.mark).
   const S = { scene: 0, fog: 0, wantRoom: false, sel: null, hover: null, px: 0, py: 0, tx: 0, ty: 0, level: 'high', auto: true, envDirty: false, sheet: 0, picking: true }
   let room = null, roomPromise = null
   let W = 1, H = 1
@@ -145,6 +147,10 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
       skyWarm,
     ]).then(async ([r]) => {
       room = r
+      // how far to the right of the middle each terminal stands in the lobby view
+      const ahead = BASE.room.look.clone().sub(BASE.room.pos).normalize(), aside = new THREE.Vector3().crossVectors(ahead, UP)
+      const across = (k) => { const v = r.terms[k].center.clone().sub(BASE.room.pos); return v.dot(aside) / v.dot(ahead) }
+      onOrder?.([...order].sort((a, b) => across(a) - across(b)))
       progress = { step: 'build', loaded: 0, total: 0 }
       report()
       room.group.visible = true
@@ -203,7 +209,7 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
 
   // ---------------------------------------------------------------- pointer
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2()
-  let down = null
+  let down = null, pointed = null, marked = null
   function pick(e) {
     if (!showsRoom() || !S.picking || !shown) return null
     const r = canvas.getBoundingClientRect()
@@ -212,7 +218,8 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
     const h = ray.intersectObjects(room.hits, false)
     return h.length ? h[0].object.userData.term : null
   }
-  function hover(k) { if (S.hover === k) return; S.hover = k; canvas.style.cursor = k ? 'pointer' : ''; onHover(k); wake() }
+  function light() { const k = pointed ?? marked; if (S.hover === k) return; S.hover = k; wake() }
+  function hover(k) { if (pointed === k) return; pointed = k; canvas.style.cursor = k ? 'pointer' : ''; onHover(k); light() }
   canvas.addEventListener('pointermove', (e) => {
     S.tx = e.clientX / innerWidth * 2 - 1; S.ty = e.clientY / innerHeight * 2 - 1
     wake()
@@ -239,6 +246,10 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
 
   // ---------------------------------------------------------------- loop
   const v3 = new THREE.Vector3()
+  // how wide each sign is, known without measuring inside the loop
+  const tagWidth = new Map()
+  const tagSizes = new ResizeObserver((entries) => { for (const { target } of entries) tagWidth.set(target, target.offsetWidth) })
+  for (const k of order) if (tags[k]) tagSizes.observe(tags[k])
   let frame = 0, last = performance.now(), lastDraw = 0, activeUntil = 0
   const perf = { drawn: 0, since: performance.now(), perSecond: 0 }
   // the automatic choice: a slow run of frames while the lobby is asking for 60 a second steps the level down once
@@ -290,7 +301,15 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
         if (!el) continue
         const t = room.terms[k]
         v3.set(t.center.x, t.center.y + t.sh * 0.5 + 0.2, t.center.z).project(camera)   // just above the screen
-        el.style.transform = `translate(-50%,-100%) translate(${((v3.x * 0.5 + 0.5) * W).toFixed(1)}px,${((-v3.y * 0.5 + 0.5) * H).toFixed(1)}px)`
+        const x = (v3.x * 0.5 + 0.5) * W
+        el.style.transform = `translate(-50%,-100%) translate(${x.toFixed(1)}px,${((-v3.y * 0.5 + 0.5) * H).toFixed(1)}px)`
+        // Near a side of the screen the plate of the sign moves in: as far as leaves room for a focus ring round it
+        // (need), and on to a margin like that of the UI (want) while its stem, which stays on the terminal, is
+        // still under the straight part of its lower edge.
+        const half = (tagWidth.get(el) ?? 0) / 2, fits = half * 2 + 40 <= W
+        const need = fits ? Math.max(half + 8 - x, Math.min(0, W - half - 8 - x)) : 0
+        const want = fits ? Math.max(half + 20 - x, Math.min(0, W - half - 20 - x)) : 0
+        el.style.setProperty('--shift', `${(Math.sign(want) * Math.min(Math.abs(want), Math.max(Math.abs(need), half - 14))).toFixed(1)}px`)
       }
       // the floor's reflection is redrawn every frame while something moves, every other frame at rest
       if (moving || frame % 2 === 0) room.renderReflection(cur.look)
@@ -346,6 +365,8 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
     pause(on) { paused = on; if (!on) wake() },
     /** Terminals react to the pointer only in the lobby view. */
     setPicking(on) { S.picking = on; if (!on) hover(null) },
+    /** Lights a terminal up as the pointer does, for the keyboard: the key of the terminal whose sign has the focus, or null. */
+    mark(key) { marked = key; light() },
     wake,
     get level() { return S.level },
     debug: { THREE, renderer, scene, camera, S, U, P, get room() { return room }, get drawnPerSecond() { return perf.perSecond } },

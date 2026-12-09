@@ -13,7 +13,7 @@ export type ChangelogEntry =
   | { date: string; kind: 'launch' }
 
 export const changelog: ChangelogEntry[] = [
-  { date: '2026-12-10', kind: 'site', area: 'ページ', text: 'ロビーにXとYouTubeを追加し、影と光を調整' },
+  { date: '2026-12-10', kind: 'site', area: 'ページ', text: 'ロビーにXとYouTube、端末のキー操作を追加' },
   { date: '2026-12-09', kind: 'site', area: 'ページ', text: 'ロビーの入場演出を作り直し、奥の壁を撤去' },
   { date: '2026-12-07', kind: 'site', area: 'ページ', text: 'ロビーの入場演出を追加' },
   { date: '2026-12-06', kind: 'site', area: '文章', text: 'ロビーの紹介文を短く整理' },
