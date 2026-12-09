@@ -25,7 +25,7 @@ async function sheet(name, files, columns, cellWidth, cellHeight) {
 }
 
 await sheet('sheet_pc_times', ['pc-lobby-morning', 'pc-lobby-noon', 'pc-lobby-evening', 'pc-lobby-night'], 2, 960, 540)
-await sheet('sheet_pc_views', ['pc-games', 'pc-tools-evening', 'pc-lab-night', 'pc-profile', 'pc-updates', 'pc-settings-night'], 2, 960, 540)
+await sheet('sheet_pc_views', ['pc-games', 'pc-tools-evening', 'pc-x-night', 'pc-profile', 'pc-updates', 'pc-settings-night'], 2, 960, 540)
 await sheet('sheet_pc_states', ['pc-ui-hidden', 'pc-still-mode', 'pc-still-mode-work', 'pc-quality-low', 'pc-dock-hover', 'pc-terminal-hover'], 2, 960, 540)
 await sheet('sheet_sizes', ['size-1366x768', 'size-1366x768-work', 'size-2560x1440', 'size-3440x1440', 'size-3440x1440-work', 'size-768x1024'], 2, 960, 540)
 await sheet('sheet_phone', ['phone-390-noon', 'phone-390-evening', 'phone-390-night', 'phone-390-work', 'phone-390-settings', 'phone-390-still', 'phone-360-noon', 'phone-360-work'], 8, 300, 660)

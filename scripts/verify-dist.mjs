@@ -103,10 +103,11 @@ async function verifyDist() {
   const lobbyTopics = new Set(lobbyData.topics.flatMap((topic) => [`lobby/${topic.image}`, `lobby/${topic.imageSmall}`]));
   for (const name of lobbyTopics) assert(/^lobby\/assets\/topics\/[a-z0-9-]+\.webp$/.test(name), `ロビーのトピック画像の場所が正しくありません: ${name}`);
   for (const name of [...lobbyMedia.keys(), ...lobbyTopics]) assert(files.includes(name), `ロビーのデータが指す画像がありません: ${name}`);
-  // The pictures of the lobby's dock are bundled from its source, byte for byte, under a hashed name.
+  // The pictures of the lobby's dock (and of the two pages that left it, Lab and Media) are bundled from its source,
+  // byte for byte, under a hashed name.
   const lobbyIconDirectory = path.join(root, 'prototypes/playground-lobby/src/nav-icons');
   const lobbyIcons = new Map();
-  for (const entry of ['games', 'tools', 'lab', 'media', 'profile', 'settings']) {
+  for (const entry of ['games', 'tools', 'x', 'youtube', 'profile', 'settings', 'lab', 'media']) {
     const file = `${entry}.webp`;
     const bytes = await fs.readFile(path.join(lobbyIconDirectory, file));
     const built = files.filter((name) => new RegExp(`^lobby/assets/${entry}-[\\w-]+\\.webp$`).test(name));

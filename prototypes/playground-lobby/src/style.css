@@ -230,6 +230,11 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 .dock-list a > span[data-label] { display: inline-grid }
 .dock-list a > span[data-label]::after { content: attr(data-label); grid-area: 1 / 1; height: 0; visibility: hidden; font-weight: 700 }
 .dock-list a > span > b { grid-area: 1 / 1; font-weight: inherit }
+/* an entry that leaves the site: a small arrow hangs after its name, outside the name's own width, so that the name
+   stays centred under its picture like the others. Its line is heavier than that of other icons: at this size a
+   line of the usual weight is thinner than a pixel and fades into the slab */
+.dock-list a[data-out] > span[data-label] { position: relative }
+.dock-list a[data-out] > span[data-label] > .icon { position: absolute; left: 100%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 1px; stroke-width: 2.6 }
 .dock-list a:hover { color: var(--ink) }
 .dock-list a:hover .dk-art { transform: translateY(-4px) scale(1.05) }
 .dock-list a:active .dk-art { transform: translateY(1px) scale(.93); transition-duration: .08s }
@@ -539,6 +544,12 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 @media (hover: none) { .close-x { width: 46px; min-height: 44px; padding: 0; justify-content: center } .close-x kbd { display: none } }
 @media (max-width: 430px) { .dock-list a { font-size: 10px } }
 @media (max-width: 379px) { .bar-phase { display: none } .dock-list a { font-size: 9.5px; letter-spacing: -.02em } }
+/* on a phone the entries stand shoulder to shoulder: the arrow of a link that leaves the site is smaller, and the name
+   moves aside by half of it, so that name and arrow sit in the middle of their entry together */
+@media (max-width: 700px) {
+  .dock-list a[data-out] > span[data-label] { translate: -5px 0 }
+  .dock-list a[data-out] > span[data-label] > .icon { width: 9px; height: 9px; margin: -4px 0 0 1px; stroke-width: 3 }
+}
 /* laptops: less air round the row of pictures, so that more of the text is in view */
 @media (min-width: 701px) and (max-height: 820px) { .sheet-head { padding-bottom: 10px } .pick ul { padding-top: 12px; padding-bottom: 16px } .pick li { width: clamp(120px, calc((100cqi - 68px) / 2), 150px) } }
 /* short, wide screens (a phone on its side): keep the topics, drop the update */

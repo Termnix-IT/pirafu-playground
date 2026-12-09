@@ -98,8 +98,9 @@ BOOKS = [L.mat('BookGlass%d' % i, c, rough=0.08, transmission=1.0)
          for i, c in enumerate(('#bfe3ff', '#9fd0ff', '#d8ecff', '#a9e4f2', '#c9d6ff'))]
 
 ACCENT = {'game': '#3184e5', 'tool': '#6692df', 'experiment': '#4dc19d', 'media': '#9fb4d6'}
-# what the signposts and the nameplates say; EXPERIMENT reads LAB, after the navigation of the site
-LABEL = {'game': 'GAME', 'tool': 'TOOL', 'experiment': 'LAB', 'media': 'MEDIA'}
+# what the signposts and the nameplates say. The terminals of EXPERIMENT and MEDIA lead to the maker's accounts on
+# X and YouTube, after the navigation of the site; the names are written the way the two services write them
+LABEL = {'game': 'GAME', 'tool': 'TOOL', 'experiment': 'X', 'media': 'YouTube'}
 SIGN_SCALE = {'media': 1.15}      # the farthest signpost is a little larger; larger still, it looms behind the panel of its own view
 M['sign_face'] = L.mat('SignFace', '#f3e6d0', rough=0.6)                   # board of a signpost: glows after dusk (room.js)
 M['sign_ink'] = L.mat('SignInk', '#3b4656', rough=0.6)
@@ -852,7 +853,8 @@ def waymark(key, root, grp, x, y, yaw=0.0):
     L.new_obj('SignPlate_' + key, L.slab_y(W - 0.06, H - 0.06, 0.012, 0.05, 0.004), TERMS, M['sign_face'], loc=(0, -D / 2 - 0.002, mid), parent=sp, grp=grp)
     text = L.text('SignText_' + key, LABEL[key], 0.1, TERMS, M['sign_ink'], loc=(0, -D / 2 - 0.0085, mid), parent=sp, grp=grp, spacing=1.15)
     bpy.context.view_layer.update()
-    text.data.size *= min(1.25, (W - 0.15) / (text.dimensions.x / s))
+    # (a name of one letter would look lost on the board at the size of the others, so it may grow further)
+    text.data.size *= min(1.6 if len(LABEL[key]) == 1 else 1.25, (W - 0.15) / (text.dimensions.x / s))
     # a crest over the board, with the mark of its category in the colour of the lettering
     zc, front = mid + H / 2 + 0.075, -D / 2 - 0.008
     L.new_obj('SignCrest_' + key, L.cyl(0.092, D + 0.008, 0.012, 40), TERMS, M['accent_' + key], loc=(0, D / 2, zc), rot=(pi / 2, 0, 0), parent=sp, grp=grp)
@@ -870,10 +872,15 @@ def waymark(key, root, grp, x, y, yaw=0.0):
         text.data.offset = 0.0035      # heavier strokes: the thin glyphs were lost at the distance of the lobby
         bpy.context.view_layer.update()
         text.data.size *= 0.1 / (text.dimensions.x / s)
-    elif key == 'experiment':  # a flask
-        pts = [(-0.017, 0.05), (-0.017, 0.042), (-0.011, 0.042), (-0.011, 0.012), (-0.046, -0.034), (-0.04, -0.046), (0.04, -0.046),
-               (0.046, -0.034), (0.011, 0.012), (0.011, 0.042), (0.017, 0.042), (0.017, 0.05)]
-        L.new_obj('SignMark_' + key, L.prism_y(pts, 0.012)[0], TERMS, M['sign_ink'], **mark)
+    elif key == 'experiment':  # a speech bubble with two lines in it: short notes are posted here
+        up = 0.007
+        L.new_obj('SignMark_' + key, L.prism_y(L.rrect(0.098, 0.062, 0.022, 8), 0.012)[0], TERMS, M['sign_ink'],
+                  loc=(0, front - 0.011, zc + up), parent=sp, grp=grp)
+        pts = [(-0.03, -0.022), (-0.036, -0.05), (-0.004, -0.022)]
+        L.new_obj('SignMarkTail_' + key, L.prism_y(pts, 0.012)[0], TERMS, M['sign_ink'], loc=(0, front - 0.011, zc + up), parent=sp, grp=grp)
+        for i, wl in enumerate((0.058, 0.038)):
+            L.new_obj('SignMarkLine_%s_%d' % (key, i), L.prism_y(L.rrect(wl, 0.0095, 0.004, 4), 0.004)[0], TERMS, M['sign_face'],
+                      loc=(-(0.058 - wl) / 2, front - 0.018, zc + up + 0.011 - i * 0.022), parent=sp, grp=grp)
     else:                      # the play mark
         pts = [(-0.03, 0.046), (-0.03, -0.046), (0.05, 0)]
         L.new_obj('SignMark_' + key, L.prism_y(pts, 0.012)[0], TERMS, M['sign_ink'], **mark)

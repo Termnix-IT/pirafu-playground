@@ -24,9 +24,39 @@ const ENV_GAIN = 0.95
 // `shadow` the size of the sun's shadow map, `refraction` whether glass bends what is behind it (an extra pass
 // over the room), `clouds` whether the clouds shade themselves.
 export const QUALITY = {
-  high: { reflection: 0.5, shadow: 4096, refraction: true, clouds: true },
+  high: { reflection: 0.5, shadow: 2048, refraction: true, clouds: true },
   standard: { reflection: 0.4, shadow: 2048, refraction: true, clouds: true },
   low: { reflection: 0.3, shadow: 1024, refraction: false, clouds: false },
+}
+
+// Shadows are soft, and take their colour and depth from the hour (the keys `fs` and `shI` in sky.js).
+// soft: the radius of the blur in metres, measured across the sun's rays: an edge is twice that wide. On the floor
+// it is that wide across the sun's direction and longer along it the lower the sun stands, as a real penumbra is.
+// The filter is sized in metres, not in texels of the shadow map, so an edge is as wide at every quality level,
+// and a soft edge needs no finer map than 2048.
+// taps: how often the filter reads the map for one pixel; deep: the colour of the baked contact shading under
+// furniture (a blue violet rather than grey); fill: strength of a flat light in the shade colour of the hour,
+// which tints the shadows on desks and cushions.
+const SHADOW = { soft: 0.12, taps: 16, deep: [0.12, 0.13, 0.3], fill: 0.1 }
+// A screen's picture and the light it sheds are set apart. day / night: what a white screen sends into the tone
+// mapping at noon and at night. The tone mapping starts to press light colours together at about 0.8 and
+// presses harder the higher the value: at these levels white still comes out a little under white with the
+// colours beside it apart, while a level well above 1 (what the exposure of the night made of a screen that
+// was not held back) comes out as one white. adapt: how much further a bright picture is dimmed at night; light: strength of the screen's light
+// on its desk, [by day, added at night]; out / drop: where that light sits, metres in front of the screen and
+// below its middle, so that it falls on the desk and not on the bezel; hot: [light, screen] gain while chosen.
+const SCREEN = { day: 0.91, night: 0.98, adapt: 0.12, light: [0.2, 0.75], out: 0.85, drop: 0.14, hot: [1.12, 1.04] }
+{
+  // three.js softens a shadow with 5 readings of the map, which breaks an edge this wide into grain: its filter
+  // is made to read the map SHADOW.taps times instead. Should a later three.js word the filter differently, the
+  // stock one stays in place (grainier, but whole) and the console says so; scripts/check.mjs fails on that line.
+  const stock = /shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample\( 0, 5, phi \)[\s\S]*?\) \* 0\.2;/
+  const chunk = THREE.ShaderChunk.shadowmap_pars_fragment
+  if (stock.test(chunk)) {
+    THREE.ShaderChunk.shadowmap_pars_fragment = chunk.replace(stock, `shadow = 0.0;
+				for ( int i = 0; i < ${SHADOW.taps}; i ++ ) shadow += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, ${SHADOW.taps}, phi ) * radius, shadowCoord.z ) );
+				shadow /= ${SHADOW.taps}.0;`)
+  } else console.error('room: the shadow filter of three.js is not the one the soft shadows were written for; shadows keep the stock filter')
 }
 
 function mixHex(a, b, t) {
@@ -94,17 +124,24 @@ export async function createRoom({ renderer, scene, camera, works, order, onProg
   const reflRT = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter })
   const uRes = { value: new THREE.Vector2(1, 1) }
   const uDirect = { value: new THREE.Vector2(0.5, 1) }
+  // x: the share of the sun that reaches the shade; the colour a shadow lays over the floor; the colour of the contact shading
+  const uShadow = { value: new THREE.Vector2(0, 0) }
+  const uShade = { value: new THREE.Color(0.7, 0.79, 0.95) }
+  const uDeep = { value: new THREE.Color(...SHADOW.deep) }
   const floorMat = new THREE.MeshStandardMaterial({ color: 0xe6e2dc, roughness: 0.3, metalness: 0, envMapIntensity: 0.2 })
   floorMat.onBeforeCompile = (sh) => {
     sh.uniforms.tRefl = { value: reflRT.texture }
     sh.uniforms.tAO = { value: aoFloor }
     sh.uniforms.uRes = uRes
     sh.uniforms.uDirect = uDirect
+    sh.uniforms.uShadow = uShadow
+    sh.uniforms.uShade = uShade
+    sh.uniforms.uDeep = uDeep
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP=(modelMatrix*vec4(position,1.)).xyz;')
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D tRefl;uniform sampler2D tAO;uniform vec2 uRes;uniform vec2 uDirect;varying vec3 vWP;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D tRefl;uniform sampler2D tAO;uniform vec2 uRes;uniform vec2 uDirect;uniform vec2 uShadow;uniform vec3 uShade;uniform vec3 uDeep;varying vec3 vWP;')
       .replace('#include <opaque_fragment>', /* glsl */ `
         vec2 suv=gl_FragCoord.xy/uRes;suv.y=1.-suv.y;
         // stone slabs: fine joints that fade with distance
@@ -139,12 +176,13 @@ export async function createRoom({ renderer, scene, camera, works, order, onProg
         // baked contact shading under the furniture, and the sun's shadow kept visible in the reflection
         float ao=texture2D(tAO,vec2((vWP.x-(${FLOOR.x0.toFixed(1)}))/${(FLOOR.x1 - FLOOR.x0).toFixed(1)},(${FLOOR.z1.toFixed(1)}-vWP.z)/${(FLOOR.z1 - FLOOR.z0).toFixed(1)})).r;
         float shd=clamp(dot(reflectedLight.directDiffuse,vec3(.3,.5,.2))/max(uDirect.x,1e-3),0.,1.);
-        vec3 shc=mix(vec3(1.),mix(vec3(.7,.79,.95),vec3(1.),shd),uDirect.y);
+        shd=clamp((shd-uShadow.x)/max(1.-uShadow.x,1e-3),0.,1.);
+        vec3 shc=mix(vec3(1.),mix(uShade,vec3(1.),shd),uDirect.y);
         vec3 base=outgoingLight;
         outgoingLight=mix(base*(1.-line*.12),rf*(1.-line*.05),fr);
         outgoingLight=mix(outgoingLight,vec3(.92,.7,.34)*(base*.55+rf*.75),gold);
         outgoingLight=mix(outgoingLight,vec3(.2,.66,.62)*(base*.9+rf*.25),teal);
-        outgoingLight*=shc*mix(1.,ao,.85);
+        outgoingLight*=shc*mix(uDeep,vec3(1.),ao);
         #include <opaque_fragment>`)
   }
 
@@ -298,10 +336,12 @@ void main(){
     const root = gltf.scene.getObjectByName('Terminal_' + key)
     // how far the body stands above the middle of its screen: the reels of MEDIA rise well clear of theirs
     const top = new THREE.Box3().setFromObject(root).max.y - center.y
-    const t = { key, root, screen, canvas, map, mat, sw, sh, top, center, normal, on: !!work.title, shown: null }
+    // standby: what a terminal that leads to one of the maker's accounts shows instead of a work ('x', 'youtube')
+    const t = { key, root, screen, canvas, map, mat, sw, sh, top, center, normal, on: !!work.title, shown: null, standby: work.link ?? null, handle: work.handle ?? '', mean: 0.5, tone: new THREE.Color(1, 1, 1) }
     // every terminal has its light, lit or not, so that showing a work later changes no shader program
-    t.light = new THREE.PointLight(mixHex(work.color, '#ffffff', 0.3), 0, 5, 2)
-    t.light.position.copy(center).addScaledVector(normal, 0.55)
+    t.light = new THREE.PointLight(0xffffff, 0, 5, 2)
+    t.light.position.copy(center).addScaledVector(normal, SCREEN.out)
+    t.light.position.y -= SCREEN.drop
     room.add(t.light)
     root.traverse((o) => { if (o.isMesh) hits.push(o) })
     hits.push(screen)
@@ -316,10 +356,72 @@ void main(){
 
   // A screen shows the key visual of one work, edge to edge, like a display left on. An empty terminal stays dark.
   const images = new Map()
+  const probe = document.createElement('canvas')
+  probe.width = probe.height = 8
+  const lin = (v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4))
+  // How bright the picture on a screen is as a whole, and its colour: a pale page lights its desk more than a dark game.
+  function weigh(t) {
+    const g = probe.getContext('2d', { willReadFrequently: true })
+    g.drawImage(t.canvas, 0, 0, 8, 8)
+    const d = g.getImageData(0, 0, 8, 8).data
+    let r = 0, gr = 0, b = 0
+    for (let i = 0; i < d.length; i += 4) { r += lin(d[i] / 255); gr += lin(d[i + 1] / 255); b += lin(d[i + 2] / 255) }
+    r /= 64; gr /= 64; b /= 64
+    t.mean = r * 0.2126 + gr * 0.7152 + b * 0.0722
+    const top = Math.max(r, gr, b, 1e-3)
+    t.tone.setRGB(r / top, gr / top, b / top).lerp(WHITE, 0.45)
+  }
+  const WHITE = new THREE.Color(1, 1, 1)
+  // The screens of the X and YouTube terminals: a standby picture in the hand of the dock's icons and of the
+  // signposts, with the handle and the name of the service. Nothing here comes from those services: no marks of
+  // theirs, no posts, no counts. It is drawn on the canvas, so it is no download either.
+  const rr = (g, x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fill() }
+  function drawStandby(t, g, W, H) {
+    const u = Math.min(W, H) / 100, cx = W / 2
+    const ink = '#f6efe2'
+    const gd = g.createLinearGradient(0, 0, 0, H)
+    gd.addColorStop(0, '#22345a'); gd.addColorStop(1, '#131f3b')
+    g.fillStyle = gd; g.fillRect(0, 0, W, H)
+    g.textAlign = 'center'; g.textBaseline = 'middle'
+    if (t.standby === 'x') {
+      // notes: one speech bubble with two lines, and a smaller one answering it
+      const bw = u * 62, bh = u * 40, bx = cx - bw / 2 - u * 4, by = H * 0.36 - bh / 2
+      g.fillStyle = ink; rr(g, bx, by, bw, bh, u * 12)
+      g.beginPath(); g.moveTo(bx + u * 12, by + bh - u * 2); g.lineTo(bx + u * 9, by + bh + u * 11); g.lineTo(bx + u * 27, by + bh - u * 2); g.fill()
+      g.fillStyle = '#22345a'; rr(g, bx + u * 11, by + u * 11, u * 40, u * 6, u * 3); rr(g, bx + u * 11, by + u * 23, u * 26, u * 6, u * 3)
+      const sw2 = u * 34, sh2 = u * 22, sx = cx + u * 6, sy = by + bh + u * 9
+      g.fillStyle = '#a9d3f5'; rr(g, sx, sy, sw2, sh2, u * 8)
+      g.beginPath(); g.moveTo(sx + sw2 - u * 9, sy + sh2 - u * 2); g.lineTo(sx + sw2 - u * 6, sy + sh2 + u * 7); g.lineTo(sx + sw2 - u * 19, sy + sh2 - u * 2); g.fill()
+      g.fillStyle = '#22345a'
+      for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(sx + sw2 / 2 + (i - 1) * u * 7.5, sy + sh2 / 2, u * 2.1, 0, Math.PI * 2); g.fill() }
+      g.fillStyle = ink; g.font = `600 ${u * 8.4}px Sora, sans-serif`; g.fillText('@' + t.handle, cx, H - u * 23)
+      g.globalAlpha = 0.8; g.font = `600 ${u * 8.4}px Sora, sans-serif`; g.fillText('X', cx, H - u * 10.5); g.globalAlpha = 1
+    } else {
+      // a frame of film with the play mark in it; on a wide screen the name stands beside the frame, not under it
+      const wide = W / H > 1.7
+      const fh = H * (wide ? 0.54 : 0.5), fw = Math.min(W * 0.62, fh * 1.6)
+      const mx = wide ? W * 0.29 : cx, my = wide ? H * 0.5 : H * 0.4
+      const fx = mx - fw / 2, fy = my - fh / 2
+      g.fillStyle = '#b9b0e8'; rr(g, fx - u * 5, fy - u * 5, fw + u * 10, fh + u * 10, u * 7)
+      g.fillStyle = '#131f3b'; rr(g, fx, fy, fw, fh, u * 4)
+      const tr = fh * 0.2
+      g.fillStyle = ink; g.beginPath(); g.moveTo(mx - tr * 0.8, my - tr); g.lineTo(mx + tr * 1.05, my); g.lineTo(mx - tr * 0.8, my + tr); g.closePath(); g.fill()
+      if (wide) {
+        const tx = fx + fw + u * 15
+        g.textAlign = 'left'
+        g.font = `600 ${u * 12.5}px Sora, sans-serif`; g.fillText('@' + t.handle, tx, my - u * 7)
+        g.globalAlpha = 0.66; g.font = `500 ${u * 9}px Sora, sans-serif`; g.fillText('YouTube', tx, my + u * 11); g.globalAlpha = 1
+      } else {
+        g.font = `600 ${u * 9}px Sora, sans-serif`; g.fillText('@' + t.handle, cx, my + fh / 2 + u * 15)
+        g.globalAlpha = 0.66; g.font = `500 ${u * 6.4}px Sora, sans-serif`; g.fillText('YouTube', cx, my + fh / 2 + u * 26); g.globalAlpha = 1
+      }
+    }
+  }
   function drawScreen(t) {
     const g = t.canvas.getContext('2d'), W = t.canvas.width, H = t.canvas.height
     const img = t.shown && images.get(t.shown)
-    if (!img || !img.complete || !img.naturalWidth) {
+    if (t.standby && !t.shown) drawStandby(t, g, W, H)
+    else if (!img || !img.complete || !img.naturalWidth) {
       const gd = g.createLinearGradient(0, 0, W, H)
       gd.addColorStop(0, '#1c2a40'); gd.addColorStop(1, '#0b1322')
       g.fillStyle = gd; g.fillRect(0, 0, W, H)
@@ -329,8 +431,11 @@ void main(){
       g.fillStyle = '#0b1322'; g.fillRect(0, 0, W, H)
       g.drawImage(img, (W - img.naturalWidth * k) / 2, (H - img.naturalHeight * k) / 2, img.naturalWidth * k, img.naturalHeight * k)
     }
+    weigh(t)
     t.map.needsUpdate = true
   }
+  // the lettering of the standby screens is drawn again once its font has arrived
+  document.fonts?.load('600 40px Sora').then(() => { for (const k of order) if (terms[k].standby && !terms[k].shown) drawScreen(terms[k]) })
   /** Puts a work's image (a URL) on a terminal's screen, or darkens it with null. */
   function setScreen(key, src) {
     const t = terms[key]
@@ -350,14 +455,16 @@ void main(){
   // ---------- lights ----------
   const sun = new THREE.DirectionalLight(0xffffff, 3)
   sun.castShadow = true
-  sun.shadow.mapSize.set(4096, 4096)
+  sun.shadow.mapSize.set(QUALITY.high.shadow, QUALITY.high.shadow)
   const sc = sun.shadow.camera
   sc.left = -15; sc.right = 15; sc.top = 17; sc.bottom = -17; sc.near = 1; sc.far = 100
   sun.shadow.bias = -0.0003
   sun.shadow.normalBias = 0.035
-  sun.shadow.radius = 3
   sun.target.position.set(0, 0, -3)
   room.add(sun, sun.target)
+  // a flat light in the colour of the shade: it is what tints a shadow on a desk or a cushion
+  const fill = new THREE.AmbientLight(0xffffff, 0)
+  room.add(fill)
   const points = []
   gltf.scene.traverse((o) => {
     if (!o.name.startsWith('Light_')) return
@@ -422,7 +529,11 @@ void main(){
     if (sun.shadow.mapSize.x !== q.shadow) {
       sun.shadow.mapSize.set(q.shadow, q.shadow)
       if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null }
+      // the level can change between this frame's update and its draw: the new map is drawn in that same frame
+      renderer.shadowMap.needsUpdate = true
     }
+    // the edge of a shadow is as wide on the floor at every level: the filter is sized in metres, not in texels of the map
+    sun.shadow.radius = SHADOW.soft * q.shadow / (sc.right - sc.left)
     shadowFrames = 4
     renderer.transmissionResolutionScale = 0.5
     for (const m of glassMats) {
@@ -450,6 +561,12 @@ void main(){
     // light bounced off the pale floor: this is what keeps shaded white surfaces light instead of sky-blue
     U.uBounce.value = 0.3 + 0.62 * Math.min(1, P.sunI / 3.4) * Math.sqrt(Math.sin(P.elevation))
     uDirect.value.set(sun.intensity * (P.sun.r * 0.3 + P.sun.g * 0.5 + P.sun.b * 0.2) * Math.sin(P.elevation) * 0.62 / Math.PI, Math.min(1, P.sunI * 0.6))
+    // shadows: how much of the sun they take away, and the colour they lay over the floor and lend to the shade
+    sun.shadow.intensity = P.shI
+    uShadow.value.x = 1 - P.shI
+    uShade.value.copy(P.fs)
+    fill.color.copy(P.fs)
+    fill.intensity = SHADOW.fill * (0.4 + 0.6 * Math.min(1, P.sunI / 3))
     for (const m of emit.cool) m.emissiveIntensity = 0.5 + 5 * glow
     for (const m of emit.warm) m.emissiveIntensity = 0.8 + 6 * glow
     for (const m of emit.core) m.emissiveIntensity = m.userData.on ? 0.6 + 3.2 * glow : 0
@@ -479,11 +596,18 @@ void main(){
     }
     for (const key of order) {
       const t = terms[key]
-      const lit = !!t.shown
+      const lit = !!t.shown || !!t.standby
       if (!lit) { t.light.intensity = 0; t.mat.color.setScalar(0.5 + 0.5 * (1 - P.night)); continue }
-      const hot = state.hover === key || state.sel === key ? 1.25 : 1
-      t.light.intensity = (0.25 + 1.5 * glow) * hot
-      t.mat.color.setScalar((0.95 + 0.3 * glow) * (hot > 1 ? 1.08 : 1))
+      const chosen = state.hover === key || state.sel === key
+      // The picture and the light it sheds are set apart. The picture is held below the point where the tone
+      // mapping presses light colours together, whatever the exposure of the hour; a bright picture is held a
+      // little lower still. The light on the desk follows how bright the picture is, and takes its colour.
+      const dusk = Math.min(1, Math.max(0, (glow - 0.2) / 0.8))
+      const level = SCREEN.day + (SCREEN.night - SCREEN.day) * dusk
+      const bright = Math.min(1, Math.max(0, (t.mean - 0.35) / 0.5))
+      t.mat.color.setScalar(level / P.exp * (1 - SCREEN.adapt * bright * dusk) * (chosen ? SCREEN.hot[1] : 1))
+      t.light.color.copy(t.tone)
+      t.light.intensity = (SCREEN.light[0] + SCREEN.light[1] * glow) * (0.7 + 0.5 * t.mean) * (chosen ? SCREEN.hot[0] : 1)
     }
     dustMat.opacity = 0.08 + 0.3 * (1 - P.night)
     dustMat.color.copy(tmp.copy(P.wh).lerp(P.sun, 0.4))

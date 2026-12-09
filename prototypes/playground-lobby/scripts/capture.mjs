@@ -30,7 +30,7 @@ const SHOTS = [
   // sheets
   ['pc-games', FHD, 't=12.5&scene=sky', '#/games'],
   ['pc-tools-evening', FHD, 't=18.2&scene=sky', '#/tools/poseref'],
-  ['pc-lab-night', FHD, 't=22&scene=cloud', '#/lab'],
+  ['pc-x-night', FHD, 't=22&scene=cloud', '#/x'],
   ['pc-profile', FHD, 't=12.5&scene=cloud', '#/profile'],
   ['pc-updates', FHD, 't=7.6&scene=sky', '#/updates'],
   ['pc-settings', FHD, 't=12.5&scene=sky', '#/settings'],
@@ -40,7 +40,7 @@ const SHOTS = [
   ['pc-still-mode', FHD, 't=18.2&scene=water&quality=still', ''],
   ['pc-still-mode-work', FHD, 't=12.5&scene=sky&quality=still', '#/games'],
   ['pc-quality-low', FHD, 't=12.5&scene=sky&quality=low', ''],
-  ['pc-dock-hover', FHD, 't=12.5&scene=sky', '#/tools', async (page) => { await page.hover('#dock-lab'); await page.waitForTimeout(300) }],
+  ['pc-dock-hover', FHD, 't=12.5&scene=sky', '#/tools', async (page) => { await page.hover('#dock-x'); await page.waitForTimeout(300) }],
   ['pc-terminal-hover', FHD, 't=12.5&scene=sky', '', async (page) => { await page.mouse.move(900, 400); await page.mouse.move(430, 700, { steps: 8 }); await page.waitForTimeout(700) }],
   // screen sizes
   ['size-1366x768', [1366, 768], 't=12.5&scene=sky', ''],
