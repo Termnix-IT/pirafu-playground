@@ -1,6 +1,6 @@
 // Drives the lobby the way a visitor would and reports what holds: loading that never blocks, the topics
-// carousel, routes, keyboard, settings, the still-image mode, the terminals of the 3D room, and what a phone
-// downloads.
+// carousel, routes, keyboard, settings, the still-image mode, the terminals of the 3D room (by pointer and by
+// keyboard), and what a phone downloads.
 // Start the dev server first (npm run dev), then:  node scripts/check.mjs [--url http://127.0.0.1:5175/] [--only pc|tablet|phone|intro]
 // Exits with 1 if any check fails. Do not edit sources while it runs.
 import { createRequire } from 'node:module'
@@ -31,6 +31,10 @@ const topicIndex = (page) => page.evaluate(() => [...document.querySelectorAll('
 const openTabOf = (page, selector) => page.evaluate((sel) => { const panel = document.querySelector(sel).closest('[role="tabpanel"]'); if (panel?.hidden) document.getElementById(panel.getAttribute('aria-labelledby')).click() }, selector)
 const choose = async (page, name, value) => { const sel = `input[name="${name}"][value="${value}"]`; await openTabOf(page, sel); await page.locator(sel).check({ force: true }) }
 const clearPrefs = (page) => page.evaluate(() => { localStorage.clear(); sessionStorage.clear() })
+// The signs of the room's terminals are buttons. They may take the focus only while the room is on screen with
+// nothing over it: this asks each of them to take it, and says whether one did.
+const signsReachable = (page) => page.evaluate(() => [...document.querySelectorAll('#tags button')].some((b) => { b.focus(); return document.activeElement === b }))
+const signsNamed = (page) => page.getByRole('navigation', { name: '部屋の端末' }).count()
 
 // ------------------------------------------------------------------ PC
 if (!only || only === 'pc') {
@@ -56,6 +60,8 @@ if (!only || only === 'pc') {
   await page.goto(`${url}?intro=off&t=12.5&scene=sky#/`, { waitUntil: 'commit' })
   await page.waitForSelector('.dock a')
   const early = await space(page)
+  const before = await page.evaluate(() => { const signs = [...document.querySelectorAll('#tags button')]; return { space: document.documentElement.dataset.space ?? '', signs: signs.length, took: signs.filter((b) => { b.focus(); return document.activeElement === b }).length } })
+  check('before the room is drawn, the signs of its terminals cannot take the focus', before.space !== 'ready' && before.signs === 4 && before.took === 0, JSON.stringify(before))
   await page.click('#dock-games')
   await page.waitForSelector('#sheet.is-in .work-title')
   check('a work can be opened while the room is still loading', early !== 'ready' && await page.locator('.sheet-foot .btn.primary').isVisible(), `space was "${early}"`)
@@ -250,6 +256,7 @@ if (!only || only === 'pc') {
   await page.click('#hideUi')
   await page.waitForTimeout(900)
   check('the UI hides and leaves one way back', await page.evaluate(() => document.getElementById('ui').inert) && await active(page) === 'restore')
+  check('with the UI hidden, the signs of the terminals cannot take the focus', !(await signsReachable(page)) && await signsNamed(page) === 0 && await active(page) === 'restore')
   await page.keyboard.press('Escape')
   await page.waitForTimeout(300)
   check('Escape brings the UI back', await page.evaluate(() => !document.getElementById('ui').inert && document.getElementById('restore').hidden))
@@ -266,6 +273,23 @@ if (!only || only === 'pc') {
   await page.waitForTimeout(400)
   check('clicking the terminal opens its area', await hash(page) === '#/games')
   await page.keyboard.press('Escape')
+  await page.waitForTimeout(300)
+  check('closing it gives the focus back to the sign of that terminal', await active(page) === 'term-games')
+  // closed with the pointer, the sign has the focus but stays down, as nothing else shows a focus the pointer made;
+  // the next key brings it up, and the terminal lights with it
+  await page.waitForTimeout(1800)   // the camera is back at its place
+  await page.mouse.click(420, 690)
+  await page.waitForTimeout(400)
+  await page.locator('#sheetClose').click()
+  await page.waitForTimeout(400)
+  const sign = () => page.evaluate(() => ({ focus: document.activeElement.id, up: document.querySelectorAll('.tag.is-on, .tag:has(:focus-visible)').length, lit: window.__lobby.debug.S.hover }))
+  const quiet = await sign()
+  await page.keyboard.press('Shift')
+  await page.waitForTimeout(300)
+  const keyed = await sign()
+  const brought = quiet.focus === 'term-games' && quiet.up === 0 && quiet.lit === null && keyed.focus === 'term-games' && keyed.up === 1 && keyed.lit === 'game'
+  check('closed with the pointer, the sign takes the focus without showing; a key then brings it up and lights the terminal', brought, brought ? '' : JSON.stringify({ quiet, keyed }))
+  await page.evaluate(() => document.activeElement.blur())
   // the terminals of X and YouTube: found where the room draws them, not at a place written down here
   const screenOf = (key) => page.evaluate((key) => {
     const { room, camera } = window.__lobby.debug
@@ -296,6 +320,70 @@ if (!only || only === 'pc') {
   }))
   const pictured = (key, kind) => standby.some((s) => s.key === key && s.standby === kind && s.light > 0.005 && s.dark > 0.3)
   check('the terminals of X and YouTube show a standby screen of their own', pictured('experiment', 'x') && pictured('media', 'youtube') && standby.filter((s) => s.standby).length === 2, JSON.stringify(standby.filter((s) => s.standby).map((s) => [s.key, +s.light.toFixed(3), +s.dark.toFixed(2)])))
+
+  // the same four terminals by keyboard: the sign of each is a button, in a group of its own between the cards and the dock
+  await page.mouse.move(960, 400)
+  await page.waitForTimeout(1800)   // the camera is back at its place
+  const SIGNS = [['game', 'games', 'ゲーム', 'Games'], ['tool', 'tools', 'ツール', 'Tools'], ['experiment', 'x', 'X', 'X'], ['media', 'youtube', 'YouTube', 'YouTube']]
+  const signs = page.getByRole('navigation', { name: '部屋の端末' })
+  const named = await Promise.all(SIGNS.map(([, key, label]) => signs.getByRole('button', { name: new RegExp(`^${label} .+ ひらく$`) }).evaluateAll((found, id) => found.length === 1 && found[0].id === id && found[0].tagName === 'BUTTON', `term-${key}`)))
+  check('every terminal has a real button whose name says which terminal it is', await signs.getByRole('button').count() === 4 && named.every(Boolean), (await signs.getByRole('button').evaluateAll((all) => all.map((b) => b.innerText.replace(/\s+/g, ' ')))).join(' / '))
+  // Tab goes through them from left to right as they stand in the room, after the cards and before the dock
+  const leftToRight = (await Promise.all(SIGNS.map(async ([term, key]) => [(await screenOf(term))[0], `term-${key}`]))).sort((a, b) => a[0] - b[0]).map(([, id]) => id)
+  await page.focus('#dock-games')
+  const backwards = []
+  for (let i = 0; i < 5; i++) { await page.keyboard.press('Shift+Tab'); backwards.push(await page.evaluate(() => (document.activeElement.closest('#lobby') ? 'cards' : document.activeElement.id))) }
+  check('Shift+Tab from the dock goes back through the terminals, right to left, and then into the cards', backwards.join() === [...leftToRight].reverse().concat('cards').join(), backwards.join())
+  for (const id of leftToRight) {
+    const [term, , , name] = SIGNS.find(([, key]) => `term-${key}` === id)
+    await page.keyboard.press('Tab')
+    await page.waitForTimeout(350)
+    const seen = await page.evaluate((term) => {
+      const b = document.activeElement, tag = b.closest('.tag'), r = b.getBoundingClientRect(), s = getComputedStyle(b)
+      return {
+        id: b.id, shown: !!tag && getComputedStyle(tag).opacity === '1', ring: s.outlineStyle === 'solid' && parseFloat(s.outlineWidth) >= 2,
+        inside: r.left >= 6 && r.top >= 6 && r.right <= innerWidth - 6 && r.bottom <= innerHeight - 6,
+        onTop: b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)),
+        lit: window.__lobby.debug.S.hover === term, shownSigns: document.querySelectorAll('.tag:has(:focus-visible)').length,
+      }
+    }, term)
+    const reached = seen.id === id && seen.shown && seen.ring && seen.inside && seen.onTop && seen.lit && seen.shownSigns === 1
+    check(`Tab reaches the terminal of ${name}: its sign shows with a focus ring, whole and over everything else, and the terminal lights up`, reached, reached ? '' : JSON.stringify(seen))
+  }
+  await page.keyboard.press('Tab')
+  check('after the last terminal, Tab goes on to the dock', await active(page) === 'dock-games')
+  // Enter and Space do what a click on the terminal does; Escape closes and gives the focus back to the sign
+  for (const [term, key, label, name] of SIGNS) {
+    for (const press of ['Enter', 'Space']) {
+      await page.focus('#dock-games')
+      for (let i = 0; i < 4 && await active(page) !== `term-${key}`; i++) await page.keyboard.press('Shift+Tab')
+      await page.keyboard.press(press)
+      await page.waitForTimeout(450)
+      const opened = { hash: await hash(page), sheet: await page.locator('#sheet.is-in').isVisible() && await page.locator('#sheetTitle > span').textContent() === label, focus: await active(page), camera: await page.evaluate(() => window.__lobby.debug.S.sel), signs: await signsReachable(page) || await signsNamed(page) > 0 }
+      await page.keyboard.press('Escape')
+      await page.waitForTimeout(350)
+      const closed = { hash: await hash(page), sheet: await page.locator('#sheet').isVisible(), focus: await active(page), ring: await page.evaluate(() => document.activeElement.matches(':focus-visible')) }
+      const both = opened.hash === `#/${key}` && opened.sheet && opened.focus === 'sheetTitle' && opened.camera === term && !opened.signs
+        && closed.hash === '#/' && !closed.sheet && closed.focus === `term-${key}` && closed.ring
+      check(`${press} on the sign of ${name} opens the terminal as a click on it does, and Escape gives the focus back to the sign`, both, both ? '' : JSON.stringify({ opened, closed }))
+    }
+  }
+  // with motion reduced the camera does not travel: it is at the terminal at once, as it is for a click
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.waitForTimeout(1500)
+  const cameraAt = () => page.evaluate(() => window.__lobby.debug.camera.position.toArray())
+  const home = await cameraAt()
+  await page.focus('#dock-games')
+  for (let i = 0; i < 4 && await active(page) !== 'term-games'; i++) await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(250)
+  const soon = await cameraAt()
+  await page.waitForTimeout(1200)
+  const later = await cameraAt()
+  const jumped = await hash(page) === '#/games' && Math.hypot(...soon.map((v, i) => v - home[i])) > 1 && Math.hypot(...soon.map((v, i) => v - later[i])) < 1e-4
+  check('with reduced motion, a terminal opened by keyboard has the camera there at once', jumped, jumped ? '' : JSON.stringify({ home, soon, later }))
+  await page.keyboard.press('Escape')
+  await page.emulateMedia({ reducedMotion: null })
 
   // shadows: an edge as wide on the floor at every quality level, on a map no larger than 2048
   const shadowOf = (level) => page.evaluate(async (level) => {
@@ -340,6 +428,9 @@ if (!only || only === 'pc') {
   await noGl.goto(`${url}?intro=off&t=12.5&scene=sky#/games`)
   await settled(noGl)
   check('without WebGL: the still is shown and works can be opened', await space(noGl) === 'none' && await noGl.locator('.sheet-foot .btn.primary').isVisible() && await noGl.evaluate(() => document.getElementById('still').naturalWidth > 0))
+  await noGl.keyboard.press('Escape')
+  await noGl.waitForTimeout(400)
+  check('without WebGL: there is no room, and no sign of a terminal can take the focus', !(await signsReachable(noGl)) && await signsNamed(noGl) === 0)
   await plain.close()
 }
 
@@ -351,6 +442,27 @@ if (!only || only === 'tablet') {
   await page.waitForTimeout(1500)
   check('tablet: the dock entries fit', !(await page.evaluate(() => [...document.querySelectorAll('.dock a')].some((a) => a.scrollWidth > a.clientWidth + 1))))
   check('tablet: nothing scrolls sideways', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  // the room is on at this width, and the terminals at the sides stand close to the edges of the screen; closer
+  // still on a narrower, taller tablet. Every sign shows whole, with room for its focus ring, and its stem under it
+  const signsWhole = async () => {
+    await page.focus('#dock-games')
+    const reached = []
+    for (let i = 0; i < 4; i++) {
+      await page.keyboard.press('Shift+Tab')
+      await page.waitForTimeout(350)
+      reached.push(await page.evaluate(() => {
+        const b = document.activeElement, tag = b.closest('.tag'), r = b.getBoundingClientRect(), stem = tag?.querySelector('.tag-stem').getBoundingClientRect()
+        return { id: b.id, shown: !!tag && getComputedStyle(tag).opacity === '1', inside: r.left >= 6 && r.top >= 6 && r.right <= innerWidth - 6 && r.bottom <= innerHeight - 6, stem: !!stem && stem.left >= r.left + 12 && stem.right <= r.right - 12 }
+      }))
+    }
+    return { reached, whole: new Set(reached.map((s) => s.id)).size === 4 && reached.every((s) => s.id.startsWith('term-') && s.shown && s.inside && s.stem) }
+  }
+  const tablet = await signsWhole()
+  check('tablet: Tab reaches the four terminals, and every sign shows whole inside the screen', tablet.whole, tablet.whole ? '' : JSON.stringify(tablet.reached))
+  await page.setViewportSize({ width: 744, height: 1133 })
+  await page.waitForTimeout(1200)
+  const narrow = await signsWhole()
+  check('narrow tablet: the signs at the sides move in, whole inside the screen, each with its stem under it', narrow.whole, narrow.whole ? '' : JSON.stringify(narrow.reached))
   await page.close()
 }
 
@@ -364,6 +476,9 @@ if (!only || only === 'phone') {
   await settled(page)
   await page.waitForTimeout(1500)
   check('phone: the 3D room is not downloaded', !requests.some((u) => /space\.glb|ao_.*\.webp|room\.js/.test(u)))
+  await page.focus('#dock-games')
+  await page.keyboard.press('Shift+Tab')
+  check('phone: with no room there are no terminals to stop at: before the dock, Tab is on the cards', await page.evaluate(() => !!document.activeElement.closest('#lobby')) && !(await signsReachable(page)) && await signsNamed(page) === 0)
   const sizes = await page.evaluate(() => [...document.querySelectorAll('.dock a, .tp-slide.is-on, .tp-bar button, .more')].map((a) => { const r = a.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)] }))
   check('phone: every target is at least 30 px wide and 40 px tall', sizes.every(([w, h]) => w >= 30 && h >= 40), JSON.stringify(sizes))
   check('phone: nothing scrolls sideways', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
@@ -400,6 +515,7 @@ if (!only || only === 'phone') {
   await lightPage.waitForTimeout(800)
   check('still-image mode: three.js and the 3D assets are not requested', !lightRequests.some((u) => /three|stage\.js|space\/|\.glb/.test(u)), lightRequests.filter((u) => /three|stage|glb/.test(u)).slice(0, 2).join(' '))
   check('still-image mode: the still is on screen', await lightPage.evaluate(() => document.getElementById('still').naturalWidth > 0 && document.getElementById('still').classList.contains('is-in')))
+  check('still-image mode: no sign of a terminal can take the focus', !(await signsReachable(lightPage)) && await signsNamed(lightPage) === 0)
   await light.close()
 }
 

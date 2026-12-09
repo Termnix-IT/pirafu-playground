@@ -346,11 +346,18 @@ function applyRoute(first) {
     else if (!sameArea) { sheet.classList.remove('is-swap'); void sheet.offsetWidth; sheet.classList.add('is-swap') }
     if (!first && !sameArea) $('sheetTitle').focus({ preventScroll: true })
     lastArea = current
+    if (openedFrom?.area !== current) openedFrom = null   // gone on to another page: the terminal is no longer where this one was opened from
   } else {
     sheet.classList.remove('is-in', 'is-swap')
     sheet.hidden = true
-    if (!first && lastArea) $('dock-' + lastArea)?.focus({ preventScroll: true })
+    if (!first && lastArea) {
+      // the focus goes back to where the sheet was opened from: the terminal's sign, or else the dock's entry
+      // (also when the sign cannot take it: the room may have gone since)
+      openedFrom?.el.focus({ preventScroll: true })
+      if (document.activeElement !== openedFrom?.el) $('dock-' + lastArea)?.focus({ preventScroll: true })
+    }
     lastArea = null
+    openedFrom = null
   }
   syncStage()
 }
@@ -515,16 +522,35 @@ function setSpace(status, detail) {
 }
 
 // ------------------------------------------------------------------ 3D stage
+// Every terminal of the room has a small sign that rises from it: its picture, its name, what is on it now, and
+// that it opens. The sign is a button, so the keyboard reaches a terminal as the pointer does: Tab goes to it (the
+// sign shows and the terminal lights up, as under the pointer), Enter or Space opens it. The signs can be reached
+// only while the room is on screen and nothing covers it (style.css); the pointer still presses the terminal itself.
+// What a sign shows is also its name for assistive technology, inside the group "部屋の端末" (index.html).
 const tags = {}
+const tagList = $('tags').appendChild(document.createElement('ul'))
 for (const a of TERMINALS) {
   const first = worksIn(a.key)[0]
-  const el = document.createElement('div')
+  const el = document.createElement('li')
   el.className = 'tag'
-  // a small sign that rises from the terminal: its picture, its name, what is on it now, and that it opens
-  el.innerHTML = `<span class="tag-in"><span class="tag-plate">${art(a.key, 30)}<span class="tag-text"><span class="tag-area">${a.label}</span><span class="tag-work">${a.out ? '@' + HANDLE : first ? esc(first.title) : 'まだ何もありません'}</span></span><span class="tag-go">ひらく${icon('next', 14)}</span></span><i class="tag-stem"></i></span>`
-  $('tags').appendChild(el)
-  frame(el.querySelector('.tag-plate'), 'soft')
+  el.innerHTML = `<span class="tag-in"><button type="button" class="tag-plate" id="term-${a.key}">${art(a.key, 30)}<span class="tag-text"><span class="tag-area">${a.label}</span><span class="tag-work">${a.out ? '@' + HANDLE : first ? esc(first.title) : 'まだ何もありません'}</span></span><span class="tag-go">ひらく${icon('next', 14)}</span></button><i class="tag-stem"></i></span>`
+  tagList.appendChild(el)
+  const button = el.querySelector('button')
+  frame(button, 'soft')
+  button.addEventListener('click', () => openTerminal(a.term))
+  // Focus that the keyboard did not bring, as when a sheet is closed with the pointer, shows nothing: not until a
+  // key is pressed, which brings the sign up (style.css) and with it the rest
+  const keyed = () => { const on = button.matches(':focus-visible'); el.classList.toggle('is-key', on); stage?.mark(on ? a.term : null) }
+  button.addEventListener('focus', keyed)
+  button.addEventListener('keyup', keyed)
+  button.addEventListener('blur', () => { el.classList.remove('is-key'); stage?.mark(null) })
   tags[a.term] = el
+}
+// A sheet opened from a terminal gives the focus back to that terminal's sign when it closes (applyRoute).
+let openedFrom = null
+function openTerminal(term) {
+  openedFrom = { area: areaOfTerm[term], el: tags[term].querySelector('button') }
+  location.hash = `#/${openedFrom.area}`
 }
 // What each terminal of the room shows at first: the first work of its area, or a dark screen while the area is empty.
 // The terminals of X and YouTube show a standby screen of their own, drawn in the room (space/room.js).
@@ -543,7 +569,9 @@ function ensureStage() {
       shoot: shoot ? { fov: STILL.fov } : null,
       uncapped: query.has('bench'),   // for scripts/measure.mjs: draw as often as possible
       onHover(key) { for (const k in tags) tags[k].classList.toggle('is-on', k === key) },
-      onPick(key) { location.hash = `#/${areaOfTerm[key]}` },
+      onPick: openTerminal,
+      // Tab goes through the signs from left to right, as the terminals stand in the lobby view
+      onOrder(keys) { for (const k of keys) tagList.appendChild(tags[k]) },
       onStatus(status, detail) {
         if (spaceMode() === 'still') return
         const arrived = status === 'ready' && root.dataset.space !== 'ready'
