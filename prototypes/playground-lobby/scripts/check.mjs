@@ -346,7 +346,32 @@ if (!only || only === 'intro') {
   const byClick = await open(keys, '?intro=full&t=12.5&scene=sky#/')
   await byClick.mouse.click(683, 384)
   check('intro: a click cuts it short', await over(byClick, 900))
+  // The room late (&slow): while it is waited for, the lids of the porthole are shut and the lobby is not shown.
+  // After the 1.5 s the gate allows it opens anyway and ends about 4 s in; the 4 s given here from the moment the
+  // wait was seen (about 1.1 s in) end before the watchdog would step in (6.5 s in), so a gate that never opens fails.
+  const late = await open(keys, '?intro=full&slow=4000&t=12.5&scene=sky#/')
+  const held = await late.waitForFunction(() => {
+    if (!document.querySelector('#intro .in-fig.is-waiting')) return false
+    const shut = [...document.querySelectorAll('#intro .in-lid b')].every((b) => ['none', 'matrix(1, 0, 0, 1, 0, 0)'].includes(getComputedStyle(b).transform))
+    return { shut, shown: 'ready' in document.documentElement.dataset }
+  }, null, { timeout: 4000 }).then((handle) => handle.jsonValue(), () => null)
+  check('intro: while the room is late the porthole stays shut', !!held && held.shut && !held.shown)
+  check('intro: it opens by itself when the room stays away', await over(late, 4000))
+  // a key pressed while the page is still starting (before the intro is handed the lobby): the lobby is shown all the same
+  const hasty = await keys.newPage()
+  await hasty.addInitScript(() => {
+    new MutationObserver((_, o) => { if (document.getElementById('intro')) { o.disconnect(); dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) } }).observe(document, { childList: true, subtree: true })
+  })
+  await hasty.goto(url + '?intro=full&t=12.5&scene=sky#/', { waitUntil: 'commit' })
+  check('intro: cut short before the page has started, the lobby is shown all the same', await over(hasty, 3000) && await hasty.locator('#dock-games').isVisible())
   await keys.close()
+
+  // storage that cannot even be reached (a browser set to block it): the lobby opens all the same
+  const sealed = await browser.newContext(size)
+  await sealed.addInitScript(() => { for (const area of ['localStorage', 'sessionStorage']) Object.defineProperty(window, area, { get() { throw new DOMException('The operation is insecure.', 'SecurityError') } }) })
+  const bare = await open(sealed).catch(() => null)
+  check('intro: with storage blocked the lobby opens all the same', !!bare && await intro(bare) === 'full' && await over(bare, 8000) && await bare.locator('#dock-games').isVisible())
+  await sealed.close()
 
   const calm = await browser.newContext({ ...size, reducedMotion: 'reduce' })
   const still = await open(calm)

@@ -19,7 +19,6 @@ import './style.css'
 import { frame, redrawFrames } from './frame.js'
 import { icon, MARK } from './icons.js'
 import { intro } from './intro.js'
-import { boot } from './boot/gate.js'   // TRIAL: sketches of another way in, played only with ?boot
 import { createTopics } from './topics.js'
 import { STILL, stillSize } from './view.js'
 
@@ -28,7 +27,8 @@ const root = document.documentElement
 const BASE_URL = import.meta.env.BASE_URL
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const pad = (n) => String(n).padStart(2, '0')
-const store = (area, key, value) => { try { if (value === undefined) return area.getItem(key); area.setItem(key, value) } catch { /* storage may be unavailable */ } return null }
+// (the storage is named, not handed over: where it is blocked, even reaching for it throws)
+const store = (area, key, value) => { try { if (value === undefined) return window[area].getItem(key); window[area].setItem(key, value) } catch { /* storage may be unavailable */ } return null }
 
 const DATA = await fetch(BASE_URL + 'assets/lobby.json').then((r) => r.json())
 const WORKS = DATA.works
@@ -84,7 +84,7 @@ let fixedHour = query.has('t') && Number.isFinite(+query.get('t')) ? +query.get(
 if (SCENES.some((s) => s.key === query.get('scene'))) prefs.scene = query.get('scene')
 if (QUALITIES.some((q) => q.key === query.get('quality'))) prefs.quality = query.get('quality')
 if (shoot) { prefs.quality = 'high'; prefs.view = 'room'; root.dataset.shoot = '' }
-function save() { store(localStorage, STORE, JSON.stringify(prefs)) }
+function save() { store('localStorage', STORE, JSON.stringify(prefs)) }
 
 const systemReduced = matchMedia('(prefers-reduced-motion: reduce)')
 const reduced = () => prefs.motion === 'reduce' || systemReduced.matches
@@ -522,7 +522,7 @@ function ensureStage() {
         setSpace(status, detail)
         if (arrived) syncStage()   // the room is there now: show the open work on its terminal
       },
-      onLevel(level) { levelInUse = level; if (prefs.quality === 'auto') store(sessionStorage, 'pirafu-lobby-level', level); showLevel() },
+      onLevel(level) { levelInUse = level; if (prefs.quality === 'auto') store('sessionStorage', 'pirafu-lobby-level', level); showLevel() },
     })
     stage.setScene(SCENES.findIndex((s) => s.key === prefs.scene), true)
     if (query.has('debug') || import.meta.env.DEV || shoot) window.__lobby = { stage, prefs, DATA, debug: stage.debug }
@@ -542,7 +542,7 @@ function applySpace() {
   ensureStage().then(() => {
     if (!stage || spaceMode() === 'still') return
     stage.pause(false)
-    stage.setQuality(prefs.quality, prefs.quality === 'auto' ? store(sessionStorage, 'pirafu-lobby-level') : null)
+    stage.setQuality(prefs.quality, prefs.quality === 'auto' ? store('sessionStorage', 'pirafu-lobby-level') : null)
     stage.setRoom(spaceMode() === 'room')
     syncStage()
   })
@@ -572,22 +572,22 @@ narrow.addEventListener('change', () => { redrawFrames(); if (prefs.view === 'au
 systemReduced.addEventListener('change', () => applyPrefs('motion'))
 if (query.get('ui') === 'hidden' || shoot) setUiHidden(true)
 requestAnimationFrame(() => requestAnimationFrame(() => {
-  const entry = boot ?? intro
-  if (!entry) { root.dataset.ready = ''; applySpace(); return }
+  if (!intro) { root.dataset.ready = ''; applySpace(); return }
   // the room loads as always; the intro only holds the UI back until its veil opens
   const sceneReady = new Promise((resolve) => {
-    $('still').addEventListener('load', resolve, { once: true })
-    new MutationObserver((_, o) => { if (['ready', 'sky', 'failed', 'none'].includes(root.dataset.space)) { o.disconnect(); resolve() } }).observe(root, { attributes: true, attributeFilter: ['data-space'] })
+    // there is something to show once the still is on screen (it was asked for when the page began, and may be
+    // there already), or once the 3D side has said how it went
+    const still = $('still')
+    const there = () => (!$('backdrop').hidden && still.complete && still.naturalWidth > 0) || ['ready', 'sky', 'failed', 'none'].includes(root.dataset.space)
+    if (there()) { resolve(); return }
+    const watch = new MutationObserver(look)
+    function look() { if (there()) { watch.disconnect(); still.removeEventListener('load', look); resolve() } }
+    still.addEventListener('load', look)
+    watch.observe(root, { attributes: true, attributeFilter: ['data-space'] })
   })
   applySpace()
-  entry.run({
-    sceneReady, reduced: reduced(), showUi() { root.dataset.ready = '' },
-    // TRIAL: what a boot sketch may show of the lobby; all of it is what the lobby itself shows
-    lobby: {
-      mode: spaceMode(), phase: phaseOf(hour()), scene: SCENES.find((s) => s.key === prefs.scene), time: $('barTime').textContent, date: $('barDate').textContent,
-      areas: AREAS.map((a) => ({ key: a.key, label: a.label, art: ART[`./nav-icons/${a.key}.webp`], count: a.term ? worksIn(a.key).length : null })),
-    },
-  })
+  // what the intro shows of the lobby is what the lobby itself shows: the room, its picture or the sky; the hour, the view
+  intro.run({ sceneReady, reduced: reduced(), showUi() { root.dataset.ready = '' }, view: spaceMode(), sky: [phaseOf(hour()).label, SCENES.find((x) => x.key === prefs.scene).label] })
 }))
 
 // Photographing stills (scripts/render-stills.mjs): draws a given hour and scene and resolves once it is on screen.
