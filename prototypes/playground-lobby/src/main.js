@@ -1,8 +1,9 @@
 // Entry point of the lobby prototype: the web UI, its routes, settings and the backdrop. The 3D side lives in
 // stage.js and is loaded after the UI is on screen; the lobby is usable without it.
 //
-// Routes are kept in the hash:  #/  (lobby)   #/games  #/tools  #/lab  #/media  (an area, with #/<area>/<work id>
-// for one work)   #/profile   #/updates   #/settings.  Every work can be opened from a link alone.
+// Routes are kept in the hash:  #/  (lobby)   #/games  #/tools  (an area, with #/<area>/<work id> for one work)
+// #/x  #/youtube  (a note on the maker's account there, with the way out)   #/profile   #/updates   #/settings.
+// #/lab and #/media were areas of the dock once; their addresses still open. Every work can be opened from a link alone.
 //
 // Where each piece of state lives:
 //   URL (shareable)            the open area and work
@@ -39,17 +40,25 @@ const ART = import.meta.glob('./nav-icons/*.webp', { eager: true, query: '?url',
 // The Japanese font is large (hundreds of @font-face rules). It is fetched after the first paint, like on the portal.
 import('./fonts-ja.js')
 
-// The entries of the dock. The first four are areas of works, each tied to one terminal of the 3D room.
+// The entries of the dock. Games and Tools are areas of works, each tied to one terminal of the 3D room.
+// X and YouTube are the maker's accounts on those services. Their entries in the dock are plain links that open
+// the service in a new tab; their terminals in the room open a short note first (the pages #/x and #/youtube),
+// from which the same link leads out.
+const HANDLE = 'Pirafu2411'
 const AREAS = [
   { key: 'games', label: 'ゲーム', term: 'game', empty: 'まだ何もありません。ゲームができたら、ここに並びます。' },
   { key: 'tools', label: 'ツール', term: 'tool', empty: 'まだ何もありません。ツールやアプリができたら、ここに並びます。' },
-  { key: 'lab', label: 'ラボ', term: 'experiment', empty: 'まだ何もありません。実験や試作ができたら、ここに並びます。' },
-  { key: 'media', label: 'メディア', term: 'media', empty: 'まだ何もありません。映像や画像の作品ができたら、ここに並びます。' },
+  { key: 'x', label: 'X', term: 'experiment', out: `https://x.com/${HANDLE}`, cap: 'Xのアカウント', lead: '作ったものの告知や、作っている途中のことを書いています。', go: 'Xをひらく' },
+  { key: 'youtube', label: 'YouTube', term: 'media', out: `https://www.youtube.com/@${HANDLE}`, cap: 'YouTubeのチャンネル', lead: 'まだ動画はありません。ゲームや個人開発の動画をこれから出していきます。', go: 'YouTubeをひらく' },
   { key: 'profile', label: 'プロフィール' },
   { key: 'settings', label: '設定' },
 ]
-// Pages that open as a sheet but have no entry of their own in the dock.
-const PAGES = [...AREAS, { key: 'updates', label: '更新履歴', under: 'profile' }]
+// Pages that open as a sheet but have no entry of their own in the dock. Lab and Media stood in the dock until
+// X and YouTube took their places: the data contract has no category that maps to them yet, so they have always
+// been empty, and their addresses keep opening the same (empty) lists for links that still point at them.
+const PAGES = [...AREAS, { key: 'updates', label: '更新履歴', under: 'profile' },
+  { key: 'lab', label: 'ラボ', empty: 'まだ何もありません。実験や試作ができたら、ここに並びます。' },
+  { key: 'media', label: 'メディア', empty: 'まだ何もありません。映像や画像の作品ができたら、ここに並びます。' }]
 const PAGE = Object.fromEntries(PAGES.map((a) => [a.key, a]))
 const TERMINALS = AREAS.filter((a) => a.term)
 const worksIn = (key) => WORKS.filter((w) => w.area === key)
@@ -144,8 +153,13 @@ function renderUpdates() {
 
 // ------------------------------------------------------------------ dock
 const art = (key, size) => `<img class="art" src="${ART[`./nav-icons/${key}.webp`]}" alt="" width="${size}" height="${size}" decoding="async" draggable="false">`
+const NEW_TAB = '<span class="sr">（新しいタブで開きます）</span>'
 function renderDock() {
-  $('dock').innerHTML = `<span class="dock-plate" aria-hidden="true"></span><ul class="dock-list">${AREAS.map((a) => `<li><a href="#/${a.key}" id="dock-${a.key}"><span class="dk-art">${art(a.key, 64)}</span><span data-label="${a.label}"><b>${a.label}</b></span></a></li>`).join('')}</ul>`
+  // an entry that leaves the site is a link of its own kind: a new tab, a small arrow beside its name, and never the plate of the current page
+  const entry = (a) => (a.out
+    ? `<a href="${a.out}" target="_blank" rel="noopener" id="dock-${a.key}" data-out><span class="dk-art">${art(a.key, 64)}</span><span data-label="${a.label}"><b>${a.label}</b>${icon('out', 12)}</span>${NEW_TAB}</a>`
+    : `<a href="#/${a.key}" id="dock-${a.key}"><span class="dk-art">${art(a.key, 64)}</span><span data-label="${a.label}"><b>${a.label}</b></span></a>`)
+  $('dock').innerHTML = `<span class="dock-plate" aria-hidden="true"></span><ul class="dock-list">${AREAS.map((a) => `<li>${entry(a)}</li>`).join('')}</ul>`
   frame($('dock'), 'dock')
   // the plate follows its entry when the dock is resized, and when only the entries are (text set larger)
   const watch = new ResizeObserver(() => placePlate(true))
@@ -209,7 +223,6 @@ function workFoot(work) {
       ${work.repository ? `<a class="btn quiet" href="${esc(work.repository)}" target="_blank" rel="noopener">ソースコード${icon('out', 16)}${NEW_TAB}</a>` : ''}
     </footer>`
 }
-const NEW_TAB = '<span class="sr">（新しいタブで開きます）</span>'
 function areaSheet(area, id) {
   const works = worksIn(area.key)
   if (!works.length) return { html: `${sheetHead(area)}<div class="sheet-body"><p class="empty">${area.empty}</p></div>`, work: null }
@@ -217,6 +230,17 @@ function areaSheet(area, id) {
   // The key visual is shown here only while neither the row of pictures nor a 3D terminal is showing it (CSS
   // decides): the sheet gives the words and the way in.
   return { html: `${sheetHead(area)}${picker(area, works, work)}<div class="sheet-body">${workBody(work, works.length < 2)}</div>${workFoot(work)}`, work }
+}
+// The note beside the terminal of X or YouTube: whose account it is, one sentence on what is there, and the way out.
+// Nothing is fetched from the service, so nothing here can go stale: no posts, no counts.
+function accountSheet(page) {
+  return `${sheetHead(page)}<div class="sheet-body">
+    <div class="who"><span class="who-mark" aria-hidden="true">${MARK}</span><p class="who-cap">${page.cap}</p><p class="who-name">@${HANDLE}</p>
+      <p class="who-text">${page.lead}</p></div>
+  </div>
+  <footer class="sheet-foot">
+    <a class="btn primary big go" href="${page.out}" target="_blank" rel="noopener"><span class="go-label">${page.go}</span><span class="go-host" aria-hidden="true">${esc(hostOf(page.out))}</span>${icon('out', 20)}${NEW_TAB}</a>
+  </footer>`
 }
 // The profile says who makes what is here, the way a caption beside an exhibit would, and leads on.
 function profileSheet(page) {
@@ -289,7 +313,8 @@ function applyRoute(first) {
   $('lobby').inert = !!page
   topics.suspend(!!page || root.dataset.ui === 'hidden')
   const current = page?.under ?? route.area
-  for (const a of AREAS) { const link = $('dock-' + a.key); if (a.key === current) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current') }
+  // (a link out of the site is never the current page: it only ever leads away)
+  for (const a of AREAS) { const link = $('dock-' + a.key); if (a.key === current && !a.out) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current') }
   placePlate()
   shownWork = null
   if (page) {
@@ -297,6 +322,7 @@ function applyRoute(first) {
     if (page.key === 'profile') html = profileSheet(page)
     else if (page.key === 'settings') html = settingsSheet(page)
     else if (page.key === 'updates') html = updatesSheet(page)
+    else if (page.out) html = accountSheet(page)
     else ({ html, work: shownWork } = areaSheet(page, route.id))
     // choosing another work of the same area redraws the sheet: the list keeps its place, and the keyboard its focus
     const list = sameArea ? sheet.querySelector('.pick') : null
@@ -495,14 +521,16 @@ for (const a of TERMINALS) {
   const el = document.createElement('div')
   el.className = 'tag'
   // a small sign that rises from the terminal: its picture, its name, what is on it now, and that it opens
-  el.innerHTML = `<span class="tag-in"><span class="tag-plate">${art(a.key, 30)}<span class="tag-text"><span class="tag-area">${a.label}</span><span class="tag-work">${first ? esc(first.title) : 'まだ何もありません'}</span></span><span class="tag-go">ひらく${icon('next', 14)}</span></span><i class="tag-stem"></i></span>`
+  el.innerHTML = `<span class="tag-in"><span class="tag-plate">${art(a.key, 30)}<span class="tag-text"><span class="tag-area">${a.label}</span><span class="tag-work">${a.out ? '@' + HANDLE : first ? esc(first.title) : 'まだ何もありません'}</span></span><span class="tag-go">ひらく${icon('next', 14)}</span></span><i class="tag-stem"></i></span>`
   $('tags').appendChild(el)
   frame(el.querySelector('.tag-plate'), 'soft')
   tags[a.term] = el
 }
 // What each terminal of the room shows at first: the first work of its area, or a dark screen while the area is empty.
+// The terminals of X and YouTube show a standby screen of their own, drawn in the room (space/room.js).
 const terminalWorks = Object.fromEntries(TERMINALS.map((a) => {
   const first = worksIn(a.key)[0]
+  if (a.out) return [a.term, { title: a.label, color: '#9fb4d6', img: null, link: a.key, handle: HANDLE }]
   return [a.term, { title: first?.title ?? null, color: first?.color ?? '#9fb4d6', img: first?.image?.src ?? null }]
 }))
 const areaOfTerm = Object.fromEntries(TERMINALS.map((a) => [a.term, a.key]))

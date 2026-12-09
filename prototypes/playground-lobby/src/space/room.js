@@ -298,7 +298,8 @@ void main(){
     const root = gltf.scene.getObjectByName('Terminal_' + key)
     // how far the body stands above the middle of its screen: the reels of MEDIA rise well clear of theirs
     const top = new THREE.Box3().setFromObject(root).max.y - center.y
-    const t = { key, root, screen, canvas, map, mat, sw, sh, top, center, normal, on: !!work.title, shown: null }
+    // standby: what a terminal that leads to one of the maker's accounts shows instead of a work ('x', 'youtube')
+    const t = { key, root, screen, canvas, map, mat, sw, sh, top, center, normal, on: !!work.title, shown: null, standby: work.link ?? null, handle: work.handle ?? '', mean: 0.5, tone: new THREE.Color(1, 1, 1) }
     // every terminal has its light, lit or not, so that showing a work later changes no shader program
     t.light = new THREE.PointLight(mixHex(work.color, '#ffffff', 0.3), 0, 5, 2)
     t.light.position.copy(center).addScaledVector(normal, 0.55)
@@ -316,10 +317,56 @@ void main(){
 
   // A screen shows the key visual of one work, edge to edge, like a display left on. An empty terminal stays dark.
   const images = new Map()
+  // The screens of the X and YouTube terminals: a standby picture in the hand of the dock's icons and of the
+  // signposts, with the handle and the name of the service. Nothing here comes from those services: no marks of
+  // theirs, no posts, no counts. It is drawn on the canvas, so it is no download either.
+  const rr = (g, x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fill() }
+  function drawStandby(t, g, W, H) {
+    const u = Math.min(W, H) / 100, cx = W / 2
+    const ink = '#f6efe2'
+    const gd = g.createLinearGradient(0, 0, 0, H)
+    gd.addColorStop(0, '#22345a'); gd.addColorStop(1, '#131f3b')
+    g.fillStyle = gd; g.fillRect(0, 0, W, H)
+    g.textAlign = 'center'; g.textBaseline = 'middle'
+    if (t.standby === 'x') {
+      // notes: one speech bubble with two lines, and a smaller one answering it
+      const bw = u * 62, bh = u * 40, bx = cx - bw / 2 - u * 4, by = H * 0.36 - bh / 2
+      g.fillStyle = ink; rr(g, bx, by, bw, bh, u * 12)
+      g.beginPath(); g.moveTo(bx + u * 12, by + bh - u * 2); g.lineTo(bx + u * 9, by + bh + u * 11); g.lineTo(bx + u * 27, by + bh - u * 2); g.fill()
+      g.fillStyle = '#22345a'; rr(g, bx + u * 11, by + u * 11, u * 40, u * 6, u * 3); rr(g, bx + u * 11, by + u * 23, u * 26, u * 6, u * 3)
+      const sw2 = u * 34, sh2 = u * 22, sx = cx + u * 6, sy = by + bh + u * 9
+      g.fillStyle = '#a9d3f5'; rr(g, sx, sy, sw2, sh2, u * 8)
+      g.beginPath(); g.moveTo(sx + sw2 - u * 9, sy + sh2 - u * 2); g.lineTo(sx + sw2 - u * 6, sy + sh2 + u * 7); g.lineTo(sx + sw2 - u * 19, sy + sh2 - u * 2); g.fill()
+      g.fillStyle = '#22345a'
+      for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(sx + sw2 / 2 + (i - 1) * u * 7.5, sy + sh2 / 2, u * 2.1, 0, Math.PI * 2); g.fill() }
+      g.fillStyle = ink; g.font = `600 ${u * 8.4}px Sora, sans-serif`; g.fillText('@' + t.handle, cx, H - u * 23)
+      g.globalAlpha = 0.8; g.font = `600 ${u * 8.4}px Sora, sans-serif`; g.fillText('X', cx, H - u * 10.5); g.globalAlpha = 1
+    } else {
+      // a frame of film with the play mark in it; on a wide screen the name stands beside the frame, not under it
+      const wide = W / H > 1.7
+      const fh = H * (wide ? 0.54 : 0.5), fw = Math.min(W * 0.62, fh * 1.6)
+      const mx = wide ? W * 0.29 : cx, my = wide ? H * 0.5 : H * 0.4
+      const fx = mx - fw / 2, fy = my - fh / 2
+      g.fillStyle = '#b9b0e8'; rr(g, fx - u * 5, fy - u * 5, fw + u * 10, fh + u * 10, u * 7)
+      g.fillStyle = '#131f3b'; rr(g, fx, fy, fw, fh, u * 4)
+      const tr = fh * 0.2
+      g.fillStyle = ink; g.beginPath(); g.moveTo(mx - tr * 0.8, my - tr); g.lineTo(mx + tr * 1.05, my); g.lineTo(mx - tr * 0.8, my + tr); g.closePath(); g.fill()
+      if (wide) {
+        const tx = fx + fw + u * 15
+        g.textAlign = 'left'
+        g.font = `600 ${u * 12.5}px Sora, sans-serif`; g.fillText('@' + t.handle, tx, my - u * 7)
+        g.globalAlpha = 0.66; g.font = `500 ${u * 9}px Sora, sans-serif`; g.fillText('YouTube', tx, my + u * 11); g.globalAlpha = 1
+      } else {
+        g.font = `600 ${u * 9}px Sora, sans-serif`; g.fillText('@' + t.handle, cx, my + fh / 2 + u * 15)
+        g.globalAlpha = 0.66; g.font = `500 ${u * 6.4}px Sora, sans-serif`; g.fillText('YouTube', cx, my + fh / 2 + u * 26); g.globalAlpha = 1
+      }
+    }
+  }
   function drawScreen(t) {
     const g = t.canvas.getContext('2d'), W = t.canvas.width, H = t.canvas.height
     const img = t.shown && images.get(t.shown)
-    if (!img || !img.complete || !img.naturalWidth) {
+    if (t.standby && !t.shown) drawStandby(t, g, W, H)
+    else if (!img || !img.complete || !img.naturalWidth) {
       const gd = g.createLinearGradient(0, 0, W, H)
       gd.addColorStop(0, '#1c2a40'); gd.addColorStop(1, '#0b1322')
       g.fillStyle = gd; g.fillRect(0, 0, W, H)
@@ -331,6 +378,8 @@ void main(){
     }
     t.map.needsUpdate = true
   }
+  // the lettering of the standby screens is drawn again once its font has arrived
+  document.fonts?.load('600 40px Sora').then(() => { for (const k of order) if (terms[k].standby && !terms[k].shown) drawScreen(terms[k]) })
   /** Puts a work's image (a URL) on a terminal's screen, or darkens it with null. */
   function setScreen(key, src) {
     const t = terms[key]
@@ -479,7 +528,7 @@ void main(){
     }
     for (const key of order) {
       const t = terms[key]
-      const lit = !!t.shown
+      const lit = !!t.shown || !!t.standby
       if (!lit) { t.light.intensity = 0; t.mat.color.setScalar(0.5 + 0.5 * (1 - P.night)); continue }
       const hot = state.hover === key || state.sel === key ? 1.25 : 1
       t.light.intensity = (0.25 + 1.5 * glow) * hot
