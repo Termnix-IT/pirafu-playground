@@ -38,6 +38,14 @@ export const QUALITY = {
 // furniture (a blue violet rather than grey); fill: strength of a flat light in the shade colour of the hour,
 // which tints the shadows on desks and cushions.
 const SHADOW = { soft: 0.12, taps: 16, deep: [0.12, 0.13, 0.3], fill: 0.1 }
+// A screen's picture and the light it sheds are set apart. day / night: what a white screen sends into the tone
+// mapping at noon and at night. The tone mapping starts to press light colours together at about 0.8 and
+// presses harder the higher the value: at these levels white still comes out a little under white with the
+// colours beside it apart, while a level well above 1 (what the exposure of the night made of a screen that
+// was not held back) comes out as one white. adapt: how much further a bright picture is dimmed at night; light: strength of the screen's light
+// on its desk, [by day, added at night]; out / drop: where that light sits, metres in front of the screen and
+// below its middle, so that it falls on the desk and not on the bezel; hot: [light, screen] gain while chosen.
+const SCREEN = { day: 0.91, night: 0.98, adapt: 0.12, light: [0.2, 0.75], out: 0.85, drop: 0.14, hot: [1.12, 1.04] }
 {
   // three.js softens a shadow with 5 readings of the map, which breaks an edge this wide into grain: its filter
   // is made to read the map SHADOW.taps times instead. Should a later three.js word the filter differently, the
@@ -331,8 +339,9 @@ void main(){
     // standby: what a terminal that leads to one of the maker's accounts shows instead of a work ('x', 'youtube')
     const t = { key, root, screen, canvas, map, mat, sw, sh, top, center, normal, on: !!work.title, shown: null, standby: work.link ?? null, handle: work.handle ?? '', mean: 0.5, tone: new THREE.Color(1, 1, 1) }
     // every terminal has its light, lit or not, so that showing a work later changes no shader program
-    t.light = new THREE.PointLight(mixHex(work.color, '#ffffff', 0.3), 0, 5, 2)
-    t.light.position.copy(center).addScaledVector(normal, 0.55)
+    t.light = new THREE.PointLight(0xffffff, 0, 5, 2)
+    t.light.position.copy(center).addScaledVector(normal, SCREEN.out)
+    t.light.position.y -= SCREEN.drop
     room.add(t.light)
     root.traverse((o) => { if (o.isMesh) hits.push(o) })
     hits.push(screen)
@@ -347,6 +356,22 @@ void main(){
 
   // A screen shows the key visual of one work, edge to edge, like a display left on. An empty terminal stays dark.
   const images = new Map()
+  const probe = document.createElement('canvas')
+  probe.width = probe.height = 8
+  const lin = (v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4))
+  // How bright the picture on a screen is as a whole, and its colour: a pale page lights its desk more than a dark game.
+  function weigh(t) {
+    const g = probe.getContext('2d', { willReadFrequently: true })
+    g.drawImage(t.canvas, 0, 0, 8, 8)
+    const d = g.getImageData(0, 0, 8, 8).data
+    let r = 0, gr = 0, b = 0
+    for (let i = 0; i < d.length; i += 4) { r += lin(d[i] / 255); gr += lin(d[i + 1] / 255); b += lin(d[i + 2] / 255) }
+    r /= 64; gr /= 64; b /= 64
+    t.mean = r * 0.2126 + gr * 0.7152 + b * 0.0722
+    const top = Math.max(r, gr, b, 1e-3)
+    t.tone.setRGB(r / top, gr / top, b / top).lerp(WHITE, 0.45)
+  }
+  const WHITE = new THREE.Color(1, 1, 1)
   // The screens of the X and YouTube terminals: a standby picture in the hand of the dock's icons and of the
   // signposts, with the handle and the name of the service. Nothing here comes from those services: no marks of
   // theirs, no posts, no counts. It is drawn on the canvas, so it is no download either.
@@ -406,6 +431,7 @@ void main(){
       g.fillStyle = '#0b1322'; g.fillRect(0, 0, W, H)
       g.drawImage(img, (W - img.naturalWidth * k) / 2, (H - img.naturalHeight * k) / 2, img.naturalWidth * k, img.naturalHeight * k)
     }
+    weigh(t)
     t.map.needsUpdate = true
   }
   // the lettering of the standby screens is drawn again once its font has arrived
@@ -572,9 +598,16 @@ void main(){
       const t = terms[key]
       const lit = !!t.shown || !!t.standby
       if (!lit) { t.light.intensity = 0; t.mat.color.setScalar(0.5 + 0.5 * (1 - P.night)); continue }
-      const hot = state.hover === key || state.sel === key ? 1.25 : 1
-      t.light.intensity = (0.25 + 1.5 * glow) * hot
-      t.mat.color.setScalar((0.95 + 0.3 * glow) * (hot > 1 ? 1.08 : 1))
+      const chosen = state.hover === key || state.sel === key
+      // The picture and the light it sheds are set apart. The picture is held below the point where the tone
+      // mapping presses light colours together, whatever the exposure of the hour; a bright picture is held a
+      // little lower still. The light on the desk follows how bright the picture is, and takes its colour.
+      const dusk = Math.min(1, Math.max(0, (glow - 0.2) / 0.8))
+      const level = SCREEN.day + (SCREEN.night - SCREEN.day) * dusk
+      const bright = Math.min(1, Math.max(0, (t.mean - 0.35) / 0.5))
+      t.mat.color.setScalar(level / P.exp * (1 - SCREEN.adapt * bright * dusk) * (chosen ? SCREEN.hot[1] : 1))
+      t.light.color.copy(t.tone)
+      t.light.intensity = (SCREEN.light[0] + SCREEN.light[1] * glow) * (0.7 + 0.5 * t.mean) * (chosen ? SCREEN.hot[0] : 1)
     }
     dustMat.opacity = 0.08 + 0.3 * (1 - P.night)
     dustMat.color.copy(tmp.copy(P.wh).lerp(P.sun, 0.4))
