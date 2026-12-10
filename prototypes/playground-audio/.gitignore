@@ -1,0 +1,5 @@
+# Audio that was generated or downloaded stays local until a piece is chosen (see 制作記録.md).
+bgm/candidates/
+# Figures and pictures measured from that audio; tools/analyze.py writes them again.
+analysis/
+__pycache__/

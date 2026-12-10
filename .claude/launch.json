@@ -18,6 +18,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["--prefix", "prototypes/playground-lobby", "run", "dev"],
       "port": 5175
+    },
+    {
+      "name": "bgm-audition",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["vite", "prototypes/playground-audio", "--host", "127.0.0.1", "--port", "5177", "--strictPort"],
+      "port": 5177
     }
   ]
 }

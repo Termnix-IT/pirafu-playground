@@ -1,0 +1,142 @@
+/* The audition page: the lobby on the left, the candidates on the right. A tool for choosing, kept in the lobby's
+   blue-grey so that the music is judged against the same picture the visitor will see. Nothing blurs or glows. */
+:root {
+  --deep: #1b2f52; --base: #24406b; --well: #142541; --line: rgb(255 255 255 / .2); --line-faint: rgb(255 255 255 / .1);
+  --ink: #f7fafd; --ink-2: #d9e3f0; --ink-3: #b4c4da; --paper: #f6eddc; --paper-ink: #1a3559; --accent: #b9e7ff;
+  --focus: #fff;
+  color-scheme: dark;
+}
+* { box-sizing: border-box }
+html, body { height: 100%; margin: 0 }
+body {
+  display: grid; grid-template-columns: minmax(0, 1fr) 440px; background: #0b1730; color: var(--ink);
+  font: 14px/1.6 system-ui, 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', sans-serif;
+}
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px }
+
+.stage { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-width: 0; position: relative }
+.stage iframe { width: 100%; height: 100%; border: 0; background: #0b1730 }
+.stage-note { position: absolute; inset: 16px auto auto 16px; max-width: 520px; margin: 0; padding: 12px 14px; background: var(--deep); border: 1px solid var(--line) }
+.stage-bar { display: flex; flex-wrap: wrap; gap: 8px 32px; padding: 10px 14px; background: var(--deep); border-top: 1px solid var(--line) }
+.stage-bar .wide { flex-basis: 100% }
+
+fieldset { margin: 0; padding: 0; border: 0; min-width: 0 }
+legend { padding: 0; margin-bottom: 4px; font-size: 12px; color: var(--ink-3) }
+.chips { display: flex; flex-wrap: wrap; gap: 6px }
+button, select, input[type="url"], input[type="number"], textarea {
+  font: inherit; color: var(--ink); background: var(--well); border: 0; border-radius: 8px; padding: 6px 12px;
+}
+button { cursor: pointer }
+button:hover:not(:disabled) { background: #1d3560 }
+button:active:not(:disabled) { transform: translateY(1px) }
+button:disabled { opacity: .7; cursor: default }
+button[aria-pressed="true"], button.primary { background: var(--paper); color: var(--paper-ink) }
+button[aria-pressed="true"]:hover, button.primary:hover:not(:disabled) { background: #fff7e6 }
+/* a choice among several carries a ring that fills when it is the one chosen: the state is not told by colour
+   alone, and the ring is there either way, so choosing does not move the neighbours */
+.chips button::before {
+  content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 7px; border: 1.5px solid currentColor; border-radius: 50%;
+}
+.chips button[aria-pressed="true"]::before { background: currentColor }
+/* a button that does something once, as against one that sets a state: outlined, not filled */
+button.action { background: transparent; border: 1px solid var(--ink-3); padding: 5px 11px }
+button.action:hover:not(:disabled) { background: var(--well) }
+button.action.listen::before { content: '▶'; margin-right: 6px; font-size: .72em }
+
+/* the player stays put above the list, so that playback is at hand while the marks are being given */
+.panel { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; overflow: hidden; background: var(--base); border-left: 1px solid var(--line) }
+.panel-top { padding: 10px 16px 0; border-bottom: 1px solid var(--line) }
+.panel-scroll { overflow-y: auto; padding: 0 16px 24px }
+.panel section, .panel-foot { padding: 14px 0; border-bottom: 1px solid var(--line-faint) }
+.panel-foot, .panel-top .player { border-bottom: 0 }
+.panel-top .player { padding: 6px 0 12px }
+h1 { margin: 0; font-size: 15px }
+h2 { margin: 0 0 8px; font-size: 15px }
+h3 { margin: 14px 0 6px; font-size: 13px; color: var(--ink-2) }
+p { margin: 0 }
+.about p, .note, .empty { color: var(--ink-2); font-size: 12.5px }
+.about p, .note, .facts dd, .group > p { text-wrap: pretty; word-break: auto-phrase }
+.note { margin-top: 8px; line-height: 1.75 }
+
+.now { font-weight: 600; min-height: 1.6em }
+.seek { position: relative; height: 44px; margin: 6px 0; background: var(--well); border-radius: 8px; overflow: hidden }
+.seek img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .7 }
+.seek input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; background: transparent; appearance: none; cursor: pointer }
+.seek input::-webkit-slider-runnable-track { height: 100%; background: transparent }
+.seek input::-webkit-slider-thumb { appearance: none; width: 3px; height: 44px; background: var(--paper); border: 0 }
+.seek input::-moz-range-track { height: 100%; background: transparent }
+.seek input::-moz-range-thumb { width: 3px; height: 44px; background: var(--paper); border: 0; border-radius: 0 }
+/* before a piece is chosen there is no position to show */
+.seek input:disabled { cursor: default }
+.seek input:disabled::-webkit-slider-thumb { background: transparent }
+.seek input:disabled::-moz-range-thumb { background: transparent }
+#marks span { position: absolute; top: 0; bottom: 0; background: rgb(185 231 255 / .22); border-inline: 1px solid var(--accent); pointer-events: none }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 8px }
+.row label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px }
+.row .grow { flex: 1 }
+.row .grow input { flex: 1; min-width: 80px }
+#play { min-width: 5.8em }   /* 再生 and 一時停止 take the same room */
+.time { font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: 13px }
+.loop { margin-top: 10px }
+/* stands where the second row of loop candidates will be, so that choosing a piece does not push the list down */
+#loopHint { display: flex; align-items: center; min-height: 36px; margin-top: 6px; line-height: 1.4 }
+#loopHint[hidden] { display: none }
+
+.group { margin-top: 10px }
+.group > h3 { margin: 0 0 6px }
+.group > p { color: var(--ink-3); font-size: 12px; margin-bottom: 6px }
+.track { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; width: 100%; text-align: left; padding: 8px 12px; margin-bottom: 6px }
+.track .id { grid-row: 1 / span 2; align-self: center; font-weight: 700; font-size: 16px; min-width: 2.2em }
+.track .meta { grid-column: 2; font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums }
+.track .state { grid-column: 3; grid-row: 1 / span 2; align-self: center; font-size: 12px; font-weight: 600 }
+.track[aria-pressed="true"] .meta { color: #47597a }
+.track.missing { opacity: .65 }
+/* what is there to check a method, not to be chosen: set apart from the candidates */
+.apart { margin: 18px 0 0; padding-top: 14px; border-top: 1px solid var(--line) }
+.group.reference .track { border: 1px dashed var(--ink-3); padding: 7px 11px }
+
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; font-size: 13px }
+.facts dt { color: var(--ink-3) }
+.facts dd { margin: 0; font-variant-numeric: tabular-nums }
+.more { margin-top: 10px; font-size: 13px }
+.more summary { cursor: pointer; color: var(--ink-2) }
+.more[open] summary { margin-bottom: 6px }
+.links a { color: var(--accent) }
+.links { margin-top: 8px; font-size: 13px }
+.scores { display: grid; grid-template-columns: 1fr auto auto; gap: 6px 8px; align-items: center; font-size: 13px }
+.scores input { width: 4.6em; text-align: right; padding: 4px 8px }
+.scores .max { color: var(--ink-3) }
+.memo { display: grid; gap: 4px; margin-top: 10px; font-size: 13px }
+textarea { width: 100%; resize: vertical; padding: 8px 10px }
+.ranking { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums }
+.ranking th, .ranking td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line-faint) }
+.ranking td:last-child, .ranking th:last-child { text-align: right }
+.panel-foot label { display: grid; gap: 4px; font-size: 13px }
+input[type="url"] { width: 100% }
+input[type="range"] { accent-color: var(--paper) }
+/* the box of a checkbox is drawn here: the browser's own is hard to see against the panel when it is empty */
+input[type="checkbox"] {
+  appearance: none; display: inline-grid; place-content: center; flex: none; width: 16px; height: 16px; margin: 0;
+  background: var(--well); border: 1.5px solid var(--ink-3); border-radius: 4px; cursor: pointer;
+}
+input[type="checkbox"]::before {
+  content: ''; width: 9px; height: 5px; margin-top: -2px; border: solid var(--paper-ink); border-width: 0 0 2px 2px; transform: rotate(-45deg); opacity: 0;
+}
+input[type="checkbox"]:checked { background: var(--paper); border-color: var(--paper) }
+input[type="checkbox"]:checked::before { opacity: 1 }
+
+@media (max-width: 900px) {
+  /* stacked: the whole page scrolls, and the player holds to the top of the window once the lobby has scrolled away */
+  html, body { height: auto }
+  html { scroll-padding-top: 24rem }   /* what gets focus is brought into view below the player, not behind it */
+  body { grid-template-columns: 1fr }
+  .stage { grid-template-rows: 50vh auto }
+  .panel { display: block; overflow: visible; border-left: 0; border-top: 1px solid var(--line) }
+  .panel-top { position: sticky; top: 0; z-index: 2; background: var(--base) }
+  .panel-scroll { overflow: visible }
+}
+@media (min-width: 560px) and (max-width: 900px) {
+  /* the two takes of a direction side by side: half the scrolling */
+  .group { display: grid; grid-template-columns: 1fr 1fr; gap: 0 6px }
+  .group > h3, .group > p { grid-column: 1 / -1 }
+}

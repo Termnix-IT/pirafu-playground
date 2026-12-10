@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>BGMの聴き比べ（開発用）</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./audition/audition.css">
+</head>
+<body>
+  <main class="stage">
+    <iframe id="lobby" title="ロビーの画面" allow="autoplay"></iframe>
+    <p class="stage-note" id="lobbyNote" hidden></p>
+    <div class="stage-bar">
+      <fieldset>
+        <legend>時間帯</legend>
+        <div class="chips" id="times"></div>
+      </fieldset>
+      <fieldset>
+        <legend>起動演出</legend>
+        <button type="button" id="intro" class="action listen" disabled>起動演出と合わせて曲の頭から聴く</button>
+      </fieldset>
+      <fieldset class="wide">
+        <legend>画面</legend>
+        <div class="chips" id="screens"></div>
+      </fieldset>
+    </div>
+  </main>
+
+  <aside class="panel" aria-label="聴き比べ">
+    <div class="panel-top">
+      <h1>BGMの聴き比べ</h1>
+
+      <section class="player" aria-label="再生">
+        <p class="now" id="now">曲を選ぶと、ここに再生中の曲が出ます。</p>
+        <div class="seek">
+          <img id="wave" alt="" hidden>
+          <div id="marks"></div>
+          <input type="range" id="seek" min="0" max="1" step="0.01" value="0" aria-label="再生位置" disabled>
+        </div>
+        <div class="row">
+          <button type="button" id="play" class="primary" disabled>再生</button>
+          <span class="time" id="time">0:00 / 0:00</span>
+          <label class="grow">音量<input type="range" id="volume" min="0" max="1" step="0.01" value="0.4"></label>
+        </div>
+        <div class="row">
+          <label><input type="checkbox" id="match" checked>曲ごとの音量をそろえる</label>
+          <label><input type="checkbox" id="keep">切り替えても同じ位置から聴く</label>
+        </div>
+        <fieldset class="loop">
+          <legend>くり返し</legend>
+          <div class="chips" id="loops"></div>
+          <p class="note" id="loopHint">曲を選ぶと、ループの候補がここに出ます。</p>
+          <div class="row">
+            <label>クロスフェード
+              <select id="fade">
+                <option value="0">なし</option>
+                <option value="0.05">0.05秒</option>
+                <option value="0.5">0.5秒</option>
+                <option value="2">2秒</option>
+                <option value="4">4秒</option>
+              </select>
+            </label>
+            <button type="button" id="seam" class="action listen" disabled>つなぎ目の8秒前から聴く</button>
+          </div>
+        </fieldset>
+      </section>
+    </div>
+
+    <div class="panel-scroll">
+      <section class="about">
+        <p>ロビーの画面に重ねて候補曲を聴きます。開発用のページで、本番には含まれません。</p>
+        <p class="note">キー操作では、スペースで再生と一時停止を切り替え、←→で再生位置を5秒動かし、↑↓で前後の曲に切り替えます。ロビーの画面を操作したあとは、こちらのパネルを一度押すと、キー操作が効くようになります。</p>
+      </section>
+
+      <section aria-label="候補曲">
+        <h2>候補曲</h2>
+        <div id="tracks"><p class="empty">読み込んでいます。</p></div>
+      </section>
+
+      <section id="detail" hidden>
+        <h2 id="detailTitle"></h2>
+        <dl class="facts" id="facts"></dl>
+        <p class="note" id="analysisNote"></p>
+        <details class="more">
+          <summary>音源の情報</summary>
+          <dl class="facts" id="sourceFacts"></dl>
+          <p class="links" id="links"></p>
+        </details>
+        <h3>自分の評価</h3>
+        <div class="scores" id="scores"></div>
+        <label class="memo">メモ<textarea id="memo" rows="3"></textarea></label>
+        <p class="note">点数とメモは、このブラウザーに自動で保存されます。</p>
+      </section>
+
+      <section aria-label="評価のまとめ">
+        <h2>評価のまとめ</h2>
+        <table class="ranking" id="ranking"></table>
+        <div class="row">
+          <button type="button" id="export" class="action">評価をコピーする</button>
+          <span class="time" id="exported" role="status"></span>
+        </div>
+        <p class="note">配点は見比べるための目安です。数字だけで決めなくて構いません。</p>
+      </section>
+
+      <footer class="panel-foot">
+        <details class="more">
+          <summary>ロビーのアドレスを変える</summary>
+          <label>ロビーのアドレス<input type="url" id="lobbyUrl"></label>
+          <p class="note">アドレスを書き換えてEnterキーを押すと、ロビーを読み込み直します。</p>
+        </details>
+      </footer>
+    </div>
+  </aside>
+
+  <script type="module" src="./audition/audition.js"></script>
+</body>
+</html>
