@@ -27,6 +27,27 @@ function stringsIn(value, result = new Set()) {
   return result;
 }
 
+// How long an MP3 is (MPEG-1 Layer III), counted from its frames of 1152 samples. The first frame carries no sound,
+// only notes on how the file was made. The count runs a little over the sound a player gives: the short silences an
+// encoder puts at the head and the tail are in it.
+function mp3Seconds(bytes) {
+  const KBPS = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
+  const RATES = [44100, 48000, 32000];
+  let at = bytes.toString('latin1', 0, 3) === 'ID3' ? 10 + (((bytes[6] & 127) << 21) | ((bytes[7] & 127) << 14) | ((bytes[8] & 127) << 7) | (bytes[9] & 127)) : 0;
+  let frames = 0;
+  let rate = 0;
+  while (at + 4 <= bytes.length) {
+    const head = bytes.readUInt32BE(at);
+    const kbps = KBPS[(head >>> 12) & 15];
+    if (head >>> 17 !== 0x7ffd || !kbps || !RATES[(head >>> 10) & 3]) break;
+    rate = RATES[(head >>> 10) & 3];
+    frames += 1;
+    at += Math.floor(144000 * kbps / rate) + ((head >>> 9) & 1);
+  }
+  assert(frames > 1 && at === bytes.length, 'MP3のフレームを最後まで数えられませんでした');
+  return (frames - 1) * 1152 / rate;
+}
+
 async function verifyDist() {
   const dist = path.join(root, 'dist');
   assert(!(await fs.lstat(dist)).isSymbolicLink(), 'dist自体をシンボリックリンクにできません');
@@ -121,6 +142,17 @@ async function verifyDist() {
   assert(bgmIds.every((id) => /^[a-z]+(?:-[a-z]+)*-[1-9]$/.test(id)) && new Set(bgmIds).size === bgmIds.length, 'ロビーのBGMの一覧に、形式の違うIDか重複があります');
   assert(bgmIds.includes(bgmList.default), `ロビーのBGMの既定の曲が一覧にありません: ${bgmList.default}`);
   assert.deepEqual(await walk(bgmDirectory), [...bgmIds.map((id) => `${id}.mp3`), 'tracks.json'].sort(), 'ロビーのBGMのフォルダにあるファイルが、一覧の曲と一致しません');
+  // A track may have a loop: the moments (in seconds) from which and to which the lobby's playing goes back. The file
+  // of such a track is cut for its loop by the lobby's scripts/bgm.mjs and ends 0.1 seconds after the loop does. A
+  // loop that was changed without making the file again would be heard as a break every time the track goes round.
+  assert(bgmList.loops && typeof bgmList.loops === 'object', 'ロビーのBGMの一覧に、ループの欄（loops）がありません');
+  for (const [id, loop] of Object.entries(bgmList.loops)) {
+    assert(bgmIds.includes(id), `ロビーのBGMのループが、一覧にない曲に付いています: ${id}`);
+    assert(['start', 'end', 'fade'].every((key) => Number.isFinite(loop[key])) && loop.fade > 0 && loop.start - 0.1 - loop.fade >= 0 && loop.end - 0.2 - loop.fade > loop.start,
+      `ロビーのBGMのループの値が正しくありません: ${id}`);
+    const beyond = mp3Seconds(await fs.readFile(path.join(bgmDirectory, `${id}.mp3`))) - (loop.end + 0.1);
+    assert(beyond >= 0 && beyond <= 0.08, `ロビーのBGMのファイルが、一覧のループに合わせて作られていません。ロビーのscripts/bgm.mjsで作り直してください: ${id}.mp3`);
+  }
   const lobbyBgm = new Map();
   for (const id of bgmIds) {
     const built = files.filter((name) => new RegExp(`^lobby/assets/${id}-[\\w-]+\\.mp3$`).test(name));

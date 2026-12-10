@@ -13,7 +13,8 @@
 //   memory (this page)         the camera, the loaded 3D space, whether the UI is hidden
 //
 // For checking screens the query accepts  ?t=<hour 0-24>  ?scene=sky|cloud|water  ?quality=<level>  ?ui=hidden
-// ?bgm=off  and overrides the saved settings;  ?debug  exposes the renderer;  ?shoot  is used by scripts/render-stills.mjs.
+// ?bgm=off  and overrides the saved settings;  ?bgm=seam  makes each track begin 8 seconds before its loop goes round
+// (for hearing the seam);  ?debug  exposes the renderer;  ?shoot  is used by scripts/render-stills.mjs.
 import '@fontsource/sora/400.css'
 import '@fontsource/sora/500.css'
 import '@fontsource/sora/600.css'
@@ -76,8 +77,9 @@ const QUALITIES = [
   { key: 'low', label: '軽量', about: '映り込みを粗くし、屈折と光のにじみを省きます。' },
   { key: 'still', label: '静止画', about: '3Dを動かさず、同じ構図の画像を背景にします。' },
 ]
-// The music. bgm/tracks.json names the tracks in the groups the settings show them in: two takes of each of five
-// pieces. Their files are made by scripts/bgm.mjs and bundled from bgm/.
+// The music. bgm/tracks.json names the tracks in the groups the settings show them in (two takes of each of five
+// pieces) and the loop of each: the moments its playing goes back from and to. Their files are made by
+// scripts/bgm.mjs, which cuts each for its loop, and bundled from bgm/.
 const TUNES = import.meta.glob('../bgm/*.mp3', { eager: true, query: '?url', import: 'default' })
 const TRACKS = BGM.groups.flatMap((g) => g.tracks.map((id, i) => ({ id, title: `${g.name} ${i + 1}` })))
 // The portal: the list of works, and the page of each work with its whole description, pictures and tags.
@@ -149,6 +151,8 @@ const BGM_MARK = { waiting: 'play', failed: 'alert' }
 const bgm = createBgm({
   urlOf: (id) => TUNES[`../bgm/${id}.mp3`],
   titleOf: (id) => TRACKS.find((t) => t.id === id).title,
+  loopOf: (id) => BGM.loops[id] ?? null,
+  nearSeam: query.get('bgm') === 'seam',
   // a track that cannot be played leaves the music off (not kept: the next visit tries again)
   onState(state) { if (state === 'failed') prefs.bgm = 'off'; showBgm() },
   onToggle(on) { prefs.bgm = on ? 'on' : 'off'; save(); applyBgm(true) },
@@ -650,7 +654,7 @@ function ensureStage() {
       onLevel(level) { levelInUse = level; if (prefs.quality === 'auto') store('sessionStorage', 'pirafu-lobby-level', level); showLevel() },
     })
     stage.setScene(SCENES.findIndex((s) => s.key === prefs.scene), true)
-    if (query.has('debug') || import.meta.env.DEV || shoot) window.__lobby = { stage, prefs, DATA, debug: stage.debug }
+    if (query.has('debug') || import.meta.env.DEV || shoot) window.__lobby = { stage, prefs, DATA, debug: stage.debug, bgm, TUNES }
   }).catch((err) => {
     // Without WebGL the lobby still works as a page: the still stays, and every work is a link away.
     console.error(err)
