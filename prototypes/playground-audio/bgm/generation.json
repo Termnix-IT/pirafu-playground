@@ -1,0 +1,283 @@
+{
+  "schemaVersion": 1,
+  "phase": "7.5.1",
+  "generation": {
+    "service": "Suno",
+    "plan": "Pro（月払い）",
+    "model": "v6",
+    "mode": "Advanced",
+    "lyrics": "空（インストゥルメンタル）",
+    "duration": "Custom 3:00",
+    "weirdness": "50%",
+    "styleInfluence": "50%",
+    "variety": "Normal",
+    "maxMode": "Off",
+    "personalize": "Off",
+    "excludeStyles": "vocals, singing, choir, humming, spoken word, vocal chops, lo-fi hip hop, EDM drop, dubstep, epic orchestra, trailer music, corporate, heavy drums, distorted guitar, dark, ominous",
+    "rights": "Proプランの契約中に生成し、Sunoのダウンロード機能を使ってプランのダウンロード枠内で取得した曲です。規約の上では、商用利用の条件を満たす取得方法です。",
+    "note": "1回の生成で2曲できます。Sunoは、入力したスタイルの文を曲ごとに書き直して記録します（各曲のsunoStyle）。"
+  },
+  "directions": [
+    {
+      "key": "A",
+      "name": "Ocean Atelier",
+      "summary": "透明感のある海辺の創作ロビー",
+      "role": "朝と、全体の基調",
+      "targetBpm": 88,
+      "concept": "海に向かって開いたアトリエの朝をイメージしています。ピアノの旋律にガラスのベルが応え、空気のようなパッドが支えます。",
+      "prompt": "Instrumental game lobby theme, seaside creative atelier, 88 BPM, bright major key. Clear singable piano lead melody stated in the first bars and returning as a recurring motif, answered by soft glass bells. Airy warm synth pads, warm rounded bass, light brushed electronic percussion with soft shakers. Luminous, calm, quietly optimistic. Short intro, steady gentle energy from start to finish, even dynamics, no build-up and no climax, ends cleanly on the home chord for seamless looping. Clean spacious mix, soft highs, controlled low end."
+    },
+    {
+      "key": "B",
+      "name": "Creative Days",
+      "summary": "親しみやすく軽快な、創作の日常",
+      "role": "昼",
+      "targetBpm": 108,
+      "concept": "晴れた日の制作スタジオをイメージしています。エレクトリックピアノとマリンバの口ずさめる旋律に、軽いドラムとはずむベースを合わせます。",
+      "prompt": "Instrumental anime-style game home screen theme, cheerful creative studio on a sunny day, 108 BPM, major key. Catchy hummable lead melody on electric piano doubled by bright marimba and glockenspiel, a recurring hook. Elegant jazzy seventh chords, rounded bouncy synth bass, light crisp drums with soft kick, rimshots and shakers, gentle synth pad. Welcoming, playful, polished casual game music. Short intro, steady light groove, restrained energy, no drop, even dynamics, ends cleanly on the home chord for seamless looping. Clean warm mix, soft highs."
+    },
+    {
+      "key": "C",
+      "name": "Midnight Observatory",
+      "summary": "静かな夜の海と星空を眺める観測施設",
+      "role": "夜",
+      "targetBpm": 70,
+      "concept": "星空の下の静かな観測所をイメージしています。フェルトピアノのゆっくりした旋律に、星のようなベルとチェレスタを合わせます。ドラムは使いません。",
+      "prompt": "Instrumental night-time game lobby theme, quiet ocean observatory under a starry sky, 70 BPM. Intimate felt piano playing a slow, clear, memorable melody built on a simple recurring motif, with sparse crystalline bell and celesta notes like stars. Warm ambient synth pads, soft round low bass notes, a very light pulse instead of drums, long gentle reverb tails but a clear uncluttered mix. Peaceful solitude, quiet wonder, warm rather than dark, no tension. Short intro, even dynamics, no climax, ends softly on the home chord for seamless looping."
+    },
+    {
+      "key": "D",
+      "name": "Between the Worlds",
+      "summary": "現実と幻想の境界にある、少し切ない創作空間",
+      "role": "夕方",
+      "targetBpm": 84,
+      "concept": "現実と想像のあいだにある海辺の場所をイメージしています。なつかしいピアノのモチーフに、小編成の弦と心拍のようなリズムを合わせます。",
+      "prompt": "Instrumental emotional game lobby theme, a tranquil place between reality and imagination by the sea, 84 BPM. Nostalgic piano motif that is easy to remember, floating phrases over suspended and major seventh chords, bittersweet but hopeful. Warm analog-style electronic textures, a soft small string ensemble in long notes, subtle heartbeat-like rhythm with soft kick and light percussion, warm bass. Understated and elegant, no epic orchestra. Short intro, gentle steady flow, even dynamics, no climax, ends on a calm chord that leads back to the opening for seamless looping. Clear warm mix."
+    },
+    {
+      "key": "E",
+      "name": "Digital Sanctuary",
+      "summary": "架空のコンピューターの中にある、幻想的なデジタル世界",
+      "role": "起動演出と端末まわり",
+      "targetBpm": 100,
+      "concept": "創作用の架空のコンピューターの中にある、おだやかな場所をイメージしています。ガラスのような電子音の旋律にピアノが応え、小さな電子音が飾ります。",
+      "prompt": "Instrumental futuristic game lobby theme, a peaceful digital sanctuary inside an imaginary creative computer, 100 BPM. Memorable melodic motif played by delicate glassy electronic plucks and answered by soft piano. Crystalline synthesizers, airy pad harmonies, warm rounded bass, subtle future garage inspired percussion with soft shuffled hi-hats, gentle syncopation and light rimshots, tiny retro computer blips as ornaments. Refined, friendly technology with emotional warmth. Short intro, steady restrained energy, no drop, even dynamics, ends cleanly on the home chord for seamless looping. Clean airy mix."
+    },
+    {
+      "key": "L",
+      "name": "重ね分けの検証（A1）",
+      "role": "時間帯別アレンジの作り方の確認",
+      "reference": true,
+      "summary": "A1を楽器ごとの音（ステム）に分け、時間帯ごとに重ねる音を変えたものです。採用の候補ではありません。",
+      "concept": "同じ音源から作っているので、旋律とテンポは4つとも同じです。「切り替えても同じ位置から聴く」にチェックを入れて4つを切り替えると、時間帯が移るときの聞こえ方を確かめられます。音量の違いも聴くときは、「曲ごとの音量をそろえる」のチェックを外します。"
+    }
+  ],
+  "tracks": [
+    {
+      "id": "A1",
+      "direction": "A",
+      "title": "Ocean Atelier 1",
+      "sunoTitle": "Ocean Atelier (Playground Lobby A)",
+      "sunoStyle": "Game lobby theme, gentle 88 BPM pulse in a bright major key; instrumental, clear singable piano motif stated in the opening bars and recurring throughout, answered by soft glass bells over airy warm synth pads, rounded bass, brushed electronic percussion and soft shakers; clean spacious mix, soft highs, controlled low end, steady dynamics, short intro, ending cleanly on the home chord for seamless looping.",
+      "generatedAt": "2026-12-10T22:02:26+09:00",
+      "file": "A1_ocean-atelier.wav",
+      "download": {
+        "status": "取得済み",
+        "at": "2026-12-10T22:07+09:00",
+        "format": "WAV、48 kHz、16 bit、ステレオ",
+        "plan": "Pro"
+      },
+      "use": "比較試聴のみ（採用は未決定）",
+      "analysisNote": "推定テンポは約88 BPMで、指定した88 BPMと合っています。30秒ごとに測っても、ほぼ一定です。途中で音が小さくなる区間があります（2:10〜2:22に最大17 dB低下）。2:55ごろから終わりに向けて音が小さくなり、最後に1.8秒の無音があります。曲の終わりから頭へは、そのままではつながりません。途中を切り出すループの第一候補は1:01〜2:06（4拍子で約24小節、65秒）です。"
+    },
+    {
+      "id": "A2",
+      "direction": "A",
+      "title": "Ocean Atelier 2",
+      "sunoTitle": "Ocean Atelier (Playground Lobby A)",
+      "sunoStyle": "Game lobby theme, gentle 88 BPM pulse in a bright major key; clean spacious mix with soft highs and controlled low end; instrumental; clear singable piano motif stated in the short opening bars and returning throughout, answered by soft glass bells, airy warm synth pads, rounded bass, brushed electronic percussion and soft shakers; even dynamics, no build, clean home-chord loop ending.",
+      "generatedAt": "2026-12-10T22:02:26+09:00",
+      "file": "A2_ocean-atelier.wav",
+      "download": {
+        "status": "取得済み",
+        "at": "2026-12-10T22:09+09:00",
+        "format": "WAV、48 kHz、16 bit、ステレオ",
+        "plan": "Pro"
+      },
+      "use": "比較試聴のみ（採用は未決定）",
+      "analysisNote": "推定テンポは約89 BPMで、指定した88 BPMとほぼ合っています。30秒ごとに測っても、ほぼ一定です。途中の音量はほぼ一定です。2:53ごろから終わりに向けて音が小さくなり、最後に1.9秒の無音があります。曲の終わりから頭へは、そのままではつながりません。途中を切り出すループの第一候補は1:11〜2:16（4拍子で約24小節、65秒）です。"
+    },
+    {
+      "id": "B1",
+      "direction": "B",
+      "title": "Creative Days 1",
+      "sunoTitle": "Creative Days (Playground Lobby B)",
+      "sunoStyle": "Anime-style game music, electric piano lead doubled by bright marimba and glockenspiel over elegant jazzy seventh chords, rounded bouncy synth bass, soft kick, rimshots, shakers and gentle synth pad; clean warm mix, soft highs, even dynamics, resolving neatly to the home chord for seamless looping; light 108 BPM groove, instrumental.",
+      "generatedAt": "2026-12-10T22:04:11+09:00",
+      "file": "B1_creative-days.wav",
+      "download": {
+        "status": "取得済み",
+        "at": "2026-12-10T22:10+09:00",
+        "format": "WAV、48 kHz、16 bit、ステレオ",
+        "plan": "Pro"
+      },
+      "use": "比較試聴のみ（採用は未決定）",
+      "analysisNote": "推定テンポは約106 BPMで、指定した108 BPMとほぼ合っています。30秒ごとに測っても、ほぼ一定です。途中の音量はほぼ一定です。2:56ごろから終わりに向けて音が小さくなり、最後に1.8秒の無音があります。曲の終わりから頭へは、そのままではつながりません。途中を切り出すループの第一候補は1:19〜2:32（4拍子で約32小節、72秒）です。"
+    },
+    {
+      "id": "B2",
+      "direction": "B",
+      "title": "Creative Days 2",
+      "sunoTitle": "Creative Days (Playground Lobby B)",
+      "sunoStyle": "Anime-style game music, clean warm mix with soft highs and even dynamics; electric piano lead doubled by bright marimba and glockenspiel, elegant jazzy seventh chords, rounded bouncy synth bass, gentle synth pad, soft-kick drums with rimshots and shakers; 108 BPM light, steady groove, short intro and recurring hummable hook, restrained energy, clean home-chord ending for seamless looping; instrumental.",
+      "generatedAt": "2026-12-10T22:04:11+09:00",
+      "file": "B2_creative-days.wav",
+      "download": {
+        "status": "取得済み",
+        "at": "2026-12-10T22:09+09:00",
+        "format": "WAV、48 kHz、16 bit、ステレオ",
+        "plan": "Pro"
+      },
+      "use": "比較試聴のみ（採用は未決定）",
+      "analysisNote": "推定テンポは約108 BPMで、指定した108 BPMと合っています。30秒ごとに測っても、ほぼ一定です。途中の音量はほぼ一定です。2:53ごろから終わりに向けて音が小さくなり、最後に2.2秒の無音があります。曲の終わりから頭へは、そのままではつながりません。途中を切り出すループの第一候補は0:06〜2:28（4拍子で約64小節、142秒）です。"
+    },
+    {
+      "id": "C1",
+      "direction": "C",
+      "title": "Midnight Observatory 1",
+      "sunoTitle": "Midnight Observatory (Playground Lobby C)",
+      "sunoStyle": "Ambient, instrumental; felt piano carries a slow, clear recurring motif, with sparse crystalline bell and celesta notes, warm ambient synth pads, soft round bass, and a barely-there pulse. Long gentle reverb tails over a clear, uncluttered mix; 70 BPM, quiet and even, with a short intro and soft home-chord ending for seamless looping.",
+      "generatedAt": "2026-12-10T22:04:29+09:00",
+      "file": "C1_midnight-observatory.wav",
+      "download": {
+        "status": "取得済み",
+        "at": "2026-12-10T22:10+09:00",
+        "format": "WAV、48 kHz、16 bit、ステレオ",
+        "plan": "Pro"
+      },
+      "use": "比較試聴のみ（採用は未決定）",
+      "analysisNote": "推定テンポは約69 BPMで、指定した70 BPMとほぼ合っています。30秒ごとに測っても、ほぼ一定です。途中で音が小さくなる区間があります（0:46〜0:50に最大8 dB低下、1:40〜1:45に最大14 dB低下、2:20〜2:24に最大18 dB低下）。2:58ごろから終わりに向けて音が小さくなり、最後に0.6秒の無音があります。曲の終わりから頭へは、そのままではつながりません。途中を切り出すループの第一候補は0:42〜1:37（4拍子で約16小節、55秒）です。"
+    },
+    {
+      "id": "C2",
+      "direction": "C",
+      "title": "Midnight Observatory 2",
+      "sunoTitle": "Midnight Observatory (Playground Lobby C)",
+      "sunoStyle": "Ambient, instrumental; 70 BPM, unhurried and even; clear uncluttered mix with long gentle reverb tails and seamless loop ending; intimate felt piano carries a slow, memorable recurring motif, with sparse crystalline bell and celesta notes, warm ambient synth pads, soft round low bass, and a very light pulse; short intro, steady dynamics, soft home-chord ending.",
+      "generatedAt": "2026-12-10T22:04:29+09:00",
+      "file": "C2_midnight-observatory.wav",
+      "download": {
+        "status": "取得済み",
+        "at": "2026-12-10T22:11+09:00",
+        "format": "WAV、48 kHz、16 bit、ステレオ",
+        "plan": "Pro"
+      },
+      "use": "比較試聴のみ（採用は未決定）",
+      "analysisNote": "推定テンポの第一候補は約138 BPMですが、指定した70 BPMに合うのは別の候補の約69 BPMです（倍や半分の速さに読み違えやすい曲です）。30秒ごとに測っても、ほぼ一定です。途中で音が小さくなる区間があります（1:13〜1:17に最大10 dB低下、2:08〜2:11に最大8 dB低下、2:39〜2:42に最大10 dB低下）。2:56ごろから終わりに向けて音が小さくなり、最後に1.25秒の無音があります。曲の終わりから頭へは、そのままではつながりません。途中を切り出すループの第一候補は0:49〜1:44（4拍子で約16小節、56秒）です。"
+    },
+    {
+      "id": "D1",
+      "direction": "D",
+      "title": "Between the Worlds 1",
+      "sunoTitle": "Between the Worlds (Playground Lobby D)",
+      "sunoStyle": "Emotional game lobby theme; muted bass guitar plays rounded, gently pulsing figures beneath warm bass, with a nostalgic piano motif over suspended and major seventh chords, soft small string ensemble holding long notes, and warm analog-style electronic textures; 84 BPM heartbeat-like rhythm with soft kick and light percussion; instrumental; tape saturation warms the close piano and bass while keeping the strings clear; short intro, gentle steady flow, even dynamics, a bittersweet but hopeful final chord leading back to the opening for seamless looping, clear warm mix.",
+      "generatedAt": "2026-12-10T22:04:46+09:00",
+      "file": "D1_between-the-worlds.wav",
+      "download": {
+        "status": "取得済み",
+        "at": "2026-12-10T22:11+09:00",
+        "format": "WAV、48 kHz、16 bit、ステレオ",
+        "plan": "Pro"
+      },
+      "use": "比較試聴のみ（採用は未決定）",
+      "analysisNote": "推定テンポは約85 BPMで、指定した84 BPMとほぼ合っています。30秒ごとに測ると、84.4から85.3 BPMへと少しずつ速くなっています。途中の音量はほぼ一定です。2:56ごろから終わりに向けて音が小さくなり、最後に1.05秒の無音があります。曲の終わりから頭へは、そのままではつながりません。途中を切り出すループの第一候補は0:50〜2:27（4拍子で約34小節、96秒）です。"
+    },
+    {
+      "id": "D2",
+      "direction": "D",
+      "title": "Between the Worlds 2",
+      "sunoTitle": "Between the Worlds (Playground Lobby D)",
+      "sunoStyle": "Emotional ambient game lobby theme, 84 BPM with a subtle heartbeat-like pulse; instrumental; gentle analog synth drift behind a clear warm mix; soft kick drum and light percussion carry warm bass, nostalgic piano plays an easy-to-remember motif over suspended and major seventh chords, and a soft small string ensemble holds long notes; short intro, gentle steady flow, even dynamics, bittersweet but hopeful, ending on a calm chord that leads back to the opening.",
+      "generatedAt": "2026-12-10T22:04:46+09:00",
+      "file": "D2_between-the-worlds.wav",
+      "download": {
+        "status": "取得済み",
+        "at": "2026-12-10T22:12+09:00",
+        "format": "WAV、48 kHz、16 bit、ステレオ",
+        "plan": "Pro"
+      },
+      "use": "比較試聴のみ（採用は未決定）",
+      "analysisNote": "推定テンポは約85 BPMで、指定した84 BPMとほぼ合っています。30秒ごとに測ると、84.3から85.8 BPMへと少しずつ速くなっています。途中で音が小さくなる区間があります（2:29〜2:33に最大14 dB低下）。2:54ごろから終わりに向けて音が小さくなり、最後に2.45秒の無音があります。曲の終わりから頭へは、そのままではつながりません。途中を切り出すループの第一候補は0:32〜2:13（4拍子で約36小節、101秒）です。"
+    },
+    {
+      "id": "E1",
+      "direction": "E",
+      "title": "Digital Sanctuary 1",
+      "sunoTitle": "Digital Sanctuary (Playground Lobby E)",
+      "sunoStyle": "Futuristic game lobby theme, 100 BPM with gentle syncopation and steady restrained energy; clean airy mix, even dynamics, a short intro and a clean home-chord close for seamless looping. A memorable melodic motif moves through delicate glassy electronic plucks, answered by soft piano; crystalline synthesizers, airy pad harmonies, warm rounded bass and subtle future garage inspired percussion with soft shuffled hi-hats and light rimshots. Tiny retro computer blips ornament a peaceful, friendly, emotionally warm arrangement; instrumental.",
+      "generatedAt": "2026-12-10T22:05:03+09:00",
+      "file": "E1_digital-sanctuary.wav",
+      "download": {
+        "status": "取得済み",
+        "at": "2026-12-10T22:12+09:00",
+        "format": "WAV、48 kHz、16 bit、ステレオ",
+        "plan": "Pro"
+      },
+      "use": "比較試聴のみ（採用は未決定）",
+      "analysisNote": "推定テンポは約100 BPMで、指定した100 BPMと合っています。30秒ごとに測っても、ほぼ一定です。途中で音が小さくなる区間があります（1:35〜1:38に最大8 dB低下）。2:56ごろから終わりに向けて音が小さくなり、最後に2.0秒の無音があります。曲の終わりから頭へは、そのままではつながりません。途中を切り出すループの第一候補は1:06〜2:23（4拍子で約32小節、77秒）です。"
+    },
+    {
+      "id": "E2",
+      "direction": "E",
+      "title": "Digital Sanctuary 2",
+      "sunoTitle": "Digital Sanctuary (Playground Lobby E)",
+      "sunoStyle": "Game lobby theme, futuristic, peaceful and emotionally warm; a short intro reveals a memorable melodic motif on delicate glassy electronic plucks, answered by soft piano, with crystalline synthesizers, airy pad harmonies, warm rounded bass and tiny retro computer blips as ornaments. At 100 BPM, subtle future garage inspired percussion brings soft shuffled hi-hats, gentle syncopation and light rimshots; steady restrained energy, refined friendly texture, even dynamics and a clean airy mix, ending cleanly on the home chord for seamless looping; instrumental.",
+      "generatedAt": "2026-12-10T22:05:03+09:00",
+      "file": "E2_digital-sanctuary.wav",
+      "download": {
+        "status": "取得済み",
+        "at": "2026-12-10T22:13+09:00",
+        "format": "WAV、48 kHz、16 bit、ステレオ",
+        "plan": "Pro"
+      },
+      "use": "比較試聴のみ（採用は未決定）",
+      "analysisNote": "推定テンポは約100 BPMで、指定した100 BPMと合っています。30秒ごとに測っても、ほぼ一定です。途中の音量はほぼ一定です。2:57ごろから終わりに向けて音が小さくなり、最後に1.15秒の無音があります。曲の終わりから頭へは、そのままではつながりません。途中を切り出すループの第一候補は1:03〜2:34（4拍子で約38小節、91秒）です。"
+    },
+    {
+      "id": "L1",
+      "direction": "L",
+      "title": "朝の重ね方",
+      "file": "L1_a1-layers-morning.wav",
+      "source": "A1のステム（SunoのGet stems、Auto split）をFFmpegで重ねたもの",
+      "use": "作り方の確認用（採用の候補ではありません）",
+      "analysisNote": "キーボード、打楽器、シンセ、弦を重ねています。ドラムとベースは入れていません。ステムの分かれ方がきれいかどうか（ほかの楽器の音が混ざっていないか）は、聴いて確かめる必要があります。"
+    },
+    {
+      "id": "L2",
+      "direction": "L",
+      "title": "昼の重ね方",
+      "file": "L2_a1-layers-noon.wav",
+      "source": "A1のステム（SunoのGet stems、Auto split）をFFmpegで重ねたもの",
+      "use": "作り方の確認用（採用の候補ではありません）",
+      "analysisNote": "分けた7本のステムをすべて重ねています。元のA1に近い音です。ステムの分かれ方がきれいかどうか（ほかの楽器の音が混ざっていないか）は、聴いて確かめる必要があります。"
+    },
+    {
+      "id": "L3",
+      "direction": "L",
+      "title": "夕方の重ね方",
+      "file": "L3_a1-layers-evening.wav",
+      "source": "A1のステム（SunoのGet stems、Auto split）をFFmpegで重ねたもの",
+      "use": "作り方の確認用（採用の候補ではありません）",
+      "analysisNote": "キーボード、ベース、シンセ、弦を重ねています。ドラムと打楽器は入れていません。ステムの分かれ方がきれいかどうか（ほかの楽器の音が混ざっていないか）は、聴いて確かめる必要があります。"
+    },
+    {
+      "id": "L4",
+      "direction": "L",
+      "title": "夜の重ね方",
+      "file": "L4_a1-layers-night.wav",
+      "source": "A1のステム（SunoのGet stems、Auto split）をFFmpegで重ねたもの",
+      "use": "作り方の確認用（採用の候補ではありません）",
+      "analysisNote": "キーボード、シンセ、弦だけを重ね、高い音を削り（2.6 kHzから上を弱め）、音量を2 dB下げています。ステムの分かれ方がきれいかどうか（ほかの楽器の音が混ざっていないか）は、聴いて確かめる必要があります。"
+    }
+  ]
+}
