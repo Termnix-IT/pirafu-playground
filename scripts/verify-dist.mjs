@@ -114,6 +114,19 @@ async function verifyDist() {
     assert(built.length === 1, `ロビーのナビアイコンが配信物に1つずつありません: ${file}`);
     lobbyIcons.set(built[0], bytes);
   }
+  // The lobby's music is bundled the same way: the tracks its list names (bgm/tracks.json), and no other file.
+  const bgmDirectory = path.join(root, 'prototypes/playground-lobby/bgm');
+  const bgmList = JSON.parse(await fs.readFile(path.join(bgmDirectory, 'tracks.json'), 'utf8'));
+  const bgmIds = bgmList.groups.flatMap((group) => group.tracks);
+  assert(bgmIds.every((id) => /^[a-z]+(?:-[a-z]+)*-[1-9]$/.test(id)) && new Set(bgmIds).size === bgmIds.length, 'ロビーのBGMの一覧に、形式の違うIDか重複があります');
+  assert(bgmIds.includes(bgmList.default), `ロビーのBGMの既定の曲が一覧にありません: ${bgmList.default}`);
+  assert.deepEqual(await walk(bgmDirectory), [...bgmIds.map((id) => `${id}.mp3`), 'tracks.json'].sort(), 'ロビーのBGMのフォルダにあるファイルが、一覧の曲と一致しません');
+  const lobbyBgm = new Map();
+  for (const id of bgmIds) {
+    const built = files.filter((name) => new RegExp(`^lobby/assets/${id}-[\\w-]+\\.mp3$`).test(name));
+    assert(built.length === 1, `ロビーのBGMが配信物に1つずつありません: ${id}.mp3`);
+    lobbyBgm.set(built[0], await fs.readFile(path.join(bgmDirectory, `${id}.mp3`)));
+  }
   for (const kind of ['js', 'css']) {
     assert(files.some((name) => new RegExp(`^lobby/assets/[^/]+\\.${kind}$`).test(name)), `ロビーの${kind.toUpperCase()}成果物がありません`);
   }
@@ -122,10 +135,10 @@ async function verifyDist() {
     const permitted = name === 'index.html' || name === '_headers' || siteAssets.includes(name)
       || /^assets\/[^/]+\.(?:js|css|woff2)$/.test(name) || expectedMedia.has(name)
       || lobbyFixed.includes(name) || lobbySpace.has(name) || lobbyMedia.has(name)
-      || /^lobby\/assets\/[^/]+\.(?:js|css|woff2)$/.test(name) || lobbyTopics.has(name) || lobbyIcons.has(name);
+      || /^lobby\/assets\/[^/]+\.(?:js|css|woff2)$/.test(name) || lobbyTopics.has(name) || lobbyIcons.has(name) || lobbyBgm.has(name);
     assert(permitted, `許可していない配信ファイルです: ${name}`);
     const bytes = await fs.readFile(path.join(dist, name));
-    const exact = expectedMedia.get(name) ?? lobbySpace.get(name) ?? lobbyMedia.get(name) ?? lobbyIcons.get(name);
+    const exact = expectedMedia.get(name) ?? lobbySpace.get(name) ?? lobbyMedia.get(name) ?? lobbyIcons.get(name) ?? lobbyBgm.get(name);
     if (exact) {
       assert(bytes.equals(exact), `配信ファイルが検証済みの内容と一致しません: ${name}`);
       continue;

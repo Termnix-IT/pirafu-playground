@@ -41,8 +41,9 @@ const view = { time: 'noon', screen: 'lobby' }
 function lobbySrc(intro = 'off') {
   const time = TIMES.find((t) => t.key === view.time), screen = SCREENS.find((s) => s.key === view.screen)
   const base = saved.lobbyUrl.replace(/[?#].*$/, '')
-  // the whole intro plays only on the way into the lobby itself, so it is asked for without a route
-  return intro === 'off' ? `${base}?intro=off&t=${time.hour}${screen.query ?? ''}${screen.hash}` : `${base}?intro=${intro}&t=${time.hour}`
+  // the whole intro plays only on the way into the lobby itself, so it is asked for without a route.
+  // (bgm=off: the lobby's own music stays silent under the track that is being listened to here)
+  return intro === 'off' ? `${base}?bgm=off&intro=off&t=${time.hour}${screen.query ?? ''}${screen.hash}` : `${base}?bgm=off&intro=${intro}&t=${time.hour}`
 }
 function showLobby(intro) {
   $('lobby').src = lobbySrc(intro)   // a change of the route alone does not reload the frame

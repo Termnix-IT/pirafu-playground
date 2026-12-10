@@ -7,16 +7,19 @@
 //
 // Where each piece of state lives:
 //   URL (shareable)            the open area and work
-//   localStorage (kept)        settings: scene, time of day, display mode, quality, UI background, motion
+//   localStorage (kept)        settings: scene, time of day, display mode, quality, UI background, motion, and the
+//                              music (on or off, the track, the level)
 //   sessionStorage (this tab)  the topic on show, whether its turning is paused, the quality the automatic choice settled on
 //   memory (this page)         the camera, the loaded 3D space, whether the UI is hidden
 //
 // For checking screens the query accepts  ?t=<hour 0-24>  ?scene=sky|cloud|water  ?quality=<level>  ?ui=hidden
-// and overrides the saved settings;  ?debug  exposes the renderer;  ?shoot  is used by scripts/render-stills.mjs.
+// ?bgm=off  and overrides the saved settings;  ?debug  exposes the renderer;  ?shoot  is used by scripts/render-stills.mjs.
 import '@fontsource/sora/400.css'
 import '@fontsource/sora/500.css'
 import '@fontsource/sora/600.css'
 import './style.css'
+import BGM from '../bgm/tracks.json'
+import { createBgm } from './bgm.js'
 import { frame, redrawFrames } from './frame.js'
 import { icon, MARK } from './icons.js'
 import { intro } from './intro.js'
@@ -73,6 +76,10 @@ const QUALITIES = [
   { key: 'low', label: '軽量', about: '映り込みを粗くし、屈折と光のにじみを省きます。' },
   { key: 'still', label: '静止画', about: '3Dを動かさず、同じ構図の画像を背景にします。' },
 ]
+// The music. bgm/tracks.json names the tracks in the groups the settings show them in: two takes of each of five
+// pieces. Their files are made by scripts/bgm.mjs and bundled from bgm/.
+const TUNES = import.meta.glob('../bgm/*.mp3', { eager: true, query: '?url', import: 'default' })
+const TRACKS = BGM.groups.flatMap((g) => g.tracks.map((id, i) => ({ id, title: `${g.name} ${i + 1}` })))
 // The portal: the list of works, and the page of each work with its whole description, pictures and tags.
 // Published under /lobby/ it is the top of the same site; served on its own it is the public one.
 const PORTAL = BASE_URL === '/lobby/' ? '/' : 'https://pirafu2411.pages.dev/'
@@ -84,15 +91,18 @@ const LINKS = [
 
 // ------------------------------------------------------------------ settings
 const STORE = 'pirafu-lobby-prefs'
-const prefs = { scene: 'sky', time: 'auto', view: 'auto', quality: 'auto', opaque: false, motion: 'system' }
+const prefs = { scene: 'sky', time: 'auto', view: 'auto', quality: 'auto', opaque: false, motion: 'system', bgm: 'off', track: BGM.default, volume: 60 }
 try { Object.assign(prefs, JSON.parse(localStorage.getItem(STORE) ?? '{}')) } catch { /* storage may be unavailable */ }
 if (!QUALITIES.some((q) => q.key === prefs.quality)) prefs.quality = 'auto'
+if (!TRACKS.some((t) => t.id === prefs.track)) prefs.track = BGM.default
+prefs.volume = Number.isFinite(+prefs.volume) ? Math.min(100, Math.max(0, +prefs.volume)) : 60
 const query = new URLSearchParams(location.search)
 const shoot = query.has('shoot')
 let fixedHour = query.has('t') && Number.isFinite(+query.get('t')) ? +query.get('t') : null
 if (SCENES.some((s) => s.key === query.get('scene'))) prefs.scene = query.get('scene')
 if (QUALITIES.some((q) => q.key === query.get('quality'))) prefs.quality = query.get('quality')
 if (shoot) { prefs.quality = 'high'; prefs.view = 'room'; root.dataset.shoot = '' }
+if (prefs.bgm !== 'on' || query.get('bgm') === 'off' || shoot) prefs.bgm = 'off'
 function save() { store('localStorage', STORE, JSON.stringify(prefs)) }
 
 const systemReduced = matchMedia('(prefers-reduced-motion: reduce)')
@@ -128,6 +138,44 @@ function tickBar() {
     $('barSky').innerHTML = `${icon(scene.key === 'sky' && phase.key === 'night' ? 'moon' : scene.key, 17)}<span class="sr">窓の外：</span><span>${scene.label}</span><span class="bar-phase">${phase.label}</span>`
   }
 }
+
+// ------------------------------------------------------------------ music
+// Off until the visitor turns it on, with the switch of the title bar or in the settings. The switch says by its
+// picture whether the music is on; the settings also say what is happening to it, in a line that is never empty,
+// so that nothing under it moves when the music starts or stops. The two states that ask something of the visitor
+// (the music waits for a press, a track could not be read) are set apart by a frame and a picture.
+const BGM_TEXT = { off: 'オンにするか曲を選ぶと、BGMが流れます。', waiting: '画面のどこかを押すと、BGMが流れます。', loading: '曲を読み込んでいます。', failed: '曲を読み込めませんでした。' }
+const BGM_MARK = { waiting: 'play', failed: 'alert' }
+const bgm = createBgm({
+  urlOf: (id) => TUNES[`../bgm/${id}.mp3`],
+  titleOf: (id) => TRACKS.find((t) => t.id === id).title,
+  // a track that cannot be played leaves the music off (not kept: the next visit tries again)
+  onState(state) { if (state === 'failed') prefs.bgm = 'off'; showBgm() },
+  onToggle(on) { prefs.bgm = on ? 'on' : 'off'; save(); applyBgm(true) },
+})
+function applyBgm(byHand) {
+  bgm.set({ on: prefs.bgm === 'on', track: prefs.track, volume: prefs.volume / 100 }, byHand)
+  showBgm()
+}
+function showBgm() {
+  const on = prefs.bgm === 'on', state = bgm.state(), button = $('barBgm')
+  root.dataset.bgm = state
+  if (button.getAttribute('aria-pressed') !== String(on) || !button.firstChild) {
+    button.setAttribute('aria-pressed', on)
+    button.title = on ? 'BGMを止める' : 'BGMを流す'
+    button.innerHTML = `${icon(on ? 'sound' : 'mute', 18)}<span>BGM</span>`
+  }
+  const form = $('settings')
+  if (!form) return
+  form.elements.bgm.value = prefs.bgm
+  form.elements.track.value = prefs.track
+  const now = $('bgmNow'), text = state === 'playing' ? `「${TRACKS.find((t) => t.id === prefs.track).title}」を流しています。` : BGM_TEXT[state]
+  if (now.dataset.state === state && now.textContent === text) return   // said already: a status that is written again is read out again
+  now.dataset.state = state
+  now.textContent = text
+  if (BGM_MARK[state]) now.insertAdjacentHTML('afterbegin', icon(BGM_MARK[state], 14))
+}
+$('barBgm').addEventListener('click', () => { prefs.bgm = prefs.bgm === 'on' ? 'off' : 'on'; save(); applyBgm(true) })
 
 // ------------------------------------------------------------------ lobby: latest topics and the latest update
 const topics = createTopics({ host: $('topics'), topics: DATA.topics ?? [], baseUrl: BASE_URL, reduced })
@@ -259,7 +307,7 @@ function updatesSheet(page) {
   for (const u of DATA.updates) months.set(u.date.slice(0, 7), [...(months.get(u.date.slice(0, 7)) ?? []), u])
   return `${sheetHead(page)}<div class="sheet-body">${[...months].map(([m, list]) => `<section class="upd-month"><h3>${+m.slice(0, 4)}年${+m.slice(5)}月</h3><ol class="upd-list">${list.map(updateRow).join('')}</ol></section>`).join('')}</div>`
 }
-// The settings are split over three tabs; where a setting is something to look at, its choices are pictures.
+// The settings are split over four tabs; where a setting is something to look at, its choices are pictures.
 const VIEWS = [{ key: 'auto', label: '自動' }, { key: 'room', label: '3D空間' }, { key: 'sky', label: '空だけ' }]
 const TIME_ICON = { auto: 'clock', morning: 'rise', noon: 'sky', evening: 'set', night: 'moon' }
 const TIME_PHASE = { morning: 'morning', noon: 'day', evening: 'evening', night: 'night' }
@@ -287,10 +335,17 @@ function settingsSheet(page) {
   const opaque = field('opaque', 'UIの背景', [{ key: 'off', label: '半透明' }, { key: 'on', label: '不透明' }], prefs.opaque ? 'on' : 'off', { note: '<p class="hint">文字が読みにくいときは「不透明」にしてください。</p>' })
   const motion = field('motion', '動き', [{ key: 'system', label: '端末の設定に合わせる' }, { key: 'reduce', label: '減らす' }], prefs.motion, { note: '<p class="hint">「減らす」は、カメラや札の動きと、最新トピックの自動切り替えを止めます。</p>' })
   const hide = `<div class="fld"><p class="fld-label">UI非表示</p><div><button class="btn" type="button" id="hideUi">UIを隠して眺める</button><p class="hint">Escキーか、右下の「UIを表示」で戻せます。</p></div></div>`
+  // the music: on or off, how loud, and which track. Each piece is a row with its two takes; a take is named in
+  // full for assistive technology ("Ocean Atelier 1"), and choosing one plays it
+  const sound = field('bgm', 'BGM', [{ key: 'off', label: 'オフ' }, { key: 'on', label: 'オン' }], prefs.bgm, { note: '<p class="hint now" id="bgmNow" role="status"></p>' })
+  const volume = `<div class="fld"><label class="fld-label" for="bgmVolume">音量</label><div><input class="vol" type="range" id="bgmVolume" name="volume" min="0" max="100" step="5" value="${prefs.volume}"></div></div>`
+  const tracks = `<fieldset class="fld" data-field="track"><legend>曲</legend><ul class="songs">${BGM.groups.map((g) => `<li><p class="song"><b lang="en">${esc(g.name)}</b><span>${esc(g.caption)}</span></p>
+      <div class="seg takes">${g.tracks.map((id, i) => `<label><input type="radio" name="track" value="${esc(id)}" aria-label="${esc(g.name)} ${i + 1}"${id === prefs.track ? ' checked' : ''}><span>${i + 1}</span></label>`).join('')}</div></li>`).join('')}</ul></fieldset>`
   const groups = [
     { key: 'look', label: '景色・時間', body: scene + time },
     { key: 'draw', label: '表示・画質', body: view + quality },
     { key: 'feel', label: '画面・動き', body: opaque + motion + hide },
+    { key: 'sound', label: '音楽', body: sound + volume + tracks },
   ]
   return `${sheetHead(page)}
     <div class="tabs" role="tablist" aria-label="設定の分類">${groups.map((g) => `<button type="button" role="tab" id="tab-${g.key}" aria-controls="panel-${g.key}" aria-selected="${g.key === settingsTab}"${g.key === settingsTab ? '' : ' tabindex="-1"'}><span>${g.label}</span></button>`).join('')}</div>
@@ -381,7 +436,9 @@ function bindSettings() {
   $('settings').addEventListener('change', (e) => {
     const { name, value } = e.target
     if (name === 'opaque') prefs.opaque = value === 'on'
+    else if (name === 'volume') prefs.volume = +value
     else if (name in prefs) prefs[name] = value
+    if (name === 'track') prefs.bgm = 'on'   // a track that is chosen is played
     save(); applyPrefs(name)
     if (name === 'quality') {
       for (const row of $('qualityAbout').children) row.classList.toggle('is-on', row.dataset.q === value)
@@ -390,6 +447,17 @@ function bindSettings() {
     settingsStatus()
   })
   $('hideUi').addEventListener('click', () => setUiHidden(true))
+  // the track that is chosen already says nothing when it is pressed again: pressed while the music is off, it starts it,
+  // as every other track does
+  $('settings').addEventListener('click', (e) => {
+    if (e.target.name !== 'track' || e.target.value !== prefs.track || prefs.bgm === 'on') return
+    prefs.bgm = 'on'; save(); applyBgm(true)
+  })
+  // the level follows the slider while it moves (it is kept once it is let go), and the slider is filled up to its knob
+  const fill = () => $('bgmVolume').style.setProperty('--v', `${$('bgmVolume').value}%`)
+  $('bgmVolume').addEventListener('input', () => { prefs.volume = +$('bgmVolume').value; fill(); applyBgm(true) })
+  fill()
+  showBgm()
   showLevel()
   settingsStatus()
   // what a level does can be read before choosing it: under the pointer, or on the way through with the keyboard
@@ -445,6 +513,7 @@ function applyPrefs(changed) {
   if (!changed || changed === 'scene') { stage?.setScene(SCENES.findIndex((s) => s.key === prefs.scene), !changed); syncBackdrop() }
   if (!changed || changed === 'view' || changed === 'quality') applySpace()
   if (changed === 'time') stage?.wake()
+  if (['bgm', 'track', 'volume'].includes(changed)) applyBgm(true)
 }
 
 // ------------------------------------------------------------------ hiding the UI
@@ -623,6 +692,7 @@ tickBar()
 if (prefs.opaque) root.dataset.opaque = ''
 if (reduced()) root.dataset.motion = 'reduce'
 root.dataset.scene = prefs.scene
+applyBgm(false)
 setInterval(tickBar, 1000)
 narrow.addEventListener('change', () => { redrawFrames(); if (prefs.view === 'auto') applySpace(); syncStage() })
 systemReduced.addEventListener('change', () => applyPrefs('motion'))

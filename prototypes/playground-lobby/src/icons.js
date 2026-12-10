@@ -1,6 +1,6 @@
 // Line icons drawn for the lobby. Square caps and mitred joins keep them as sharp as the slabs they sit on.
 // (The entries of the dock have pictures of their own: src/nav-icons.)
-// Every icon is decorative: the text beside it carries the meaning.
+// Every icon is decorative: the text beside it, or the name and the state of its button, carries the meaning.
 const PATHS = {
   sky: '<path d="M8.4 12a3.6 3.6 0 1 0 7.2 0 3.6 3.6 0 1 0-7.2 0zM12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6L18 18M18 6l-1.4 1.4M7.4 16.6L6 18"/>',
   moon: '<path d="M19.5 14.2A7.8 7.8 0 0 1 9.8 4.5a7.8 7.8 0 1 0 9.7 9.7z"/>',
@@ -17,6 +17,11 @@ const PATHS = {
   retry: '<path d="M5.5 12a6.5 6.5 0 1 0 2-4.7M5.5 5v3.5H9"/>',
   prev: '<path d="M14 6.5L8.5 12l5.5 5.5"/>',
   next: '<path d="M10 6.5l5.5 5.5-5.5 5.5"/>',
+  // the music: a speaker that sounds, and one that is crossed out
+  sound: '<path d="M4.5 9.5h3l4.5-4v13l-4.5-4h-3zM15.2 9.4a3.7 3.7 0 0 1 0 5.2M17.8 6.9a7.2 7.2 0 0 1 0 10.2"/>',
+  mute: '<path d="M4.5 9.5h3l4.5-4v13l-4.5-4h-3zM15.5 9.5l5 5M20.5 9.5l-5 5"/>',
+  // something that did not work
+  alert: '<path d="M12 4.5l8.5 14.5h-17zM12 10.5v4M12 16.6v.3"/>',
 }
 
 export function icon(name, size = 20) {

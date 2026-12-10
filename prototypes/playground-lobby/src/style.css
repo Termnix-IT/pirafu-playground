@@ -68,7 +68,7 @@ h1, h2, h3, p, dl, dd { margin: 0 }
    follows the corners of what it rings, and it is not what marks the current choice (that is a fill or a frame, never this ring).
    Where an element is cut by clip-path or sits inside a scrolling box, the ring is drawn inside its edge. */
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; box-shadow: 0 0 0 2px var(--focus-halo), 0 0 0 6px var(--focus-halo) }
-:is(.close-x, .tabs button, .tp-slide, .tp-bar button):focus-visible, .dock-list a:focus-visible::before { outline-offset: -4px; box-shadow: inset 0 0 0 2px var(--focus-halo), inset 0 0 0 6px var(--focus-halo) }
+:is(.close-x, .tabs button, .tp-slide, .tp-bar button, .bar-bgm, .vol):focus-visible, .dock-list a:focus-visible::before { outline-offset: -4px; box-shadow: inset 0 0 0 2px var(--focus-halo), inset 0 0 0 6px var(--focus-halo) }
 :is(.seg, .meter) input:focus-visible + * { outline: 2px solid var(--focus); outline-offset: -4px; box-shadow: inset 0 0 0 2px var(--focus-halo), inset 0 0 0 6px var(--focus-halo) }
 .tiles input:focus-visible + * { outline: 2px solid var(--focus); outline-offset: 2px; box-shadow: 0 0 0 2px var(--focus-halo), 0 0 0 6px var(--focus-halo) }
 @media (forced-colors: active) {
@@ -112,6 +112,18 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 .bar-time { font-size: var(--t-sm); font-weight: 500; letter-spacing: var(--ls-fig); color: var(--ink-2) }
 .bar-sky { display: flex; align-items: center; gap: 6px; padding-left: 14px; border-left: 1px solid var(--line); font: 500 var(--t-md)/1 var(--font-body) }
 .bar-phase { padding-left: 7px; border-left: 1px solid var(--line); color: var(--ink-2) }
+/* the switch of the music, the one thing in the bar that is pressed: a key with a hairline round it, which sets it
+   apart from the clock and the sky beside it (the button itself is as tall as the bar, so that it is easy to hit).
+   Its picture is a speaker that sounds or one that is crossed out, so that on and off are told by shape; on, the
+   picture, the name and the hairline are ivory, as everything that is chosen is */
+.bar-bgm { position: relative; z-index: 0; display: flex; align-items: center; gap: 6px; height: var(--bar-h); margin: 0 -8px 0 -4px; padding: 0 12px; font: 500 var(--t-xs)/1 var(--font-display); letter-spacing: var(--ls-ui); color: var(--ink-2); transition: color .15s }
+.bar-bgm::before { content: ""; position: absolute; z-index: -1; inset: 6px 2px; border: 1px solid var(--line-strong); border-radius: 8px; transition: background-color .15s, border-color .15s }
+.bar-bgm:hover { color: var(--ink) }
+.bar-bgm:hover::before { background: var(--wash) }
+.bar-bgm:active::before { background: var(--wash-2) }
+.bar-bgm[aria-pressed="true"] { color: var(--paper) }
+.bar-bgm[aria-pressed="true"]::before { border-color: var(--paper-low) }
+.bar-bgm:focus-visible::before { border-color: transparent }
 /* loading shows as a hairline under the bar: as wide as the bytes received when their total is known, a sweep otherwise */
 .bar::after { content: ""; position: absolute; left: 0; bottom: -1px; width: 30%; height: 1px; background: var(--accent); opacity: 0; transform-origin: left }
 :root[data-space="loading"] .bar::after { opacity: 1; animation: sweep 1.6s linear infinite }
@@ -341,9 +353,9 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 /* on a wide screen with the room on, the terminal beside the sheet shows the key visual; the sheet does not repeat it */
 @media (min-width: 701px) { :root[data-space="ready"][data-mode="room"] .work-visual { display: none } }
 
-/* settings: three tabs, with pictures where the setting is something to look at */
+/* settings: four tabs, each as wide as its name asks, with pictures where the setting is something to look at */
 .tabs { flex: none; display: flex; gap: 4px; margin-left: var(--inset); padding: 7px max(20px, env(safe-area-inset-right, 0px)) 0 24px; border-radius: 14px 0 0 0; background: linear-gradient(rgb(var(--ui-deep) / .5), rgb(var(--ui-deep) / .5)), rgb(var(--ui) / .96) }
-.tabs button { position: relative; flex: 1; min-height: 44px; border-radius: 11px 11px 0 0; padding: 0 6px; font-size: var(--t-sm); font-weight: 700; letter-spacing: var(--ls-ui); color: var(--ink-3); white-space: nowrap; transition: background-color .15s, color .15s }
+.tabs button { position: relative; flex: 1 1 auto; min-height: 44px; border-radius: 11px 11px 0 0; padding: 0 6px; font-size: var(--t-sm); font-weight: 700; letter-spacing: var(--ls-ui); color: var(--ink-3); white-space: nowrap; transition: background-color .15s, color .15s }
 .tabs button > span { display: inline-block; transition: transform .14s var(--ease) }
 .tabs button:hover { background: var(--wash); color: var(--ink) }
 .tabs button:active > span { transform: translateY(1px) }
@@ -371,6 +383,11 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 .fld .hint.desc { margin-top: 8px; padding: 6px 10px; border-radius: 8px; background: var(--wash); outline: 1px solid transparent; outline-offset: -1px }
 .desc b { margin-right: 9px; color: var(--ink) }
 .fld .hint.desc.is-preview { background: none; outline: 1px dashed var(--line-strong) }
+/* what the music is doing: a plain line while there is nothing to do; framed, with a picture before it, when the
+   music waits for a press or a track could not be read. Its height is the same in every state */
+.fld .hint.now { display: flex; align-items: center; gap: 6px; margin-top: 2px; padding: 3px 0; border-radius: 8px; outline: 1px solid transparent; outline-offset: -1px }
+.fld .hint.now:is([data-state="waiting"], [data-state="failed"]) { padding: 3px 10px; background: var(--wash); outline-color: var(--line-strong); color: var(--ink) }
+.now .icon { flex: none }
 .info { clear: both; margin-top: 4px }
 .info summary { display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 40px; padding: 0 12px; border-radius: 10px; background: var(--well); font-size: var(--t-xs); cursor: pointer; list-style: none; transition: background-color .15s }
 .info summary::-webkit-details-marker { display: none }
@@ -430,6 +447,29 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 .seg input:checked + span, .seg label:hover input:checked + span { background: var(--paper); color: var(--paper-ink) }
 .fld:disabled .seg label:hover input:not(:checked) + span { background: none; color: var(--ink-2) }
 #qualityNow:empty { display: none }
+/* the music. Its level is a rail that is filled, in ivory, up to its knob (main.js sets --v). */
+.vol { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 36px; margin: 0; border-radius: 10px; background: none; cursor: pointer }
+.vol::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: linear-gradient(var(--paper), var(--paper)) 0 0 / var(--v, 0%) 100% no-repeat var(--well) }
+.vol::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -7px; border-radius: 50%; background: var(--paper); transition: transform .14s var(--ease) }
+.vol::-moz-range-track { height: 8px; border-radius: 4px; background: var(--well) }
+.vol::-moz-range-progress { height: 8px; border-radius: 4px; background: var(--paper) }
+.vol::-moz-range-thumb { box-sizing: border-box; width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--paper) }
+.vol:hover::-webkit-slider-thumb { transform: scale(1.12) }
+.vol:active::-webkit-slider-thumb { transform: scale(.94) }
+/* the tracks: a row to a piece, its name and what it pictures on the left, its two takes on the right. The piece
+   whose take is chosen has its name in ivory. */
+.songs { clear: both; list-style: none; margin: -4px 0; padding: 0 }
+/* a row reaches a little past its text on both sides, so that the face of the chosen row has room round it while
+   the names stay in line with the labels above */
+.songs li { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 -10px; padding: 4px 10px; border-radius: 13px }
+.songs li:has(input:checked) { background: var(--wash) }
+.song { display: flex; flex-direction: column; gap: 4px; min-width: 0 }
+.song b { font: 600 var(--t-lg)/1.25 var(--font-display); letter-spacing: var(--ls-ui) }
+.song span { font-size: var(--t-xs); line-height: 1.4; color: var(--ink-2) }
+.songs li:has(input:checked) .song b { color: var(--paper) }
+.fld .takes { flex: none; width: auto }
+.fld .takes label { flex: none }
+.takes span { box-sizing: border-box; min-width: 46px; padding: 0; font: 600 var(--t-md)/1 var(--font-display) }
 /* what each quality level does: the chosen one is read first, the rest stay in reach */
 .about { margin-top: 4px }
 .about div { display: grid; grid-template-columns: 58px 1fr; gap: 10px; padding: 3px 0; font-size: var(--t-xs); line-height: 1.75; color: var(--ink-3) }
@@ -513,6 +553,11 @@ h1, h2, h3, p, dl, dd { margin: 0 }
   .bar-sub, .bar-date { display: none }
   .bar-env { gap: 10px }
   .bar-sky { padding-left: 10px; font-size: var(--t-sm) }
+  /* the switch of the music is its picture alone, as wide as a finger */
+  .bar-bgm { justify-content: center; width: 44px; margin: 0 -8px; padding: 0 }
+  .bar-bgm::before { inset: 7px 5px }
+  .bar-bgm > span { display: none }
+  .vol { height: 44px }
   .lobby { bottom: calc(var(--dock-h) + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; padding-bottom: 16px }
   .topics, .updates { position: relative; top: auto }
   .topics { left: 0; box-sizing: border-box; width: 100%; padding: 0 max(14px, env(safe-area-inset-right, 0px)) 0 max(14px, env(safe-area-inset-left, 0px)) }
@@ -559,7 +604,17 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 }
 @media (hover: none) { .close-x { width: 46px; min-height: 44px; padding: 0; justify-content: center } .close-x kbd { display: none } }
 @media (max-width: 430px) { .dock-list a { font-size: 10px } }
-@media (max-width: 379px) { .bar-phase { display: none } .dock-list a { font-size: 9.5px; letter-spacing: -.02em } }
+@media (max-width: 379px) { .bar-phase { display: none } .dock-list a { font-size: 9.5px; letter-spacing: -.02em } .tabs button { padding: 0 2px; letter-spacing: 0 } }
+/* on the narrowest phones the bar closes up, so that the name still stands whole beside the switch of the music */
+@media (max-width: 359px) {
+  .bar { gap: 6px; padding-left: max(10px, env(safe-area-inset-left, 0px)); padding-right: max(10px, env(safe-area-inset-right, 0px)) }
+  .bar-brand { gap: 6px; font-size: var(--t-sm) }
+  .bar-env { gap: 6px }
+  .bar-sky { padding-left: 0; border-left: 0 }
+  .bar-bgm { margin: 0 -8px 0 -6px }
+  /* the short tab is still as wide as a finger */
+  .tabs button { min-width: 44px }
+}
 /* on a phone the entries stand shoulder to shoulder: the arrow of a link that leaves the site is smaller, and the name
    moves aside by half of it, so that name and arrow sit in the middle of their entry together */
 @media (max-width: 700px) {
