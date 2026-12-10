@@ -6,5 +6,16 @@
     { "name": "Midnight Observatory", "caption": "星空の下の観測所", "tracks": ["midnight-observatory-1", "midnight-observatory-2"] },
     { "name": "Between the Worlds", "caption": "現実と想像のあいだの海辺", "tracks": ["between-the-worlds-1", "between-the-worlds-2"] },
     { "name": "Digital Sanctuary", "caption": "コンピューターの中の静かな場所", "tracks": ["digital-sanctuary-1", "digital-sanctuary-2"] }
-  ]
+  ],
+  "loops": {
+    "ocean-atelier-1": { "start": 52.8121, "end": 96.428, "fade": 0.08 },
+    "ocean-atelier-2": { "start": 28.1585, "end": 136.02, "fade": 0.08 },
+    "creative-days-1": { "start": 21.8415, "end": 148.684, "fade": 0.08 },
+    "creative-days-2": { "start": 45.7583, "end": 125.756, "fade": 0.04 },
+    "midnight-observatory-2": { "start": 66.7983, "end": 122.444, "fade": 0.04 },
+    "between-the-worlds-1": { "start": 43.5711, "end": 134.0147, "fade": 0.08 },
+    "between-the-worlds-2": { "start": 74.6367, "end": 141.9587, "fade": 0.04 },
+    "digital-sanctuary-1": { "start": 24.2333, "end": 148.9987, "fade": 0.16 },
+    "digital-sanctuary-2": { "start": 38.7757, "end": 163.5747, "fade": 0.04 }
+  }
 }

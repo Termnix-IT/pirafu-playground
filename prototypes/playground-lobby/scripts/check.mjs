@@ -1,8 +1,9 @@
 // Drives the lobby the way a visitor would and reports what holds: loading that never blocks, the topics
-// carousel, routes, keyboard, settings, the music, the still-image mode, the terminals of the 3D room (by pointer
-// and by keyboard), and what a phone downloads.
+// carousel, routes, keyboard, settings, the music and the seam of its loops, the still-image mode, the terminals of
+// the 3D room (by pointer and by keyboard), and what a phone downloads.
 // Start the dev server first (npm run dev), then:  node scripts/check.mjs [--url http://127.0.0.1:5175/] [--only pc|tablet|phone|intro]
 // Exits with 1 if any check fails. Do not edit sources while it runs.
+import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -298,6 +299,75 @@ if (!only || only === 'pc') {
   await page.goto(`${url}?intro=off&bgm=off#/`)
   await settled(page)
   check('music: a checking URL can keep it silent', await music() === 'off' && await lit() === 'false')
+  await clearPrefs(page)
+
+  // The music goes round without a seam. A track is played from memory, and goes back from the end of its loop to
+  // its start (bgm/tracks.json). ?bgm=seam makes it begin 8 seconds before that, so that the jump comes soon.
+  const loops = JSON.parse(await readFile(path.join(here, '..', 'bgm', 'tracks.json'), 'utf8')).loops
+  const probe = () => page.evaluate(() => window.__lobby.bgm.probe())
+  const opening = loops['ocean-atelier-1']
+  await page.goto(`${url}?intro=off&bgm=seam#/`)
+  await settled(page)
+  const fetched = tunes.length
+  await page.click('#barBgm')
+  await sounding()
+  const begun = await probe()
+  const frames = (seconds) => seconds * begun.sampleRate
+  check('loop: the track is played from memory, between the two moments of its loop, each on a whole sample',
+    begun.held === 'ocean-atelier-1' && begun.voice?.loop === true && Math.abs(begun.voice.loopStart - opening.start) < 1 / begun.sampleRate && Math.abs(begun.voice.loopEnd - opening.end) < 1 / begun.sampleRate
+    && [begun.voice.loopStart, begun.voice.loopEnd].every((t) => Math.abs(frames(t) - Math.round(frames(t))) < 1e-6), JSON.stringify(begun))
+  check('loop: the browser decodes the file to the length it was cut to (0.1 s past the end of the loop)', Math.abs(begun.voice.duration - (opening.end + 0.1)) < 0.03, `${begun.voice.duration.toFixed(4)} s, loop ends at ${opening.end}`)
+  check('loop: the track is not held at a higher rate than the files have (a higher rate takes more memory)', begun.sampleRate <= 48000, `${begun.sampleRate} Hz`)
+  check('loop: ?bgm=seam begins shortly before the end of the loop', begun.voice.at > opening.end - 8.1 && begun.voice.at < opening.end)
+  const round = await page.waitForFunction((start) => { const at = window.__lobby.bgm.probe().voice?.at; return at >= start && at < start + 3 }, opening.start, { timeout: 12000 }).then(() => true, () => false)
+  check('loop: at the end of the loop the playing goes on from its start, with nothing fetched again', round && await music() === 'playing' && tunes.length === fetched + 1, JSON.stringify((await probe()).voice))
+  // a track that is silent for a while is let go of, and fetched again when the music goes on, from where it was
+  const paused = (await probe()).voice.at
+  await page.click('#barBgm')
+  await page.waitForTimeout(21500)
+  const idle = await probe()
+  check('loop: 20 seconds after the music is turned off, the decoded track is let go of', idle.held === null && idle.voice === null && idle.context === 'suspended', JSON.stringify(idle))
+  await page.click('#barBgm')
+  const again = await sounding() && await probe()
+  check('loop: turned on again, the track is fetched again and goes on from where it was', again && tunes.length === fetched + 2 && again.voice.at >= paused && again.voice.at < paused + 3, `${paused.toFixed(2)} -> ${again && again.voice.at.toFixed(2)}`)
+  await page.click('#barBgm')
+  // The jump itself, as this browser decodes each file: the file is played into memory from half a second before
+  // the end of its loop, the way the lobby plays it, and what comes out is measured. This is done at 48 kHz, the
+  // rate of the files, whatever the rate of this machine's sound is, so that the samples are those of the files.
+  //   after   after the jump the samples are those at the start of the loop, as they are in the file
+  //   same    how far the sound before the jump is from the sound before the start of the loop (dB against the music)
+  //   step    the step from the last sample before the jump to the first after it, against the steps from one sample
+  //           to the next that the music makes around it (1 = their 99th percentile)
+  const seams = await page.evaluate(async ({ loops, rate }) => {
+    const out = {}
+    for (const [id, loop] of Object.entries(loops)) {
+      const data = await (await fetch(window.__lobby.TUNES[`../bgm/${id}.mp3`])).arrayBuffer()
+      const offline = new OfflineAudioContext(2, rate, rate)
+      const buffer = await offline.decodeAudioData(data)
+      const S = Math.round(loop.start * rate), E = Math.round(loop.end * rate), half = Math.round(rate / 2), near = Math.round(rate * 0.09)
+      const source = new AudioBufferSourceNode(offline, { buffer, loop: true, loopStart: S / rate, loopEnd: E / rate })
+      source.connect(offline.destination)
+      source.start(0, (E - half) / rate)
+      const played = await offline.startRendering()
+      let after = 0, apart = 0, music = 0, step = 0
+      const steps = []
+      for (let c = 0; c < 2; c += 1) {
+        const o = played.getChannelData(c), b = buffer.getChannelData(c)
+        for (let i = 0; i < near; i += 1) after = Math.max(after, Math.abs(o[half + i] - b[S + i]))
+        for (let i = 1; i <= near; i += 1) { apart += (o[half - i] - b[S - i]) ** 2; music += b[S - i] ** 2 }
+        step = Math.max(step, Math.abs(o[half] - o[half - 1]))
+        for (let i = half - 2400; i < half + 2400; i += 1) if (i !== half) steps.push(Math.abs(o[i] - o[i - 1]))
+      }
+      steps.sort((x, y) => x - y)
+      out[id] = { seconds: buffer.duration, after, same: 10 * Math.log10(apart / music), step: step / steps[Math.floor(steps.length * 0.99)] }
+    }
+    return out
+  }, { loops, rate: 48000 })
+  const told = Object.entries(seams).map(([id, m]) => `${id}: same ${m.same.toFixed(1)} dB, step ${m.step.toFixed(2)}, ${m.seconds.toFixed(3)} s`).join('; ')
+  check('loop: after the jump, every track plays the very samples at the start of its loop', Object.values(seams).every((m) => m.after < 1e-6), Object.entries(seams).map(([id, m]) => `${id} ${m.after.toExponential(1)}`).join(' '))
+  check('loop: every file is cut for its loop (decoded, it ends 0.1 s past the end of the loop)', Object.entries(seams).every(([id, m]) => Math.abs(m.seconds - (loops[id].end + 0.1)) < 0.03))
+  check('loop: before the jump every track sounds as it does before the start of its loop (20 dB under the music or less apart)', Object.values(seams).every((m) => m.same < -20), told)
+  check('loop: the jump makes no step larger than the music makes from one sample to the next', Object.values(seams).every((m) => m.step <= 1))
   await clearPrefs(page)
 
   // hiding the UI
