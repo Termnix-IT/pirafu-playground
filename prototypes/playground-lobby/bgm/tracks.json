@@ -1,0 +1,10 @@
+{
+  "default": "ocean-atelier-1",
+  "groups": [
+    { "name": "Ocean Atelier", "caption": "海辺のアトリエの朝", "tracks": ["ocean-atelier-1", "ocean-atelier-2"] },
+    { "name": "Creative Days", "caption": "晴れた日のスタジオ", "tracks": ["creative-days-1", "creative-days-2"] },
+    { "name": "Midnight Observatory", "caption": "星空の下の観測所", "tracks": ["midnight-observatory-1", "midnight-observatory-2"] },
+    { "name": "Between the Worlds", "caption": "現実と想像のあいだの海辺", "tracks": ["between-the-worlds-1", "between-the-worlds-2"] },
+    { "name": "Digital Sanctuary", "caption": "コンピューターの中の静かな場所", "tracks": ["digital-sanctuary-1", "digital-sanctuary-2"] }
+  ]
+}

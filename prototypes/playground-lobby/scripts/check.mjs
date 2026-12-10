@@ -1,6 +1,6 @@
 // Drives the lobby the way a visitor would and reports what holds: loading that never blocks, the topics
-// carousel, routes, keyboard, settings, the still-image mode, the terminals of the 3D room (by pointer and by
-// keyboard), and what a phone downloads.
+// carousel, routes, keyboard, settings, the music, the still-image mode, the terminals of the 3D room (by pointer
+// and by keyboard), and what a phone downloads.
 // Start the dev server first (npm run dev), then:  node scripts/check.mjs [--url http://127.0.0.1:5175/] [--only pc|tablet|phone|intro]
 // Exits with 1 if any check fails. Do not edit sources while it runs.
 import { createRequire } from 'node:module'
@@ -207,7 +207,7 @@ if (!only || only === 'pc') {
   await page.keyboard.press('ArrowRight')
   check('settings: arrow keys move between the tabs', await active(page) === 'tab-draw' && await page.locator('#panel-draw').isVisible() && !(await page.locator('#panel-look').isVisible()) && await page.locator('#tab-draw').getAttribute('aria-selected') === 'true')
   await page.keyboard.press('End')
-  check('settings: End goes to the last tab', await active(page) === 'tab-feel' && await page.locator('#hideUi').isVisible())
+  check('settings: End goes to the last tab', await active(page) === 'tab-sound' && await page.locator('#bgmVolume').isVisible() && !(await page.locator('#hideUi').isVisible()))
   check('settings: the pictures of the scenes are the view out of the window', await page.evaluate(() => [...document.querySelectorAll('img[data-scene]')].length === 3 && [...document.querySelectorAll('img[data-scene]')].every((img) => /-t\.webp$/.test(img.getAttribute('src')))))
   // settings
   await page.goto(`${url}?intro=off#/settings`)
@@ -247,6 +247,57 @@ if (!only || only === 'pc') {
   await page.mouse.move(960, 560)
   await page.waitForTimeout(9200)
   check('topics: no turning by itself with reduced motion', await topicIndex(page) === still && !(await page.locator('#tpPause').isVisible()))
+  await clearPrefs(page)
+
+  // the music: silent, and not even downloaded, until the visitor turns it on; then it follows the settings
+  const tunes = []
+  page.on('request', (r) => { if (/\.mp3$/.test(r.url())) tunes.push(r.url()) })
+  const music = () => page.evaluate(() => document.documentElement.dataset.bgm)
+  const sounding = () => page.waitForFunction(() => document.documentElement.dataset.bgm === 'playing', null, { timeout: 10000 }).then(() => true, () => false)
+  const lit = () => page.locator('#barBgm').getAttribute('aria-pressed')
+  await page.goto(`${url}?intro=off#/`)
+  await settled(page)
+  check('music: off at first, and none of it is downloaded', await music() === 'off' && await lit() === 'false' && tunes.length === 0)
+  await page.click('#barBgm')
+  check('music: the switch of the title bar starts the first track', await sounding() && await lit() === 'true' && tunes.length > 0 && tunes.every((u) => u.includes('ocean-atelier-1')), tunes.join(' '))
+  await page.click('#dock-settings')
+  await openTabOf(page, '#bgmVolume')
+  const songsAt = await page.locator('.songs').boundingBox()
+  await choose(page, 'track', 'creative-days-2')
+  await page.waitForFunction(() => document.getElementById('bgmNow').textContent.includes('Creative Days 2'), null, { timeout: 10000 }).catch(() => {})
+  check('music: a track chosen in the settings is the one that plays', await music() === 'playing' && tunes.at(-1).includes('creative-days-2') && (await page.locator('#bgmNow').textContent()).includes('Creative Days 2'))
+  await page.locator('#bgmVolume').fill('25')
+  check('music: the level is kept', await page.evaluate(() => JSON.parse(localStorage.getItem('pirafu-lobby-prefs')).volume) === 25)
+  await choose(page, 'bgm', 'off')
+  check('music: turned off in the settings, the switch of the title bar goes out too', await music() === 'off' && await lit() === 'false')
+  check('music: nothing in the settings moves when it starts or stops', (await page.locator('.songs').boundingBox()).y === songsAt.y)
+  // the track that is chosen already, pressed while the music is off, starts it as any other track does
+  await page.locator('input[name="track"][value="creative-days-2"]').click({ force: true })
+  check('music: the chosen track, pressed while the music is off, starts it', await sounding() && await lit() === 'true')
+  await choose(page, 'bgm', 'off')
+  // a track is chosen while the music is off: it plays
+  await choose(page, 'track', 'midnight-observatory-1')
+  check('music: choosing a track turns the music on', await sounding() && await page.evaluate(() => document.getElementById('settings').elements.bgm.value) === 'on')
+  // the next visit: the browser lets no page start sound by itself, so the music waits for the first press
+  const asked = tunes.length
+  await page.reload()
+  await settled(page)
+  check('music: kept for the next visit, and held back until the page is touched', await music() === 'waiting' && await lit() === 'true' && tunes.length === asked && (await page.locator('#bgmNow').textContent()).includes('押すと') && await page.locator('#bgmNow svg').count() === 1)
+  await page.click('#sheetTitle')
+  check('music: the first press starts it', await sounding() && tunes.at(-1).includes('midnight-observatory-1') && await page.locator('#bgmNow svg').count() === 0)
+  // a track that cannot be read: the music goes off again, and the settings say why
+  await openTabOf(page, '#bgmVolume')
+  const heard = errors.length
+  await page.route(/\.mp3$/, (route) => route.abort())
+  await choose(page, 'track', 'digital-sanctuary-2')
+  await page.waitForFunction(() => document.documentElement.dataset.bgm === 'failed', null, { timeout: 10000 }).catch(() => {})
+  check('music: a track that cannot be read turns the music off and says so', await music() === 'failed' && await lit() === 'false' && (await page.locator('#bgmNow').textContent()).includes('読み込めません') && await page.locator('#bgmNow svg').count() === 1)
+  await page.unroute(/\.mp3$/)
+  // the browser's own complaint about the track that was kept from it is expected, and no error of the page
+  for (let i = errors.length - 1; i >= heard; i -= 1) if (/Failed to load resource/.test(errors[i])) errors.splice(i, 1)
+  await page.goto(`${url}?intro=off&bgm=off#/`)
+  await settled(page)
+  check('music: a checking URL can keep it silent', await music() === 'off' && await lit() === 'false')
   await clearPrefs(page)
 
   // hiding the UI
@@ -476,10 +527,11 @@ if (!only || only === 'phone') {
   await settled(page)
   await page.waitForTimeout(1500)
   check('phone: the 3D room is not downloaded', !requests.some((u) => /space\.glb|ao_.*\.webp|room\.js/.test(u)))
+  check('phone: no music is downloaded before it is turned on', !requests.some((u) => /\.mp3$/.test(u)))
   await page.focus('#dock-games')
   await page.keyboard.press('Shift+Tab')
   check('phone: with no room there are no terminals to stop at: before the dock, Tab is on the cards', await page.evaluate(() => !!document.activeElement.closest('#lobby')) && !(await signsReachable(page)) && await signsNamed(page) === 0)
-  const sizes = await page.evaluate(() => [...document.querySelectorAll('.dock a, .tp-slide.is-on, .tp-bar button, .more')].map((a) => { const r = a.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)] }))
+  const sizes = await page.evaluate(() => [...document.querySelectorAll('.dock a, .tp-slide.is-on, .tp-bar button, .more, #barBgm')].map((a) => { const r = a.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)] }))
   check('phone: every target is at least 30 px wide and 40 px tall', sizes.every(([w, h]) => w >= 30 && h >= 40), JSON.stringify(sizes))
   check('phone: nothing scrolls sideways', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   const before = await topicIndex(page)
