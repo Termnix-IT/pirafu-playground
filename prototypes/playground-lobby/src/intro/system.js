@@ -9,6 +9,7 @@
 // is busy setting up the room for about half a second then, and only such movements keep going (see kit.js).
 // What comes after the porthole opens is started only once the room is known to be there (the timeline's gate).
 import { E, cut, fadeIn, fadeOut, fly, frameIn, h, letters, roomLines, sv, swapIn, wipe } from './kit.js'
+import { cue } from '../cues.js'
 import { MARK } from '../icons.js'
 
 export function build({ el, tl, W, H, cam, hint, show, short, ui, ready, time, sky }) {
@@ -64,6 +65,10 @@ export function build({ el, tl, W, H, cam, hint, show, short, ui, ready, time, s
 
   // ---------------------------------------------------------------- power, system
   const T = short ? { line: 0, ring: 40, gate: 260 } : { line: 60, ring: 280, gate: 1100 }
+  // what a sound of the way in may answer (cues.js). The brief version says only that it begins, opens and lands.
+  const say = (name, at) => tl.cue(at, () => cue('boot-' + name, { short }))
+  say('power', T.line)
+  if (!short) say('ring', T.ring)
   tl.add(horizon, [{ transform: 'scaleX(.004)' }, { transform: 'scaleX(1)' }], { at: T.line, dur: short ? 180 : 420, ease: E.open })
   // The ring comes from the left. The one that can be stretched (in the figure) takes its place later, at the
   // gate: a part of an SVG is switched on by the page itself, and until the gate the page may be busy with the room.
@@ -72,6 +77,8 @@ export function build({ el, tl, W, H, cam, hint, show, short, ui, ready, time, s
   cut(tl, ring, T.gate)
   if (!short) {
     const up = [{ transform: 'translateY(108%)' }, { transform: 'none' }]
+    say('name', 520)
+    if (entries) say('icons', 840)
     tl.add(left.querySelector('.in-mark'), up, { at: 520, dur: 340, ease: E.arrive })
     left.querySelectorAll('.in-name i').forEach((c, i) => tl.add(c, up, { at: 550 + i * 12, dur: 400, ease: E.arrive }))
     if (!stacked) right.querySelectorAll('.in-time i').forEach((c, i) => tl.add(c, up, { at: 680 + i * 26, dur: 380, ease: E.arrive }))
@@ -82,6 +89,7 @@ export function build({ el, tl, W, H, cam, hint, show, short, ui, ready, time, s
   // ---------------------------------------------------------------- world: the porthole opens only when there is something to see
   const G = T.gate
   tl.gate(G, ready, { onWait(on) { fig.classList.toggle('is-waiting', on) } })
+  say('open', G + 1)   // (a cue at the gate itself would be called on reaching it, before it is passed)
   const [top, bottom] = lid.children, blink = short ? 200 : 340
   tl.add(top, [{ transform: 'none' }, { transform: 'translateY(-101%)' }], { at: G, dur: blink, ease: E.arrive })
   tl.add(bottom, [{ transform: 'none' }, { transform: 'translateY(101%)' }], { at: G, dur: blink, ease: E.arrive })
@@ -91,6 +99,8 @@ export function build({ el, tl, W, H, cam, hint, show, short, ui, ready, time, s
 
   // ---------------------------------------------------------------- lobby: everything goes to its place
   const I = G + (short ? 160 : 440), D = short ? 560 : 760
+  if (!short) say('expand', I)
+  say('land', I + (short ? 380 : 660))
   tl.add(veil, [{ transform: 'none' }, { transform: `scale(${(far / R).toFixed(3)})` }], { at: I, dur: D, ease: E.open })
   fadeOut(tl, horizon, I + 60, 260)
   fig.querySelectorAll('.in-ghost').forEach((p) => fadeOut(tl, p, I + (short ? 260 : 440), short ? 300 : 400))

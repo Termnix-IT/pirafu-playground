@@ -21,6 +21,7 @@ import '@fontsource/sora/600.css'
 import './style.css'
 import BGM from '../bgm/tracks.json'
 import { createBgm } from './bgm.js'
+import { cue } from './cues.js'
 import { frame, redrawFrames } from './frame.js'
 import { icon, MARK } from './icons.js'
 import { intro } from './intro.js'
@@ -131,7 +132,7 @@ function tickBar() {
   $('barTime').dateTime = `${pad(d.getHours())}:${pad(d.getMinutes())}`
   $('barTime').textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}`
   const phase = phaseOf(hour())
-  if (root.dataset.phase !== phase.key) { root.dataset.phase = phase.key; syncBackdrop(); settingsStatus() }
+  if (root.dataset.phase !== phase.key) { root.dataset.phase = phase.key; syncBackdrop(); settingsStatus(); saySky() }
   // There is no weather source in this project, so no weather is shown. This slot tells what the lobby itself
   // has outside its windows: the scene and the time of day being drawn.
   const scene = SCENES.find((s) => s.key === prefs.scene)
@@ -140,6 +141,8 @@ function tickBar() {
     $('barSky').innerHTML = `${icon(scene.key === 'sky' && phase.key === 'night' ? 'moon' : scene.key, 17)}<span class="sr">窓の外：</span><span>${scene.label}</span><span class="bar-phase">${phase.label}</span>`
   }
 }
+// (for whoever makes the air around the lobby: the hour and the view that are drawn)
+function saySky() { cue('sky', { phase: root.dataset.phase, scene: prefs.scene }) }
 
 // ------------------------------------------------------------------ music
 // Off until the visitor turns it on, with the switch of the title bar or in the settings. The switch says by its
@@ -154,7 +157,7 @@ const bgm = createBgm({
   loopOf: (id) => BGM.loops[id] ?? null,
   nearSeam: query.get('bgm') === 'seam',
   // a track that cannot be played leaves the music off (not kept: the next visit tries again)
-  onState(state) { if (state === 'failed') prefs.bgm = 'off'; showBgm() },
+  onState(state) { if (state === 'failed') prefs.bgm = 'off'; showBgm(); cue('bgm', { state, track: prefs.track }) },
   onToggle(on) { prefs.bgm = on ? 'on' : 'off'; save(); applyBgm(true) },
 })
 function applyBgm(byHand) {
@@ -179,7 +182,7 @@ function showBgm() {
   now.textContent = text
   if (BGM_MARK[state]) now.insertAdjacentHTML('afterbegin', icon(BGM_MARK[state], 14))
 }
-$('barBgm').addEventListener('click', () => { prefs.bgm = prefs.bgm === 'on' ? 'off' : 'on'; save(); applyBgm(true) })
+$('barBgm').addEventListener('click', () => { prefs.bgm = prefs.bgm === 'on' ? 'off' : 'on'; save(); applyBgm(true); cue(prefs.bgm) })
 
 // ------------------------------------------------------------------ lobby: latest topics and the latest update
 const topics = createTopics({ host: $('topics'), topics: DATA.topics ?? [], baseUrl: BASE_URL, reduced })
@@ -363,9 +366,10 @@ function readRoute() {
 let route = { area: null, id: null }
 let lastArea = null
 let shownWork = null
-function applyRoute(first) {
+// `moved`: the visitor went somewhere (not: the same page is drawn again)
+function applyRoute(first, moved) {
   const next = readRoute()
-  const sameArea = next.area === route.area
+  const sameArea = next.area === route.area, was = route.area
   route = next
   const page = PAGE[route.area]
   root.dataset.view = page ? 'sheet' : 'lobby'
@@ -419,8 +423,13 @@ function applyRoute(first) {
     openedFrom = null
   }
   syncStage()
+  if (moved) {
+    // one thing is said for one step: a sheet opens, another page takes its place, another work is shown, or it closes
+    if (page) cue(!was ? 'open' : sameArea ? 'item' : 'nav', { area: route.area }); else if (was) cue('close')
+    if (!sameArea && root.dataset.space === 'ready') cue('camera', { area: route.area })
+  }
 }
-addEventListener('hashchange', () => applyRoute(false))
+addEventListener('hashchange', () => applyRoute(false, true))
 // Tells the sheet whether more of its body lies above or below, so that its edges can say so.
 let cueOff = null
 function scrollCue() {
@@ -444,6 +453,8 @@ function bindSettings() {
     else if (name in prefs) prefs[name] = value
     if (name === 'track') prefs.bgm = 'on'   // a track that is chosen is played
     save(); applyPrefs(name)
+    cue(name === 'bgm' || name === 'opaque' ? value : 'change', { name, value })
+    if (name === 'scene') saySky()
     if (name === 'quality') {
       for (const row of $('qualityAbout').children) row.classList.toggle('is-on', row.dataset.q === value)
       $('settings').querySelector('input[name="view"]').closest('fieldset').disabled = value === 'still'
@@ -474,6 +485,7 @@ function bindSettings() {
   // tabs: arrow keys move between them, as the pattern asks
   const tabs = [...sheet.querySelectorAll('[role="tab"]')]
   const show = (tab) => {
+    if (settingsTab !== tab.id.slice(4)) cue('tick')
     settingsTab = tab.id.slice(4)
     for (const t of tabs) { const on = t === tab; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; $(t.getAttribute('aria-controls')).hidden = !on }
     $('settings').scrollTop = 0
@@ -522,6 +534,7 @@ function applyPrefs(changed) {
 
 // ------------------------------------------------------------------ hiding the UI
 function setUiHidden(hidden) {
+  if (!(hidden && route.area)) cue(hidden ? 'close' : 'open')   // (with a sheet open, its closing says it)
   if (hidden) { if (route.area) location.hash = '#/'; root.dataset.ui = 'hidden' } else delete root.dataset.ui
   $('ui').inert = hidden
   $('restore').hidden = !hidden || shoot
@@ -530,6 +543,19 @@ function setUiHidden(hidden) {
   syncStage()
 }
 $('restore').addEventListener('click', () => setUiHidden(false))
+// a link that opens another tab: a work is opened, or the visitor leaves for another site
+document.addEventListener('click', (e) => {
+  const a = e.target.closest?.('a[target="_blank"]')
+  if (a) cue(a.classList.contains('go') && !PAGE[route.area]?.out ? 'confirm' : 'out')
+})
+// the pointer of a mouse comes over an entry of the dock
+let over = null
+$('dock').addEventListener('pointerover', (e) => {
+  const a = e.pointerType === 'mouse' ? e.target.closest('a') : null
+  if (a && a !== over) cue('hover')
+  over = a
+})
+$('dock').addEventListener('pointerleave', () => { over = null })
 addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return
   if (root.dataset.ui === 'hidden') setUiHidden(false)

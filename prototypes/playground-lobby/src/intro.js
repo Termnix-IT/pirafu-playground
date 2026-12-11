@@ -13,6 +13,7 @@
 // With ?intro=full or short, &slow=3000 lets the room seem to arrive that much later, and &at=1200 stops at that
 // moment (ms) and stays there.
 import { camera, h, timeline, uiRects } from './intro/kit.js'
+import { cue } from './cues.js'
 import { build } from './intro/system.js'
 
 const root = document.documentElement
@@ -68,6 +69,7 @@ function create() {
     if (over) return
     over = true
     root.dataset.intro = 'cut'   // the panels come in at once, not after the wait the porthole asked of them
+    cue('boot-skip')
     try { tl?.skip() } catch (err) { console.error(err) }
     show()
     // whatever has gone wrong with the intro, the layer goes

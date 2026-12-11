@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>操作の音・起動の音・環境の音の聴き比べ（開発用）</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./audition/audition.css">
+  <link rel="stylesheet" href="./sound/sound.css">
+</head>
+<body>
+  <main class="stage">
+    <iframe id="lobby" title="ロビーの画面" allow="autoplay"></iframe>
+    <p class="stage-note" id="lobbyNote" hidden></p>
+    <div class="stage-bar">
+      <fieldset>
+        <legend>時間帯</legend>
+        <div class="chips" id="times"></div>
+      </fieldset>
+      <fieldset>
+        <legend>景色</legend>
+        <div class="chips" id="scenes"></div>
+      </fieldset>
+      <fieldset class="wide">
+        <legend>起動演出を音つきで見る</legend>
+        <div class="row">
+          <button type="button" class="action listen" data-intro="full">初めて来たとき</button>
+          <button type="button" class="action listen" data-intro="short">2回目から（短い版）</button>
+          <button type="button" class="action listen" data-intro="full" data-slow="1500">部屋の読み込みが遅いとき</button>
+        </div>
+      </fieldset>
+    </div>
+  </main>
+
+  <aside class="panel" aria-label="聴き比べ">
+    <div class="panel-top">
+      <h1>操作の音・起動の音・環境の音の聴き比べ</h1>
+      <section class="player" aria-label="全体">
+        <p class="now" id="now">ボタンを押すと、音が鳴ります。</p>
+        <div class="row">
+          <label class="grow">全体の音量<input type="range" id="master" min="0" max="100" value="100"><output for="master" class="time"></output></label>
+        </div>
+        <div class="row">
+          <label><input type="checkbox" id="follow" checked>ロビーの操作に合わせて鳴らす</label>
+        </div>
+        <p class="note" id="bgmNote"></p>
+      </section>
+    </div>
+
+    <div class="panel-scroll">
+      <section class="about">
+        <p>左のロビーを実際に操作すると、選んだ候補の音が鳴ります。BGMは、ロビーの右上の「BGM」ボタンで流せます。このページは開発用で、本番には含まれません。</p>
+      </section>
+
+      <section aria-label="操作の音">
+        <h2>操作の音</h2>
+        <div class="row">
+          <label class="grow">音量<input type="range" id="sfxLevel" min="0" max="100"><output for="sfxLevel" class="time"></output></label>
+        </div>
+        <fieldset class="apart-s">
+          <legend>まとめて選ぶ</legend>
+          <div class="chips" id="sets"></div>
+        </fieldset>
+        <table class="pick" id="roles"></table>
+        <p class="note">ます目を押すと、その音が鳴り、ロビーの操作で鳴る音として選ばれます。「なし」を選ぶと、その操作では音を鳴らしません。</p>
+        <div class="row">
+          <button type="button" class="action listen" id="burst">ナビゲーションを続けて5回鳴らす</button>
+        </div>
+      </section>
+
+      <section aria-label="起動の音">
+        <h2>起動の音</h2>
+        <div class="row">
+          <label class="grow">音量<input type="range" id="bootLevel" min="0" max="100"><output for="bootLevel" class="time"></output></label>
+        </div>
+        <div class="choices" id="boots"></div>
+        <p class="note">ロビーの下にある「起動演出を音つきで見る」のボタンで、演出と合わせて確かめられます。演出の途中でロビーを押すと、演出と一緒に音も止まります。</p>
+      </section>
+
+      <section aria-label="環境の音">
+        <h2>環境の音</h2>
+        <div class="row">
+          <label class="grow">音量<input type="range" id="ambLevel" min="0" max="100"><output for="ambLevel" class="time"></output></label>
+        </div>
+        <div class="row" id="layers"></div>
+        <div class="row">
+          <label><input type="checkbox" id="ambFollow" checked>時間帯と景色に合わせて変える</label>
+        </div>
+        <p class="note" id="ambNote"></p>
+      </section>
+
+      <section aria-label="選んだ内容">
+        <h2>選んだ内容</h2>
+        <label class="memo">メモ<textarea id="memo" rows="3"></textarea></label>
+        <div class="row">
+          <button type="button" id="export" class="action">選んだ内容をコピーする</button>
+          <span class="time" id="exported" role="status"></span>
+        </div>
+        <p class="note">選んだ内容とメモは、このブラウザーに自動で保存されます。</p>
+      </section>
+
+      <footer class="panel-foot">
+        <details class="more">
+          <summary>ロビーのアドレスを変える</summary>
+          <label>ロビーのアドレス<input type="url" id="lobbyUrl"></label>
+          <p class="note">アドレスを書き換えてEnterキーを押すと、ロビーを読み込み直します。</p>
+        </details>
+      </footer>
+    </div>
+  </aside>
+
+  <script type="module" src="./sound/sound.js"></script>
+</body>
+</html>
