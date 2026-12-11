@@ -24,9 +24,11 @@ async function launch() {
 }
 
 /**
- * Opens the lobby and waits for the room and its resident. Without `ui=` in the query the web UI is hidden.
- * Every tool takes --url: with the production build served (npm run preview, port 5176) and `debug` in the query,
- * the build is looked at under the site's content security policy.
+ * Opens the lobby and waits for the room and its resident. Without `ui=` in the query the web UI is hidden, and
+ * without `roam=` she stays where she arrives (roam=off), so that a tool can move her as it likes.
+ * Every tool takes --url: with the production build served (npm run preview, port 5176), the build is looked at
+ * under the site's content security policy. `debug` is always in the query, which is what makes the build hand
+ * out the handle the tools work with.
  * @returns {Promise<{ browser: import('@playwright/test').Browser, page: import('@playwright/test').Page, errors: string[] }>}
  */
 export async function openLobby({ query = 't=12.5&scene=sky', width = 1280, height = 720, url = option(process.argv, '--url', 'http://127.0.0.1:5175/') } = {}) {
@@ -35,7 +37,7 @@ export async function openLobby({ query = 't=12.5&scene=sky', width = 1280, heig
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)) })
-  await page.goto(`${url}?intro=off&sound=off&${query.includes('ui=') ? '' : 'ui=hidden&'}${query}#/`, { waitUntil: 'domcontentloaded', timeout: 90000 })
+  await page.goto(`${url}?debug&intro=off&sound=off&${query.includes('ui=') ? '' : 'ui=hidden&'}${query.includes('roam=') ? '' : 'roam=off&'}${query}#/`, { waitUntil: 'domcontentloaded', timeout: 90000 })
   await page.waitForFunction(() => document.documentElement.dataset.space === 'ready', null, { timeout: 180000 })
   await page.waitForFunction(() => window.__lobby.debug.character?.shown, null, { timeout: 60000 })
   return { browser, page, errors }

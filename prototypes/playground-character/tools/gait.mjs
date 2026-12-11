@@ -1,14 +1,17 @@
 // Walks the resident through a move step by step (the stage paused, 60 steps of motion a second) and reports
-// what her feet did: how far a planted foot drifted, how low a foot came, the steps she took, the rise and fall
-// of her hips. With --frames it also draws every nth step and joins the pictures into strips.
+// what her feet did: how far a planted foot drifted, how low a foot came over the floor under it (the dais has
+// steps), the steps she took, the rise and fall of her hips and how fast feet and hips went up or down. With
+// --frames it also draws every nth step and joins the pictures into strips.
 //   node tools/gait.mjs <name> "<setup>" [--frames n] [--view "x,y,z;x,y,z"] [--follow] [--seconds s] [--query q] [--cols n]
 //   node tools/gait.mjs straight "b.standAt(-2, 6, Math.PI / 2); b.walk([{ x: 3, z: 6 }])" --frames 4 --view "0.5,1,9.5;0.5,0.9,6" --follow
+//   node tools/gait.mjs ramp-up "b.standAt(-3.2, 2.0, 2.15); b.walk([{ x: -2.04, z: 1.25 }, { x: -1.62, z: 0.97 }, { x: -0.28, z: 0.1 }])" --frames 5 --view "-3.6,1.0,-2.6;-1.3,0.55,0.75"
 // <setup> is described in lobby.mjs. The numbers go to the console and to verification/<name>.json, the strips to
 // verification/<name>-<n>.jpg. Without --seconds the move is followed until she has stood still for a moment.
 import path from 'node:path'
 import { mkdir, writeFile } from 'node:fs/promises'
 import sharp from 'sharp'
 import { openLobby, option, runSetup, verification, viewOf } from './lobby.mjs'
+import { groundAt } from '../../playground-lobby/src/space/places.js'
 
 const [name, setup, ...rest] = process.argv.slice(2)
 if (!name || !setup) throw new Error('usage: node tools/gait.mjs <name> "<setup>" [--frames n] [--view "x,y,z;x,y,z"] [--follow] [--seconds s]')
@@ -54,12 +57,17 @@ const r3 = (v) => Math.round(v * 1000) / 1000
 const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 // A planted foot, flat on the floor, must not move at all: `drift` is the furthest its ankle went from where it
 // came down. `miss` is how far an ankle was from where the stepping wanted it (what the leg could not reach).
-let drift = 0, miss = 0, low = Infinity, lowToe = Infinity
+// `low` and `lowToe` are heights over the floor under the joint. `fall` is the fastest a foot went up or down
+// between two steps of the motion, `lift` the same of the hips: a sudden one shows as a jolt.
+let drift = 0, miss = 0, low = Infinity, lowToe = Infinity, fall = 0, lift = 0
+for (let i = 1; i < rows.length; i += 1) lift = Math.max(lift, Math.abs(rows[i].hips - rows[i - 1].hips) * 60)
 for (const side of ['left', 'right']) {
-  let anchor = null, since = 0
+  let anchor = null, since = 0, before = null
   for (const row of rows) {
     const f = row[side]
-    low = Math.min(low, f.ankle[1]); lowToe = Math.min(lowToe, f.toes[1])
+    low = Math.min(low, f.ankle[1] - groundAt(f.ankle[0], f.ankle[2])); lowToe = Math.min(lowToe, f.toes[1] - groundAt(f.toes[0], f.toes[2]))
+    if (before) fall = Math.max(fall, Math.abs(f.ankle[1] - before) * 60)
+    before = f.ankle[1]
     miss = Math.max(miss, far(f.ankle, f.want))
     if (f.air) { anchor = null; since = 0; continue }
     since += 1 / 60
@@ -79,6 +87,7 @@ console.log(`${name}: ${r3(end.t)} s, ${steps.length} steps, top speed ${r3(top)
 console.log(`  planted foot drift (ankle of a flat foot): ${r3(drift * 1000)} mm   ankle off its target: ${r3(miss * 1000)} mm`)
 console.log(`  lowest ankle ${r3(low)} m (standing: ${r3(data.ankle)}), lowest toe joint ${r3(lowToe)} m`)
 console.log(`  hips: ${r3(Math.min(...hips))} .. ${r3(Math.max(...hips))} m; while walking ${walking.length ? `${r3(Math.min(...walking))} .. ${r3(Math.max(...walking))}` : '-'}`)
+console.log(`  fastest up or down: a foot ${r3(fall)} m/s, the hips ${r3(lift)} m/s`)
 console.log(`  step times ${gaps.join(' ')}`)
 console.log(`  step lengths ${lengths.join(' ')}`)
 await mkdir(verification, { recursive: true })

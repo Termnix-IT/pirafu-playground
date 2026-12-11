@@ -6,6 +6,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm'
 import { P } from './sky.js'
 import { createBody } from './body.js'
+import { createRoam } from './roam.js'
+import { DAIS, PLACES, groundAt } from './places.js'
 
 const ASSETS = import.meta.env.BASE_URL + 'assets/character/'
 const DEG = Math.PI / 180
@@ -27,8 +29,6 @@ const DEG = Math.PI / 180
 // height between which the sun's rim fades out (it is gone by midday, when white clothes are bright enough).
 // The rim takes the colour of the surface it falls on, so hair stays mint and nothing is pushed to white.
 const LIGHT = { sky: 0.62, ground: 0.5, sun: 0.86, night: 0.82, tint: 0.5, side: 0.16, rim: { sun: 1.9, glow: 0.9, lamp: '#ffdcb0', power: 2.6, low: [0.3, 0.72] } }
-// The middle of the dais, in the room's coordinates (INLAY in room.js): its edge is the glow she is seen against.
-const DAIS = { x: 1.1, z: -0.8 }
 // The soft dark patches under her on the floor, in the colour of the room's baked contact shading.
 // foot / body: [radius in metres, depth]; a foot's patch fades as the foot leaves the floor (within `lift` metres).
 const CONTACT = { foot: [0.18, 0.74], body: [0.52, 0.3], lift: 0.09, colour: [0.12, 0.13, 0.3] }
@@ -47,12 +47,6 @@ const BLINK = { every: [2.4, 6.8], shut: 0.065, open: 0.14, twice: 0.16 }
 // go first and at once, the head follows (see `look` in body.js), and the eyes come back as it arrives.
 // eyes: the furthest the eyes themselves turn, in degrees; flick: the tiny restless shifts between changes.
 const GAZE = { every: [2.2, 6.5], near: [9, 5], far: [34, 9], wide: 0.3, eyes: [13, 8], flick: [1.6, 1.0], walking: [4, 2.5] }
-// Where she stands when she arrives: before the dais, beside the GAME signpost, where she hides no terminal and no
-// signpost from the lobby's view, and far enough back that the menu along the bottom of the screen does not cover
-// her feet, on wide screens and on low ones (at z 3.9 it did). She is turned half away from the lobby's camera,
-// toward the middle of the room: seen full face in the middle of the picture she read as something to press,
-// which she is not.
-const HOME = { x: 0.1, z: 2.7, yaw: 0.6 }
 const HEMI_PARS = /* glsl */ `
 uniform vec3 uSkyLight;
 uniform vec3 uGroundLight;
@@ -72,8 +66,10 @@ vec3 lobbyTint( vec3 c ) { return mix( vec3( dot( c, vec3( 0.2126, 0.7152, 0.072
  * @param {THREE.WebGLRenderer} o.renderer
  * @param {THREE.Object3D} o.parent what she is added to once she is ready to be drawn
  * @param {(loaded: number, total: number) => void} [o.onProgress]
+ * @param {boolean} [o.roams] whether she strolls about the room by herself; otherwise she stays where she arrives
+ * @param {number} [o.seed] the same seed gives the same strolls again
  */
-export async function createCharacter({ renderer, parent, onProgress }) {
+export async function createCharacter({ renderer, parent, onProgress, roams = true, seed }) {
   const loader = new GLTFLoader()
   loader.register((parser) => new VRMLoaderPlugin(parser))
   const gltf = await loader.loadAsync(ASSETS + 'hiyori.vrm', (e) => onProgress?.(e.loaded, e.lengthComputable ? e.total : 0))
@@ -159,8 +155,10 @@ export async function createCharacter({ renderer, parent, onProgress }) {
   const contact = new THREE.Group()
   contact.add(patches.left, patches.right, patches.body)
 
-  const body = createBody(vrm, figure)
-  body.standAt(HOME.x, HOME.z, HOME.yaw)
+  // She arrives at her place before the dais (PLACES.home), and from there she goes about the room as she likes.
+  const body = createBody(vrm, figure, { ground: groundAt })
+  body.standAt(PLACES.home.x, PLACES.home.z, PLACES.home.face * DEG)
+  const roam = roams ? createRoam(body, { seed, at: 'home' }) : null
 
   // ---------- the frame her hair is worked out in
   const drift = new THREE.Object3D()
@@ -266,25 +264,32 @@ export async function createCharacter({ renderer, parent, onProgress }) {
    * @param {number} dt seconds since the last frame
    * @param {object} state the stage's state
    * @param {boolean} [calm] motion is to be reduced: standing, she keeps the pose she has and only blinks (no
-   *   shifting of weight, no breath, no turning of the head, no swinging hair). A walk she is on goes on to its end.
+   *   shifting of weight, no breath, no turning of the head, no swinging hair). On her way somewhere, she stops
+   *   within a step or two, and sets off on no other walk.
+   * @param {object} [sight] the line from the camera to the screen of an opened terminal (see roam.js)
    */
-  function update(dt, state, calm = false) {
+  function update(dt, state, calm = false, sight = null) {
     const quiet = calm && !body.moving
     const step = quiet ? 0 : dt
+    roam?.update(step, sight, calm)
     body.update(step, state)
     carry(step)
     if (dt > 0) live(dt, quiet)
     vrm.update(step)
     light()
     // the patches lie on the floor under her feet and under her hips
+    let low = Infinity, high = -Infinity
     for (const side of ['left', 'right']) {
-      const foot = body.foot(side, v)
-      patches[side].position.set(foot.x, body.groundAt(foot.x, foot.z) + 0.004, foot.z)
-      patches[side].material.uniforms.uDepth.value = CONTACT.foot[1] * (1 - Math.min(1, Math.max(0, foot.y - body.ankle) / CONTACT.lift))
+      const foot = body.foot(side, v), floor = groundAt(foot.x, foot.z)
+      patches[side].position.set(foot.x, floor + 0.004, foot.z)
+      patches[side].material.uniforms.uDepth.value = CONTACT.foot[1] * (1 - Math.min(1, Math.max(0, foot.y - floor - body.ankle) / CONTACT.lift))
+      low = Math.min(low, floor); high = Math.max(high, floor)
     }
-    const hips = body.hips(v)
-    patches.body.position.set(hips.x, body.groundAt(hips.x, hips.z) + 0.003, hips.z)
-    patches.body.material.uniforms.uDepth.value = CONTACT.body[1]
+    // the wide patch is flat: on the steps of the dais, where it would hang over the step below, it is left out
+    const hips = body.hips(v), level = groundAt(hips.x, hips.z)
+    const even = low === high && low === level ? 1 : 0
+    patches.body.position.set(hips.x, level + 0.003, hips.z)
+    patches.body.material.uniforms.uDepth.value += (CONTACT.body[1] * even - patches.body.material.uniforms.uDepth.value) * Math.min(1, dt * 6 + (dt > 0 ? 0 : 1))
   }
 
   let shown = false
@@ -293,6 +298,7 @@ export async function createCharacter({ renderer, parent, onProgress }) {
     contact,
     vrm,
     body,
+    roam,
     update,
     /** Puts her into the room, or takes her out. */
     show(on) {
