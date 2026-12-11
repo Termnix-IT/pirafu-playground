@@ -3,6 +3,7 @@
 //   public/assets/media/<id>/...       the works' key visuals, as the portal publishes them
 //   public/assets/topics/<id>.webp     the banners of the topics (topics/<id>.json), in two sizes
 //   public/assets/space.glb, ao_*.webp the 3D space: a smaller web copy of the model built in prototypes/playground-3d
+//   public/assets/character/...        the resident of the room: the web copy of her model, as character/ holds it
 // Works come through the portal's validateCatalog(), so hidden records never reach the lobby, and updates come
 // from src/data/changelog.ts. Nothing here is written by hand: no invented versions, dates or works.
 // usage: node scripts/prepare-lobby.mjs      (run from prototypes/playground-lobby)
@@ -86,6 +87,14 @@ if (published) {
   await rm(path.join(assets, 'stills'), { recursive: true, force: true })
   await cp(published, assets, { recursive: true })
 }
+// The resident of the room. Her model is the copy kept in the repository (character/, made by
+// prototypes/playground-character/tools/build-web.mjs) wherever the lobby is built: the source model is on one
+// machine only. Without the copy the lobby is the room without her.
+await rm(path.join(assets, 'character'), { recursive: true, force: true })
+await cp(path.resolve(here, '..', 'character'), path.join(assets, 'character'), { recursive: true }).catch((error) => {
+  if (error.code !== 'ENOENT') throw error
+  console.warn('missing character/: the room has no resident')
+})
 
 const listed = catalog.projects
   .filter((project) => project.visibility === 'public')

@@ -1,0 +1,7 @@
+# The character's source model and motion sources stay local: a file on the public site can be downloaded by
+# anyone, so only the copy made for the web is published, and only after its range is agreed.
+source/
+# Working files of the tools.
+build/
+verification/
+__pycache__/

@@ -13,6 +13,7 @@ export type ChangelogEntry =
   | { date: string; kind: 'launch' }
 
 export const changelog: ChangelogEntry[] = [
+  { date: '2026-12-12', kind: 'site', area: 'ページ', text: 'ロビーに住人の若葉ひよりを追加' },
   { date: '2026-12-11', kind: 'site', area: 'ページ', text: 'ロビーにBGM、効果音、環境音を追加' },
   { date: '2026-12-10', kind: 'site', area: 'ページ', text: 'ロビーにXとYouTube、端末のキー操作を追加' },
   { date: '2026-12-09', kind: 'site', area: 'ページ', text: 'ロビーの入場演出を作り直し、奥の壁を撤去' },

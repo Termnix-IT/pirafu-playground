@@ -1,0 +1,314 @@
+// The resident of the lobby: Wakaba Hiyori, a VRM model. Loads the web copy of the model (see
+// prototypes/playground-character/tools/build-web.mjs), lights it as the room is lit, and moves it.
+// Loaded only after the room is on screen, so the lobby never waits for her.
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm'
+import { P } from './sky.js'
+import { createBody } from './body.js'
+
+const ASSETS = import.meta.env.BASE_URL + 'assets/character/'
+const DEG = Math.PI / 180
+
+// How the toon shading sits in the room's light.
+// The model's own material (MToon) reads the sun and the lamps, but not the light of the sky that fills the
+// room's shade: without it she would stand black against pale furniture. The sky's light is given to her as two
+// colours, one from above and one from the floor, in the measure the room's own surfaces get it.
+// sky / ground: gain on the light from above and from the floor; sun: gain on the sun and the lamps, which on a
+// toon surface fall at full strength on everything turned to them; night: how far the whole figure is held back
+// at night, when the room's exposure is raised and a lit figure would stand out like a lamp; tint: how much of
+// the light's colour she takes on. At full tint the pink of the evening turned her mint hair grey: she takes the
+// mood of the hour, and keeps her own colours.
+// side: how much less of the sky's fill reaches the side of her that is turned away from the sun, by day: the
+// furniture has a lit side and a shaded one, and without this she was lit alike from every side.
+// rim: the light that catches her edges, seen against it. sun: from the sun while it stands low (morning and
+// evening), in the sun's own colour; glow: from the lit edge of the dais behind her once the lamps are on, in
+// `lamp`, the colour of the room's warm lamps; power: how thin the lit edge is; low: the sine of the sun's
+// height between which the sun's rim fades out (it is gone by midday, when white clothes are bright enough).
+// The rim takes the colour of the surface it falls on, so hair stays mint and nothing is pushed to white.
+const LIGHT = { sky: 0.62, ground: 0.5, sun: 0.86, night: 0.82, tint: 0.5, side: 0.16, rim: { sun: 1.9, glow: 0.9, lamp: '#ffdcb0', power: 2.6, low: [0.3, 0.72] } }
+// The middle of the dais, in the room's coordinates (INLAY in room.js): its edge is the glow she is seen against.
+const DAIS = { x: 1.1, z: -0.8 }
+// The soft dark patches under her on the floor, in the colour of the room's baked contact shading.
+// foot / body: [radius in metres, depth]; a foot's patch fades as the foot leaves the floor (within `lift` metres).
+const CONTACT = { foot: [0.18, 0.74], body: [0.52, 0.3], lift: 0.09, colour: [0.12, 0.13, 0.3] }
+
+// Hair and drawstrings (the VRM's spring bones) lag behind whatever moves them, and by themselves they treat her
+// own steady walk as a wind: at a stroll the long hair streamed out behind her. They are therefore worked out in
+// a frame that travels with her. carry: the share of her travel the hair does not feel (the rest is the air she
+// walks through); lag: seconds until a change of her speed reaches that frame, which is what lets the hair swing
+// back as she sets off and forward as she stops.
+const SPRING = { carry: 0.9, lag: 0.3 }
+// Her eyelids. every: seconds between blinks, drawn evenly from the range; shut / open: seconds to close and to
+// open again (lids fall faster than they rise); twice: the chance that a blink is followed at once by another.
+const BLINK = { every: [2.4, 6.8], shut: 0.065, open: 0.14, twice: 0.16 }
+// Where she looks while she stands. every: seconds between changes; near: the usual small change, in degrees to
+// the side and up or down; far: now and then (chance `wide`) she turns her head to something further off. The eyes
+// go first and at once, the head follows (see `look` in body.js), and the eyes come back as it arrives.
+// eyes: the furthest the eyes themselves turn, in degrees; flick: the tiny restless shifts between changes.
+const GAZE = { every: [2.2, 6.5], near: [9, 5], far: [34, 9], wide: 0.3, eyes: [13, 8], flick: [1.6, 1.0], walking: [4, 2.5] }
+// Where she stands when she arrives: before the dais, beside the GAME signpost, where she hides no terminal and no
+// signpost from the lobby's view, and far enough back that the menu along the bottom of the screen does not cover
+// her feet, on wide screens and on low ones (at z 3.9 it did). She is turned half away from the lobby's camera,
+// toward the middle of the room: seen full face in the middle of the picture she read as something to press,
+// which she is not.
+const HOME = { x: 0.1, z: 2.7, yaw: 0.6 }
+const HEMI_PARS = /* glsl */ `
+uniform vec3 uSkyLight;
+uniform vec3 uGroundLight;
+uniform float uDirectGain;
+uniform float uLightTint;
+uniform vec3 uSunSide;
+uniform vec3 uRimSun;
+uniform vec3 uRimSunDir;
+uniform vec3 uRimGlow;
+uniform vec3 uRimGlowDir;
+uniform float uRimPower;
+vec3 lobbyTint( vec3 c ) { return mix( vec3( dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ) ), c, uLightTint ); }
+`
+
+/**
+ * @param {object} o
+ * @param {THREE.WebGLRenderer} o.renderer
+ * @param {THREE.Object3D} o.parent what she is added to once she is ready to be drawn
+ * @param {(loaded: number, total: number) => void} [o.onProgress]
+ */
+export async function createCharacter({ renderer, parent, onProgress }) {
+  const loader = new GLTFLoader()
+  loader.register((parser) => new VRMLoaderPlugin(parser))
+  const gltf = await loader.loadAsync(ASSETS + 'hiyori.vrm', (e) => onProgress?.(e.loaded, e.lengthComputable ? e.total : 0))
+  const vrm = gltf.userData.vrm
+  if (!vrm) throw new Error('character: the file is not a VRM')
+  VRMUtils.removeUnnecessaryVertices(gltf.scene)
+  VRMUtils.combineSkeletons(gltf.scene)
+
+  const figure = new THREE.Group()       // her place on the floor and the way she faces
+  figure.name = 'Character'
+  figure.add(vrm.scene)
+
+  // ---------- materials
+  const uSky = { value: new THREE.Color() }
+  const uGround = { value: new THREE.Color() }
+  const uGain = { value: 1 }
+  const uTint = { value: LIGHT.tint }
+  const uSide = { value: new THREE.Vector3() }
+  const uRimSun = { value: new THREE.Color(0, 0, 0) }, uRimSunDir = { value: new THREE.Vector3(0, 1, 0) }
+  const uRimGlow = { value: new THREE.Color(0, 0, 0) }, uRimGlowDir = { value: new THREE.Vector3(0, 0, -1) }
+  const uRimPower = { value: LIGHT.rim.power }
+  const maxAniso = renderer.capabilities.getMaxAnisotropy()
+  const materials = new Set()
+  vrm.scene.traverse((o) => {
+    if (!o.isMesh) return
+    o.castShadow = true
+    o.receiveShadow = true
+    // a skinned mesh keeps the bounds of its rest pose: with her arms down and walking she would be culled wrongly
+    o.frustumCulled = false
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) materials.add(m)
+  })
+  for (const m of materials) {
+    for (const key of ['map', 'shadeMultiplyTexture']) if (m[key]) m[key].anisotropy = Math.min(4, maxAniso)
+    m.uniforms.uSkyLight = uSky
+    m.uniforms.uGroundLight = uGround
+    m.uniforms.uDirectGain = uGain
+    m.uniforms.uLightTint = uTint
+    Object.assign(m.uniforms, { uSunSide: uSide, uRimSun, uRimSunDir, uRimGlow, uRimGlowDir, uRimPower })
+    const own = m.onBeforeCompile
+    const key = m.customProgramCacheKey
+    m.customProgramCacheKey = () => key.call(m) + ',lobby-light'
+    m.onBeforeCompile = (shader, r) => {
+      own.call(m, shader, r)
+      // each change is the line it replaces, and what it becomes
+      const changes = [
+        ['#include <lights_pars_begin>', '#include <lights_pars_begin>\n' + HEMI_PARS],
+        // the sky's fill: from above and from the floor, by the way the surface faces in the world, and less of it
+        // on the side turned away from the sun
+        ['vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );', `vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );
+    { vec3 lobbyN = inverseTransformDirection( normal, viewMatrix ); float up = lobbyN.y * 0.5 + 0.5;
+      irradiance += lobbyTint( mix( uGroundLight, uSkyLight, up ) ) * ( 1.0 + min( 0.0, dot( lobbyN, uSunSide ) ) ); }`],
+        ['reflectedLight.directDiffuse += getDiffuse( material, shading, directLight.color );', 'reflectedLight.directDiffuse += getDiffuse( material, shading, lobbyTint( directLight.color ) ) * uDirectGain;'],
+        // the rim: on the edges that are turned to the low sun, or to the glow of the dais
+        ['col += rimMix * rim;', `col += rimMix * rim;
+    { vec3 lobbyN = inverseTransformDirection( normal, viewMatrix ); float edge = pow( saturate( 1.0 - dot( viewDir, normal ) ), uRimPower );
+      col += diffuseColor.rgb * edge * ( uRimSun * saturate( dot( lobbyN, uRimSunDir ) * 0.7 + 0.3 ) + uRimGlow * saturate( dot( lobbyN, uRimGlowDir ) * 0.7 + 0.3 ) ); }`],
+      ]
+      const missing = changes.filter(([from]) => !shader.fragmentShader.includes(from))
+      if (missing.length) { console.error('character: the toon shader is not the one the room light was written for; she keeps its stock lighting'); return }
+      for (const [from, to] of changes) shader.fragmentShader = shader.fragmentShader.replace(from, to)
+    }
+    m.needsUpdate = true
+  }
+
+  // ---------- contact shading on the floor
+  const patchGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
+  const makePatch = ([radius]) => {
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uDepth: { value: 0 }, uColour: { value: new THREE.Color(...CONTACT.colour) } },
+      vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      // multiplied onto the floor: white where nothing is shaded, the colour of the contact shading in the middle
+      fragmentShader: 'uniform float uDepth;uniform vec3 uColour;varying vec2 vUv;void main(){float d=length(vUv-.5)*2.;float a=smoothstep(1.,0.,d);a*=a*uDepth;gl_FragColor=vec4(mix(vec3(1.),uColour,a),1.);}',
+      transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    })
+    const mesh = new THREE.Mesh(patchGeo, mat)
+    mesh.scale.setScalar(radius * 2)
+    mesh.renderOrder = 1
+    mesh.name = 'CharacterContact'
+    return mesh
+  }
+  const patches = { left: makePatch(CONTACT.foot), right: makePatch(CONTACT.foot), body: makePatch(CONTACT.body) }
+  const contact = new THREE.Group()
+  contact.add(patches.left, patches.right, patches.body)
+
+  const body = createBody(vrm, figure)
+  body.standAt(HOME.x, HOME.z, HOME.yaw)
+
+  // ---------- the frame her hair is worked out in
+  const drift = new THREE.Object3D()
+  const travel = { x: 0, z: 0, vx: 0, vz: 0, set: false }
+  for (const joint of vrm.springBoneManager?.joints ?? []) joint.center = drift
+  vrm.springBoneManager?.setInitState()
+  function carry(dt) {
+    const p = figure.position
+    const jumped = !travel.set || Math.hypot(p.x - travel.x, p.z - travel.z) > 0.5
+    if (jumped || dt <= 0) {
+      if (jumped) { drift.position.set(p.x, 0, p.z); travel.vx = travel.vz = 0; drift.updateMatrixWorld(true); vrm.springBoneManager?.reset() }
+    } else {
+      const k = 1 - Math.exp(-dt / SPRING.lag)
+      travel.vx += ((p.x - travel.x) / dt - travel.vx) * k
+      travel.vz += ((p.z - travel.z) / dt - travel.vz) * k
+      drift.position.x += travel.vx * SPRING.carry * dt
+      drift.position.z += travel.vz * SPRING.carry * dt
+      drift.updateMatrixWorld(true)
+    }
+    travel.x = p.x; travel.z = p.z; travel.set = true
+  }
+
+  // ---------- her face: the eyelids and the eyes
+  const between = ([a, b]) => a + Math.random() * (b - a)
+  const spread = (a) => (Math.random() * 2 - 1) * a
+  const lids = { wait: between(BLINK.every), t: -1 }
+  const eyes = { wait: 1.5, yaw: 0, pitch: 0, flickYaw: 0, flickPitch: 0, flick: 0.6, nowYaw: 0, nowPitch: 0 }
+  const blink = () => { if (lids.t < 0) lids.t = 0 }
+  function live(dt, quiet) {
+    // eyelids
+    lids.wait -= dt
+    if (lids.wait <= 0 && lids.t < 0) lids.t = 0
+    let shut = 0
+    if (lids.t >= 0) {
+      lids.t += dt
+      shut = lids.t < BLINK.shut ? lids.t / BLINK.shut : Math.max(0, 1 - (lids.t - BLINK.shut) / BLINK.open)
+      shut = shut * shut * (3 - 2 * shut)
+      if (lids.t >= BLINK.shut + BLINK.open) { lids.t = -1; lids.wait = Math.random() < BLINK.twice ? 0.09 : between(BLINK.every) }
+    }
+    vrm.expressionManager?.setValue('blink', shut)
+
+    if (quiet) return   // her eyes stay where they are
+    // where she looks, as angles from straight ahead of her body (radians; to her left and up are positive)
+    eyes.wait -= dt
+    if (body.moving) {
+      // on her way she looks where she is going
+      if (eyes.yaw || eyes.pitch) { eyes.yaw = eyes.pitch = 0; body.look(0, 0) }
+      eyes.wait = Math.max(eyes.wait, 0.8)
+    } else if (eyes.wait <= 0) {
+      eyes.wait = between(GAZE.every)
+      const [side, up] = Math.random() < GAZE.wide ? GAZE.far : GAZE.near
+      const yaw = spread(side) * DEG, pitch = (spread(up) - 1.5) * DEG
+      // a real change of view comes with a blink
+      if (Math.abs(yaw - eyes.yaw) > 14 * DEG) blink()
+      eyes.yaw = yaw; eyes.pitch = pitch
+      body.look(yaw, pitch)
+    }
+    eyes.flick -= dt
+    if (eyes.flick <= 0) {
+      eyes.flick = 0.35 + Math.random() * 1.6
+      const [a, b] = body.moving ? GAZE.walking : GAZE.flick
+      eyes.flickYaw = spread(a) * DEG; eyes.flickPitch = spread(b) * DEG
+    }
+    // the eyes take what the head has not turned yet, within what eyes can do; they move in a jump, not a glide
+    const head = body.gaze
+    const wantYaw = Math.max(-GAZE.eyes[0] * DEG, Math.min(GAZE.eyes[0] * DEG, eyes.yaw - head.yaw + eyes.flickYaw))
+    const wantPitch = Math.max(-GAZE.eyes[1] * DEG, Math.min(GAZE.eyes[1] * DEG, eyes.pitch - head.pitch + eyes.flickPitch))
+    const k = 1 - Math.exp(-dt * 28)
+    eyes.nowYaw += (wantYaw - eyes.nowYaw) * k
+    eyes.nowPitch += (wantPitch - eyes.nowPitch) * k
+    if (vrm.lookAt) { vrm.lookAt.yaw = eyes.nowYaw / DEG; vrm.lookAt.pitch = eyes.nowPitch / DEG }
+  }
+
+  const sky = new THREE.Color(), ground = new THREE.Color(), tmp = new THREE.Color(), lamp = new THREE.Color(LIGHT.rim.lamp)
+  function light() {
+    // What the room's surfaces get from the sky is the sky's own picture; here it is its two ends. From above:
+    // the zenith and the horizon. From below: the pale floor, lit by the sun and the sky (uBounce in the room).
+    const day = 1 - P.night
+    sky.copy(P.zen).lerp(P.hor, 0.55).lerp(P.wh, 0.35 * day)
+    const bounce = 0.3 + 0.62 * Math.min(1, P.sunI / 3.4) * Math.sqrt(Math.max(0, Math.sin(P.elevation ?? 0)))
+    ground.copy(P.wh).lerp(P.sun, 0.3).multiplyScalar(bounce)
+    const hold = 1 - (1 - LIGHT.night) * P.night
+    uSky.value.copy(sky).multiplyScalar(Math.PI * LIGHT.sky * P.envI * hold)
+    uGround.value.copy(ground).multiplyScalar(Math.PI * LIGHT.ground * P.envI * hold)
+    uGain.value = LIGHT.sun * hold
+    uTint.value = LIGHT.tint
+    // the shaded side: away from where the sun stands, by day
+    const strength = Math.min(1, P.sunI / 3.4), flat = Math.hypot(P.sunDir.x, P.sunDir.z) || 1
+    uSide.value.set(P.sunDir.x / flat, 0, P.sunDir.z / flat).multiplyScalar(LIGHT.side * strength * (1 - P.night))
+    // the rim of the low sun, and at night that of the dais, which lies between her and the middle of the room
+    const height = Math.sin(P.elevation ?? 0), [lo, hi] = LIGHT.rim.low
+    const low = 1 - Math.min(1, Math.max(0, (height - lo) / (hi - lo))) ** 2
+    uRimSun.value.copy(P.sun).multiplyScalar(LIGHT.rim.sun * low * strength * (P.sunUp ? 1 : 0) * hold)
+    uRimSunDir.value.copy(P.sunDir)
+    const at = body.hips(v)
+    uRimGlowDir.value.set(DAIS.x - at.x, 0, DAIS.z - at.z).normalize().setY(-0.35).normalize()
+    uRimGlow.value.copy(lamp).multiplyScalar(LIGHT.rim.glow * Math.max(0, (P.glow - 0.38) / 0.62) * hold)
+    for (const p of Object.values(patches)) p.material.uniforms.uColour.value.copy(tmp.setRGB(...CONTACT.colour)).lerp(P.fs, 0.25)
+  }
+
+  const v = new THREE.Vector3()
+  /**
+   * @param {number} dt seconds since the last frame
+   * @param {object} state the stage's state
+   * @param {boolean} [calm] motion is to be reduced: standing, she keeps the pose she has and only blinks (no
+   *   shifting of weight, no breath, no turning of the head, no swinging hair). A walk she is on goes on to its end.
+   */
+  function update(dt, state, calm = false) {
+    const quiet = calm && !body.moving
+    const step = quiet ? 0 : dt
+    body.update(step, state)
+    carry(step)
+    if (dt > 0) live(dt, quiet)
+    vrm.update(step)
+    light()
+    // the patches lie on the floor under her feet and under her hips
+    for (const side of ['left', 'right']) {
+      const foot = body.foot(side, v)
+      patches[side].position.set(foot.x, body.groundAt(foot.x, foot.z) + 0.004, foot.z)
+      patches[side].material.uniforms.uDepth.value = CONTACT.foot[1] * (1 - Math.min(1, Math.max(0, foot.y - body.ankle) / CONTACT.lift))
+    }
+    const hips = body.hips(v)
+    patches.body.position.set(hips.x, body.groundAt(hips.x, hips.z) + 0.003, hips.z)
+    patches.body.material.uniforms.uDepth.value = CONTACT.body[1]
+  }
+
+  let shown = false
+  const character = {
+    object: figure,
+    contact,
+    vrm,
+    body,
+    update,
+    /** Puts her into the room, or takes her out. */
+    show(on) {
+      if (on === shown) return
+      shown = on
+      if (on) parent.add(figure, contact); else parent.remove(figure, contact)
+    },
+    get shown() { return shown },
+    dispose() {
+      character.show(false)
+      VRMUtils.deepDispose(vrm.scene)
+      patchGeo.dispose()
+      for (const p of Object.values(patches)) p.material.dispose()
+    },
+    blink,
+    LIGHT, CONTACT, SPRING, BLINK, GAZE,
+  }
+  return character
+}
