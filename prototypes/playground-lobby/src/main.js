@@ -729,6 +729,7 @@ function ensureStage() {
       canvas: $('gl'), terminals: terminalWorks, order: TERMINALS.map((a) => a.term), tags, hour, reduced,
       shoot: shoot ? { fov: STILL.fov } : null,
       uncapped: query.has('bench'),   // for scripts/measure.mjs: draw as often as possible
+      resident: query.get('character') !== 'off',   // ?character=off: the room without its resident, to compare
       onHover(key) { for (const k in tags) tags[k].classList.toggle('is-on', k === key) },
       onPick: openTerminal,
       // Tab goes through the signs from left to right, as the terminals stand in the lobby view

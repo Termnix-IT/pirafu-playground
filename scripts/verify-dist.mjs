@@ -103,8 +103,36 @@ async function verifyDist() {
   }
   const lobbySpace = new Map();
   for (const name of spaceFiles) lobbySpace.set(`lobby/assets/${name}`, await fs.readFile(path.join(spaceDirectory, name)));
+  // The resident of the lobby's room: the web copy of her model (the lobby's character/ folder, made by
+  // prototypes/playground-character/tools/build-web.mjs), byte for byte. It is the model and the pictures the model
+  // names, and no other file: the source model is never published. The file must be whole (a GLB of the length
+  // its header gives, in two parts), and everything it draws on must be in it or beside it: a picture left inside
+  // the model would be read through a blob: address, and a buffer kept elsewhere would be fetched from there, both
+  // of which the site's policy stops. The model carries its terms of use (the VRM's metadata), and goes out with them.
+  const characterDirectory = path.join(root, 'prototypes/playground-lobby/character');
+  const characterModel = await fs.readFile(path.join(characterDirectory, 'hiyori.vrm'));
+  assert(characterModel.length > 28 && characterModel.readUInt32LE(0) === 0x46546c67 && characterModel.readUInt32LE(4) === 2 && characterModel.readUInt32LE(16) === 0x4e4f534a, 'ロビーの住人のモデルがGLB形式ではありません: character/hiyori.vrm');
+  const characterBinAt = 20 + characterModel.readUInt32LE(12);
+  assert(characterModel.readUInt32LE(8) === characterModel.length && characterBinAt + 8 <= characterModel.length && characterModel.readUInt32LE(characterBinAt + 4) === 0x004e4942
+    && characterBinAt + 8 + characterModel.readUInt32LE(characterBinAt) === characterModel.length, 'ロビーの住人のモデルのファイルが、途中で切れているか、形式に合っていません: character/hiyori.vrm');
+  const characterJson = JSON.parse(characterModel.toString('utf8', 20, characterBinAt));
+  assert(characterJson.buffers?.length === 1 && characterJson.buffers[0].uri === undefined && characterJson.buffers[0].byteLength <= characterModel.readUInt32LE(characterBinAt), 'ロビーの住人のモデルは、データをすべてファイルの中に持っている必要があります');
+  const characterImages = (characterJson.images ?? []).map((image) => image.uri);
+  assert(characterImages.length > 0 && characterJson.images.every((image) => image.bufferView === undefined && typeof image.uri === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*\.webp$/.test(image.uri)), 'ロビーの住人のモデルは、画像をすべて別のWebPファイルとして指している必要があります');
+  assert(characterJson.extensions?.VRMC_vrm?.meta?.authors?.length > 0 && characterJson.extensions.VRMC_vrm.meta.licenseUrl, 'ロビーの住人のモデルに、利用条件のメタ情報がありません');
+  // Tools that make a model leave notes in it. Nothing in it, neither a value nor the name of a field, may read
+  // like a place on somebody's machine (the same test as build-web.mjs, which takes such notes out).
+  const localPath = /(?:^|[^A-Za-z])[A-Za-z]:[\\/]|^\\\\|^~[\\/]|file:|[\\/](?:Users|home|mnt|media|Volumes|private|tmp|var)[\\/]/i;
+  const namesPlace = (value) => (typeof value === 'string' ? localPath.test(value)
+    : Array.isArray(value) ? value.some(namesPlace)
+      : Boolean(value) && typeof value === 'object' && Object.entries(value).some(([key, item]) => localPath.test(key) || namesPlace(item)));
+  assert(!namesPlace(characterJson), 'ロビーの住人のモデルに、制作した端末のファイルパスが残っています。prototypes/playground-character/tools/build-web.mjsで作り直してください');
+  const characterFiles = ['hiyori.vrm', ...new Set(characterImages)];
+  assert.deepEqual(await walk(characterDirectory), [...characterFiles].sort(), 'ロビーの住人のフォルダにあるファイルが、モデルとモデルが指す画像に一致しません');
+  const lobbyCharacter = new Map();
+  for (const name of characterFiles) lobbyCharacter.set(`lobby/assets/character/${name}`, await fs.readFile(path.join(characterDirectory, name)));
   const lobbyFixed = ['lobby/index.html', 'lobby/assets/lobby.json', 'lobby/assets/favicon.svg'];
-  for (const name of [...lobbyFixed, ...lobbySpace.keys()]) assert(files.includes(name), `ロビーの配信ファイルがありません: ${name}`);
+  for (const name of [...lobbyFixed, ...lobbySpace.keys(), ...lobbyCharacter.keys()]) assert(files.includes(name), `ロビーの配信ファイルがありません: ${name}`);
   assert((await fs.readFile(path.join(dist, 'lobby/assets/favicon.svg'))).equals(await fs.readFile(path.join(root, 'public/favicon.svg'))), 'ロビーのファビコンが元ファイルと一致しません');
 
   const lobbyData = JSON.parse(await fs.readFile(path.join(dist, 'lobby/assets/lobby.json'), 'utf8'));
@@ -197,11 +225,11 @@ async function verifyDist() {
   for (const name of files) {
     const permitted = name === 'index.html' || name === '_headers' || siteAssets.includes(name)
       || /^assets\/[^/]+\.(?:js|css|woff2)$/.test(name) || expectedMedia.has(name)
-      || lobbyFixed.includes(name) || lobbySpace.has(name) || lobbyMedia.has(name)
+      || lobbyFixed.includes(name) || lobbySpace.has(name) || lobbyCharacter.has(name) || lobbyMedia.has(name)
       || /^lobby\/assets\/[^/]+\.(?:js|css|woff2)$/.test(name) || lobbyTopics.has(name) || lobbyIcons.has(name) || lobbyBgm.has(name) || lobbySound.has(name);
     assert(permitted, `許可していない配信ファイルです: ${name}`);
     const bytes = await fs.readFile(path.join(dist, name));
-    const exact = expectedMedia.get(name) ?? lobbySpace.get(name) ?? lobbyMedia.get(name) ?? lobbyIcons.get(name) ?? lobbyBgm.get(name) ?? lobbySound.get(name);
+    const exact = expectedMedia.get(name) ?? lobbySpace.get(name) ?? lobbyCharacter.get(name) ?? lobbyMedia.get(name) ?? lobbyIcons.get(name) ?? lobbyBgm.get(name) ?? lobbySound.get(name);
     if (exact) {
       assert(bytes.equals(exact), `配信ファイルが検証済みの内容と一致しません: ${name}`);
       continue;

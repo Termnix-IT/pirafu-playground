@@ -1,6 +1,6 @@
 // Drives the lobby the way a visitor would and reports what holds: loading that never blocks, the topics
 // carousel, routes, keyboard, settings, the music and the seam of its loops, the still-image mode, the terminals of
-// the 3D room (by pointer and by keyboard), and what a phone downloads.
+// the 3D room (by pointer and by keyboard), the resident of the room, and what a phone downloads.
 // Start the dev server first (npm run dev), then:  node scripts/check.mjs [--url http://127.0.0.1:5175/] [--only pc|tablet|phone|intro]
 // Exits with 1 if any check fails. Do not edit sources while it runs.
 import { readFile } from 'node:fs/promises'
@@ -649,6 +649,45 @@ if (!only || only === 'pc') {
   await page.goto(`${url}?intro=off&t=12.5&scene=sky#/`)
   await settled(page)
 
+  // the resident of the room: she comes after the room, stands on its floor in its light, and is quiet when asked to be
+  const arrived = await page.waitForFunction(() => window.__lobby.debug.character?.shown, null, { timeout: 60000 }).then(() => true, () => false)
+  const resident = arrived && await page.evaluate(() => {
+    const { character: c, room, THREE } = window.__lobby.debug
+    const v = new THREE.Vector3()
+    const ankles = ['left', 'right'].map((side) => c.vrm.humanoid.getRawBoneNode(side + 'Foot').getWorldPosition(v).y - c.body.FOOT.ankle)
+    const materials = new Set()
+    c.object.traverse((o) => { if (o.isMesh) for (const m of [o.material].flat()) materials.add(m) })
+    return { inRoom: c.object.parent === room.group, ankles, lit: [...materials].every((m) => m.uniforms.uSkyLight && m.uniforms.uDirectGain), shadow: [...materials].length > 0 && c.object.getObjectsByProperty('isMesh', true).every((o) => o.castShadow) }
+  })
+  check('the resident arrives once the room is drawn, and stands on its floor', !!resident && resident.inRoom && resident.ankles.every((y) => Math.abs(y) < 0.01), JSON.stringify(resident))
+  check('the resident takes the light of the room and casts a shadow in it', !!resident && resident.lit && resident.shadow)
+  if (arrived) {
+    // how she holds herself: the turns of her trunk and head, and how far her eyelids are shut
+    const held = () => page.evaluate(() => { const { vrm } = window.__lobby.debug.character; return ['hips', 'spine', 'chest', 'neck', 'head'].flatMap((n) => vrm.humanoid.getNormalizedBoneNode(n).quaternion.toArray()) })
+    const apart = (a, b) => Math.max(...a.map((x, i) => Math.abs(x - b[i])))
+    const one = await held()
+    await page.waitForTimeout(1600)
+    const two = await held()
+    check('standing, the resident is not frozen: she breathes and shifts her weight', apart(one, two) > 1e-5, apart(one, two).toExponential(1))
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.waitForTimeout(400)
+    const three = await held()
+    await page.waitForTimeout(1600)
+    const four = await held()
+    await page.evaluate(() => window.__lobby.debug.character.blink())
+    const blinked = await page.waitForFunction(() => window.__lobby.debug.character.vrm.expressionManager.getValue('blink') > 0.3, null, { timeout: 2000 }).then(() => true, () => false)
+    check('with reduced motion the resident stands still, and still blinks', apart(three, four) === 0 && blinked, `${apart(three, four).toExponential(1)} blink ${blinked}`)
+    await page.emulateMedia({ reducedMotion: null })
+  }
+  const bare = await context.newPage()
+  const bareRequests = []
+  bare.on('request', (r) => bareRequests.push(r.url()))
+  await bare.goto(`${url}?intro=off&character=off&t=12.5&scene=sky#/`)
+  await settled(bare)
+  await bare.waitForTimeout(2500)
+  check('asked to stay away, the resident is not fetched, and the room is as it was', await space(bare) === 'ready' && await bare.evaluate(() => window.__lobby.debug.character === null) && !bareRequests.some((u) => /\/character|\.vrm|three-vrm/.test(u)), bareRequests.filter((u) => /\/character|\.vrm|three-vrm/.test(u)).slice(0, 2).join(' '))
+  await bare.close()
+
   // at rest the lobby draws less often
   await page.mouse.move(960, 560)
   await page.waitForTimeout(4500)
@@ -718,7 +757,7 @@ if (!only || only === 'phone') {
   await page.goto(`${url}?intro=off&t=12.5&scene=sky#/`)
   await settled(page)
   await page.waitForTimeout(1500)
-  check('phone: the 3D room is not downloaded', !requests.some((u) => /space\.glb|ao_.*\.webp|room\.js/.test(u)))
+  check('phone: the 3D room and its resident are not downloaded', !requests.some((u) => /space\.glb|ao_.*\.webp|room\.js|\.vrm|\/character/.test(u)))
   // (of the sound, only the short sounds of the controls are fetched by themselves)
   check('phone: no music and no air is downloaded before it is turned on', requests.filter((u) => /\.mp3$/.test(u)).every((u) => /\/ui-[^/]*\.mp3$/.test(u)))
   await page.focus('#dock-games')
@@ -758,7 +797,7 @@ if (!only || only === 'phone') {
   await lightPage.goto(`${url}?intro=off&t=18.2&scene=water&quality=still#/`)
   await settled(lightPage)
   await lightPage.waitForTimeout(800)
-  check('still-image mode: three.js and the 3D assets are not requested', !lightRequests.some((u) => /three|stage\.js|space\/|\.glb/.test(u)), lightRequests.filter((u) => /three|stage|glb/.test(u)).slice(0, 2).join(' '))
+  check('still-image mode: three.js and the 3D assets are not requested', !lightRequests.some((u) => /three|stage\.js|space\/|\.glb|\.vrm|\/character/.test(u)), lightRequests.filter((u) => /three|stage|glb|vrm|character/.test(u)).slice(0, 2).join(' '))
   check('still-image mode: the still is on screen', await lightPage.evaluate(() => document.getElementById('still').naturalWidth > 0 && document.getElementById('still').classList.contains('is-in')))
   check('still-image mode: no sign of a terminal can take the focus', !(await signsReachable(lightPage)) && await signsNamed(lightPage) === 0)
   await light.close()

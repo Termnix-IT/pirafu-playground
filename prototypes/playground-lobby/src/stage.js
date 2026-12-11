@@ -54,8 +54,10 @@ const STEP_DOWN = { high: 'standard', standard: 'low' }
  * @param {(status: 'loading' | 'sky' | 'ready' | 'failed' | 'lost', detail?: object) => void} o.onStatus
  *   'loading' carries { step: 'sky' | 'download' | 'build', loaded, total }: bytes are reported only when they are known
  * @param {(level: string) => void} o.onLevel the quality level in use changed
+ * @param {boolean} [o.resident] whether the resident of the room is fetched and shown (never while a still is photographed)
+ * @param {(character: object) => void} [o.onCharacter] the resident of the room has arrived
  */
-export function createStage({ canvas, terminals, order, tags, hour, reduced, shoot = null, uncapped = false, onHover, onPick, onOrder, onStatus, onLevel }) {
+export function createStage({ canvas, terminals, order, tags, hour, reduced, shoot = null, uncapped = false, resident = true, onHover, onPick, onOrder, onStatus, onLevel, onCharacter }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.NeutralToneMapping
@@ -77,6 +79,10 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
   // S.hover is the terminal under the pointer, or else the one the keyboard is on (stage.mark).
   const S = { scene: 0, fog: 0, wantRoom: false, sel: null, hover: null, px: 0, py: 0, tx: 0, ty: 0, level: 'high', auto: true, envDirty: false, sheet: 0, picking: true }
   let room = null, roomPromise = null
+  // The resident of the room. She is fetched only once the room is on screen and never holds anything up:
+  // without her (not wanted, not loaded yet, or failed to load) the lobby is the quiet room it was.
+  // (arriving: her model is loaded and waits to be put into the room; shadowTurn / shadowQuiet: see the tick)
+  let character = null, characterPromise = null, arriving = null, wantCharacter = resident && !shoot, roomFrames = 0, shadowTurn = false, shadowQuiet = false
   let W = 1, H = 1
 
   const showsRoom = () => S.wantRoom && !!room
@@ -167,6 +173,47 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
       return r
     }).catch((err) => { console.error(err); failed = true; roomPromise = null; shown = false; wake(); report() })
     return roomPromise
+  }
+
+  function ensureCharacter() {
+    if (characterPromise || !room || !wantCharacter) return
+    characterPromise = import('./space/character.js')
+      .then((m) => m.createCharacter({ renderer, parent: room.group }))
+      .then((made) => { arriving = made; wake() })
+      .catch((err) => { console.warn('character: not shown', err) })
+  }
+
+  // Her programs are compiled in the background while the room goes on being drawn, and only then is she put into
+  // the room. They are built for the lights of the room, so this waits until the room is what is on screen: built
+  // while the lobby shows the sky alone, they would be of no use, and the first frame of the room would stop to
+  // build them again.
+  function admit() {
+    const made = arriving
+    arriving = null
+    const group = new THREE.Group()
+    group.add(made.object, made.contact)
+    const target = renderer.getRenderTarget()
+    let done
+    try {
+      renderer.setRenderTarget(composer.renderTarget1)
+      done = renderer.compileAsync(group, camera, scene)
+    } catch (err) {
+      done = Promise.reject(err)
+    } finally {
+      renderer.setRenderTarget(target)
+    }
+    done.then(() => {
+      group.remove(made.object, made.contact)
+      character = made
+      character.show(wantCharacter)
+      renderer.shadowMap.needsUpdate = true
+      onCharacter?.(character)
+      wake()
+    }).catch((err) => {
+      group.remove(made.object, made.contact)
+      made.dispose()
+      console.warn('character: not shown', err)
+    })
   }
 
   function resize() {
@@ -296,6 +343,17 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
     if (showsRoom()) {
       room.update(dt, S)
       S.envDirty = false
+      if (character?.shown) {
+        const calm = reduced()
+        character.update(dt, S, calm)
+        // her shadow moves with her; standing, she only breathes, and every other frame is enough for it. With
+        // motion reduced she stands still: her shadow is drawn once more, for the pose she stopped in, and then
+        // left. She is drawn at the full rate while she is on her way somewhere.
+        const quiet = calm && !character.body.moving
+        if (character.body.moving || (quiet ? !shadowQuiet : (shadowTurn = !shadowTurn))) renderer.shadowMap.needsUpdate = true
+        shadowQuiet = quiet
+        if (character.body.moving) wake(250)
+      }
       for (const k of order) {
         const el = tags[k]
         if (!el) continue
@@ -329,6 +387,9 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
     perf.drawn++
     if (now - perf.since >= 1000) { perf.perSecond = Math.round(perf.drawn * 1000 / (now - perf.since)); perf.drawn = 0; perf.since = now }
     if (!shown) { shown = true; report() }
+    // the room has been on screen for a moment: now there is time to fetch its resident
+    if (wantCharacter && !characterPromise && showsRoom() && ++roomFrames > 12) ensureCharacter()
+    if (arriving && showsRoom() && !lost) admit()
   }
 
   const stage = {
@@ -369,7 +430,21 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
     mark(key) { marked = key; light() },
     wake,
     get level() { return S.level },
-    debug: { THREE, renderer, scene, camera, S, U, P, get room() { return room }, get drawnPerSecond() { return perf.perSecond } },
+    debug: { THREE, renderer, scene, camera, S, U, P, get room() { return room }, get character() { return character }, get drawnPerSecond() { return perf.perSecond },
+      /** Puts the camera somewhere else, to look at a part of the room closely (scripts only). */
+      view(pos, look) { go(new THREE.Vector3(...pos), new THREE.Vector3(...look), true); wake() },
+      /** Draws one frame `dt` seconds on, whatever the clock says: with the stage paused, a script can walk through a motion frame by frame. */
+      draw(dt = 0) {
+        U.uTime.value += dt
+        cur.pos.copy(to.pos); cur.look.copy(to.look)
+        camera.position.copy(cur.pos); camera.lookAt(cur.look); camera.updateMatrixWorld()
+        if (showsRoom()) {
+          room.update(dt, S)
+          if (character?.shown) { character.update(dt, S); renderer.shadowMap.needsUpdate = true }
+          room.renderReflection(cur.look)
+        }
+        composer.render(dt)
+      } },
   }
   setSkyScene(S.scene)
   resize()
