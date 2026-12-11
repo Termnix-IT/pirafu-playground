@@ -5,6 +5,7 @@
 // is over it, while it has keyboard focus, after the visitor pressed pause, while the tab is hidden, while a
 // sheet covers the lobby, and whenever motion is to be reduced. With one topic there is nothing to turn and no
 // controls are drawn; with none the section is hidden.
+import { cue } from './cues.js'
 import { frame } from './frame.js'
 import { icon } from './icons.js'
 
@@ -124,6 +125,7 @@ export function createTopics({ host, topics, baseUrl, reduced }) {
   function show(i, dir, byVisitor) {
     if (!list.length) return
     const hadFocus = host.querySelector('.tp-slide.is-on') === document.activeElement
+    if (byVisitor && (i + list.length) % list.length !== index) cue('tick')
     index = (i + list.length) % list.length
     place(index, dir, false)
     try { sessionStorage.setItem(SESSION, list[index].id) } catch { /* ignore */ }

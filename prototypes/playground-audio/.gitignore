@@ -1,5 +1,7 @@
 # Audio that was generated or downloaded stays local until a piece is chosen (see 制作記録.md).
 bgm/candidates/
+# The candidate sounds of the controls, the way in and the air; tools/sound.py makes them again.
+sound/candidates/
 # Figures and pictures measured from that audio; tools/analyze.py writes them again.
 analysis/
 __pycache__/
