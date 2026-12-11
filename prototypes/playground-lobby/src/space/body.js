@@ -27,6 +27,10 @@ const ease = (dt, rate) => 1 - Math.exp(-dt * rate)
 // strike: how far the toes point up when the heel lands; rollOn: seconds from heel to flat foot;
 // heel: the heel leaves the floor once the hip is [from, to] metres ahead of the ankle, up to `lift` radians;
 // reach: how far the leg may straighten (share of its length) - a leg at full length snaps at the knee.
+// edge: how far from the edge of a step a foot is set down (m), drop: how far below a step the heel is set down
+// from the step's wall where there is room (the foot comes down past the edge above it), over: how much higher a
+// foot is carried across an edge,
+// and stairs: the share of her speed she keeps there.
 export const GAIT = {
   speed: 0.82, step: 0.5, slow: 0.4, period: 0.72, swing: 0.74,
   clear: 0.045, clearMin: 0.018,
@@ -34,6 +38,7 @@ export const GAIT = {
   strike: 13 * DEG, rollOn: 0.11,
   heel: { from: 0.11, to: 0.37, lift: 34 * DEG },
   reach: 0.994,
+  edge: 0.07, drop: 0.16, over: 0.04, stairs: 0.55,
   accel: 1.1, brake: 0.95, turn: 1.9, turnStill: 1.45,
 }
 // The body over the feet. sink: how far the hips sit below the height of straight legs; sway: share of the way
@@ -51,8 +56,10 @@ const JOINTS = ['Proximal', 'Intermediate', 'Distal']
 /**
  * @param {import('@pixiv/three-vrm').VRM} vrm
  * @param {THREE.Group} figure her place on the floor and her heading; this module moves it
+ * @param {object} [o]
+ * @param {(x: number, z: number) => number} [o.ground] how high the floor is at a place of the room: flat, with steps
  */
-export function createBody(vrm, figure) {
+export function createBody(vrm, figure, { ground: groundAt = () => 0 } = {}) {
   const bone = (name) => vrm.humanoid.getNormalizedBoneNode(name)
   const bones = {}
   for (const name of ['hips', 'spine', 'chest', 'upperChest', 'neck', 'head']) bones[name] = bone(name)
@@ -81,9 +88,44 @@ export function createBody(vrm, figure) {
   const FOOT = { ankle: (legs.left.ankle + legs.right.ankle) / 2, ball: (legs.left.ball + legs.right.ball) / 2, heel: 0.05, toes: 0.06 }
 
   // ---------- the floor
-  // Flat for now. Prints carry their own height, so steps (the dais) can be added here without touching the gait.
-  const groundAt = () => 0
-
+  // Flat, with steps (the dais). A print carries its own height. A foot is set down whole on one level: a print
+  // that would lie across the edge of a step is moved along its own length, the shorter way, until all of the
+  // sole is on the step or off it, and a little more (GAIT.edge), so that the foot does not graze the edge.
+  function settle(print) {
+    const sin = Math.sin(print.yaw), cos = Math.cos(print.yaw)
+    const at = (d) => groundAt(print.x + sin * d, print.z + cos * d)
+    const back = -FOOT.heel - GAIT.edge, front = FOOT.ball + FOOT.toes + GAIT.edge
+    const behind = at(back)
+    if (behind !== at(front)) {
+      let lo = back, hi = front
+      for (let i = 0; i < 10; i += 1) { const mid = (lo + hi) / 2; if (at(mid) === behind) lo = mid; else hi = mid }
+      const forward = hi - back, backward = lo - front
+      const d = forward < -backward ? forward : backward
+      print.x += sin * d; print.z += cos * d
+    }
+    // the height of the print is that of the highest floor under the sole. Both ends can be on one level and the
+    // middle on a higher one, where the foot lies along the rim of the round dais; her ways cross the rim squarely
+    // and keep clear of it otherwise, so this is for a foot that is set down where she was not meant to walk.
+    print.y = Math.max(at(back), at((back + front) / 2), at(front), groundAt(print.x, print.z))
+    // below a step: forward, away from its wall, as far as the level it stands on goes
+    for (let d = 0; d < GAIT.drop && at(back - GAIT.drop + GAIT.edge) > print.y && at(front + 0.02) === print.y; d += 0.02) {
+      print.x += sin * 0.02; print.z += cos * 0.02
+    }
+    return print
+  }
+  /**
+   * The floor under a foot wherever it is: the higher of what is under its heel, under its ankle, under the ball
+   * of the foot and under the tip of its toes. `pos` is the ankle. With the heel raised (pitch > 0) the ankle is
+   * over the ball of the foot, and the sole reaches less far ahead of it than when the foot is flat: measured as
+   * if it were flat, a foot rolling off before a step was taken to be on the step already, and was thrown up.
+   */
+  const under = (pos, yaw, pitch = 0) => {
+    const sin = Math.sin(yaw), cos = Math.cos(yaw)
+    const c = Math.cos(pitch), s = Math.sin(pitch)
+    const at = (d) => groundAt(pos.x + sin * d, pos.z + cos * d)
+    const ball = FOOT.ball * c - FOOT.ankle * s
+    return Math.max(at(-FOOT.heel * c - FOOT.ankle * s), at(0), at(ball), at(ball + FOOT.toes * (pitch > 0 ? 1 : c)))
+  }
   // ---------- where she is, and where she is going
   const root = { x: 0, z: 0, yaw: 0, v: 0 }
   let clock = 0
@@ -112,12 +154,12 @@ export function createBody(vrm, figure) {
     const cos = Math.cos(body.yaw), sin = Math.sin(body.yaw)
     out.x = body.x + cos * w; out.z = body.z - sin * w
     out.yaw = body.yaw + (GAIT.toe[0] + (GAIT.toe[1] - GAIT.toe[0]) * k) * legs[side].sign
-    out.y = groundAt(out.x, out.z)
-    return out
+    return settle(out)
   }
   const stepTime = (v) => Math.min(GAIT.period, (GAIT.step * (GAIT.slow + (1 - GAIT.slow) * clamp(v / GAIT.speed, 0, 1))) / Math.max(v, 1e-3))
 
   // ---------- the feet
+  const rest0 = rest.hips
   const feet = {}
   for (const side of ['left', 'right']) {
     feet[side] = {
@@ -164,13 +206,38 @@ export function createBody(vrm, figure) {
   }
   const plans = { left: { to: { ...next } }, right: { to: { ...next } } }
 
+  const landing = { x: 0, z: 0, yaw: 0, v: 0 }
+  /**
+   * The level she will stand on when a foot lifted now is down: that of her lower foot. Down a step the foot is
+   * set well ahead of her and below her, further than the leg reaches from where her hips would be: she then
+   * comes down that much more, and does so in the time of the step, not as the foot arrives.
+   */
+  function levelAfter(side, planned) {
+    const foot = feet[side], rest = feet[side === 'left' ? 'right' : 'left']
+    let level = Math.min(planned.to.y, rest.print.y)
+    if (planned.to.y >= foot.print.y - 0.02) return level
+    const b = bodyAt(planned.t1, landing), leg = legs[side]
+    const cos = Math.cos(b.yaw), sin = Math.sin(b.yaw), ahead = leg.socket.z + rest0.z
+    onPrint(planned.to, 0, b3)
+    const d2 = (b.x + cos * leg.socket.x + sin * ahead - b3.x) ** 2 + (b.z - sin * leg.socket.x + cos * ahead - b3.z) ** 2
+    const reach = (leg.l1 + leg.l2) * GAIT.reach
+    const fits = b3.y + Math.sqrt(Math.max(0.01, reach * reach - d2)) - leg.socket.y
+    const stands = level + rest0.y - CARRIAGE.sink
+    if (fits < stands) level -= stands - fits + 0.006
+    return level
+  }
+
   function lift(side, planned) {
     const foot = feet[side]
     const stride = clamp(planned.far / GAIT.step, 0, 1.2)
     foot.swing = {
       from: { pos: foot.pose.pos.clone(), yaw: foot.pose.yaw, pitch: foot.pitch },
       to: { ...planned.to }, t0: clock, t1: planned.t1,
-      clear: Math.max(GAIT.clearMin, GAIT.clear * stride),
+      // onto a step the foot rises first and then goes forward; off one it goes forward first and then comes down
+      base: foot.print.y, rise: planned.to.y - foot.print.y, floor: foot.print.y,
+      // the level she stands on goes, in the time of this step, from where it is to that of her lower foot then
+      level: [hips.ground, levelAfter(side, planned)],
+      clear: Math.max(GAIT.clearMin, GAIT.clear * stride) + (Math.abs(planned.to.y - foot.print.y) > 0.02 ? GAIT.over : 0),
       strike: GAIT.strike * clamp(stride * 1.4 - 0.2, 0, 1),
       stride,
     }
@@ -200,14 +267,21 @@ export function createBody(vrm, figure) {
         const s = foot.swing
         const u = clamp((clock - s.t0) / (s.t1 - s.t0), 0, 1)
         // the ankle leaves quickly and arrives gently
-        const e = u * u * (3 - 2 * u), go = e * 0.75 + (1 - (1 - u) * (1 - u)) * 0.25
+        const e = u * u * (3 - 2 * u)
+        const stepped = Math.abs(s.rise) > 0.02
+        const w = stepped && s.rise > 0 ? smooth(0.16, 1, u) : u
+        const go = stepped ? w * w * (3 - 2 * w) : e * 0.75 + (1 - (1 - u) * (1 - u)) * 0.25
+        const up = !stepped ? e : s.rise > 0 ? smooth(0, 0.5, u) : smooth(0.3, 1, u)
         onPrint(s.to, -s.strike, b3)
         pose.pos.lerpVectors(s.from.pos, b3, go)
-        pose.pos.y = s.from.pos.y + (b3.y - s.from.pos.y) * e + s.clear * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.82)), 1.25)
+        pose.pos.y = s.from.pos.y + (b3.y - s.from.pos.y) * up + s.clear * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.82)), 1.25)
         pose.yaw = s.from.yaw + wrap(s.to.yaw - s.from.yaw) * e
         pose.pitch = s.from.pitch + (-s.strike - s.from.pitch) * smooth(0.08, 0.86, u)
         pose.toes = Math.max(0, s.from.pitch) * (1 - smooth(0, 0.3, u))
-        pose.pos.y = Math.max(pose.pos.y, s.to.y * e + ankleFloor(pose.pitch, pose.toes) + 0.003)
+        // never into the floor, whichever level is under it now; past the edge of a step the floor falls away
+        // from under it no faster than a foot comes down
+        s.floor = Math.max(under(pose.pos, pose.yaw, pose.pitch), s.floor - 1.3 * dt)
+        pose.pos.y = Math.max(pose.pos.y, s.floor + ankleFloor(pose.pitch, pose.toes) + 0.003)
         foot.load = 0
         if (u >= 1) {
           foot.print = s.to
@@ -237,7 +311,7 @@ export function createBody(vrm, figure) {
   }
 
   // ---------- the hips, in the room
-  const hips = { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), side: 0, drop: 0, twist: 0, list: 0, lean: 0, ready: false }
+  const hips = { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), side: 0, drop: 0, twist: 0, list: 0, lean: 0, ground: 0, ready: false }
   const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qc = new THREE.Quaternion(), e3 = new THREE.Euler()
   const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1)
   const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3(), v5 = new THREE.Vector3()
@@ -272,7 +346,14 @@ export function createBody(vrm, figure) {
     hips.list += (list - hips.list) * (hips.ready ? ease(dt, 7) : 1)
     hips.lean += (pitch - hips.lean) * k
     hips.quat.setFromEuler(e3.set(hips.lean, root.yaw + hips.twist, hips.list, 'YXZ'))
-    const ground = groundAt(root.x, root.z)
+    // The floor she stands on is that of her lower foot. While a foot is in the air, that level goes from what it
+    // was to what it will be when the foot is down: over a step she comes down as the foot reaches down, and goes
+    // up as the leg on the step straightens, in the time of a step and not at its edge.
+    const s = L.swing ?? R.swing
+    let level = Math.min(L.print.y, R.print.y)
+    if (s) { const u = clamp((clock - s.t0) / (s.t1 - s.t0), 0, 1); level = s.level[0] + (s.level[1] - s.level[0]) * u * u * (3 - 2 * u) }
+    hips.ground = hips.ready ? hips.ground + (level - hips.ground) * ease(dt, s ? 18 : 5) : level
+    const ground = hips.ground
     hips.pos.set(root.x + cos * hips.side + sin * rest0.z, 0, root.z - sin * hips.side + cos * rest0.z)
     // as high as she stands, less what the legs need: neither may be stretched past its reach
     let y = ground + rest0.y - CARRIAGE.sink - Math.abs(lean) * 0.25
@@ -288,7 +369,6 @@ export function createBody(vrm, figure) {
     hips.pos.y = Math.min(hips.drop, y + 0.004)
     hips.ready = true
   }
-  const rest0 = rest.hips
   const softMin = (a, b, k) => { const h = clamp(0.5 + 0.5 * (b - a) / k, 0, 1); return b + (a - b) * h - k * h * (1 - h) }
 
   // ---------- bones
@@ -426,10 +506,13 @@ export function createBody(vrm, figure) {
     const p = { x: 0, z: 0 }, q = { x: 0, z: 0 }
     const heading = (s) => { along(Math.max(0, s - 0.1), p); along(Math.min(total, s + 0.35), q); return Math.atan2(q.x - p.x, q.z - p.z) }
     const samples = []
-    let s = 0, v = 0, yaw = root.yaw, spin = 0, t = 0
+    // sent somewhere else on her way, she goes on from the speed she has
+    let s = 0, v = move ? root.v : 0, yaw = root.yaw, spin = 0, t = 0
     const walking = total > 0.05
     // a short way is taken slowly: there is no room to get up to speed
     const top = GAIT.speed * clamp(0.45 + total / 2.2, 0.45, 1)
+    // the first sample is where she is now: the plan is read from the moment it is made
+    samples.push({ x: root.x, z: root.z, yaw, v })
     for (let guard = 0; guard < 60 * 240; guard += 1) {
       const going = walking && s < total - 0.004
       const want = going ? heading(s) : (face ?? yaw)
@@ -441,7 +524,9 @@ export function createBody(vrm, figure) {
       spin += clamp(spinWant - spin, -7 * dt, 7 * dt)
       yaw += spin * dt
       const room = Math.max(0, total - s)
-      const vWant = going ? Math.min(top * aligned, Math.sqrt(2 * GAIT.brake * room) * 0.92 + 0.03) : 0
+      // she takes a step of the floor (the dais) at an easier pace
+      const stairs = walking && groundAt(along(s + 0.45, q).x, q.z) !== groundAt(along(s - 0.3, q).x, q.z) ? GAIT.stairs : 1
+      const vWant = going ? Math.min(top * aligned * stairs, Math.sqrt(2 * GAIT.brake * room) * 0.92 + 0.03) : 0
       v += clamp(vWant - v, -GAIT.brake * 1.6 * dt, GAIT.accel * dt)
       if (!going) v = Math.max(0, v - 3 * dt)
       s = Math.min(total, s + v * dt)

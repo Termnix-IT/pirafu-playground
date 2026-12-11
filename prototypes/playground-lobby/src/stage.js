@@ -55,9 +55,11 @@ const STEP_DOWN = { high: 'standard', standard: 'low' }
  *   'loading' carries { step: 'sky' | 'download' | 'build', loaded, total }: bytes are reported only when they are known
  * @param {(level: string) => void} o.onLevel the quality level in use changed
  * @param {boolean} [o.resident] whether the resident of the room is fetched and shown (never while a still is photographed)
+ * @param {boolean} [o.roams] whether the resident strolls about the room by herself
+ * @param {number} [o.seed] the same seed gives the same strolls again
  * @param {(character: object) => void} [o.onCharacter] the resident of the room has arrived
  */
-export function createStage({ canvas, terminals, order, tags, hour, reduced, shoot = null, uncapped = false, resident = true, onHover, onPick, onOrder, onStatus, onLevel, onCharacter }) {
+export function createStage({ canvas, terminals, order, tags, hour, reduced, shoot = null, uncapped = false, resident = true, roams = true, seed, onHover, onPick, onOrder, onStatus, onLevel, onCharacter }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.NeutralToneMapping
@@ -101,9 +103,12 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
   }
 
   // Frames one terminal in the part of the screen that the sheet (docked on the right) leaves free.
+  // sight is the line on the floor from where the camera then stands to the screen: the resident keeps out of it.
   const right = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
+  const sight = { on: false, n: 0, ax: 0, az: 0, bx: 0, bz: 0 }
   function aim(instant) {
     const t = showsRoom() && S.sel ? room.terms[S.sel] : null
+    sight.on = !!t; sight.n += 1
     if (!t) { go(base().pos, base().look, instant); return }
     const th = Math.tan(camera.fov * Math.PI / 360)
     const free = Math.max(0.35, 1 - S.sheet / W)
@@ -112,6 +117,7 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
     const d = Math.max(t.sh / (2 * th * 0.3), t.sw / (2 * th * camera.aspect * free * 0.36), (t.top + 0.12) / (th * 0.8), 1.5)
     const pos = t.center.clone().addScaledVector(t.normal, d)
     pos.y = t.center.y + 0.22
+    sight.ax = pos.x; sight.az = pos.z; sight.bx = t.center.x; sight.bz = t.center.z
     right.crossVectors(t.normal, UP).negate().normalize()
     const look = t.center.clone().addScaledVector(right, (S.sheet / W) * d * th * camera.aspect)
     look.y -= 0.12
@@ -178,7 +184,7 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
   function ensureCharacter() {
     if (characterPromise || !room || !wantCharacter) return
     characterPromise = import('./space/character.js')
-      .then((m) => m.createCharacter({ renderer, parent: room.group }))
+      .then((m) => m.createCharacter({ renderer, parent: room.group, roams, seed }))
       .then((made) => { arriving = made; wake() })
       .catch((err) => { console.warn('character: not shown', err) })
   }
@@ -214,6 +220,21 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
       made.dispose()
       console.warn('character: not shown', err)
     })
+  }
+
+  // Her part of a frame. Whatever goes wrong in it, the frame is drawn and the lobby goes on: she is taken out of
+  // the room, once, and the room is then as it is without her.
+  function moveCharacter(dt, calm) {
+    try {
+      character.update(dt, S, calm, sight)
+      return true
+    } catch (err) {
+      console.warn('character: taken out of the room', err)
+      wantCharacter = false
+      try { character.show(false) } catch { /* she is not drawn again either way: `shown` is false by now */ }
+      renderer.shadowMap.needsUpdate = true
+      return false
+    }
   }
 
   function resize() {
@@ -343,9 +364,8 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
     if (showsRoom()) {
       room.update(dt, S)
       S.envDirty = false
-      if (character?.shown) {
-        const calm = reduced()
-        character.update(dt, S, calm)
+      const calm = reduced()
+      if (character?.shown && moveCharacter(dt, calm)) {
         // her shadow moves with her; standing, she only breathes, and every other frame is enough for it. With
         // motion reduced she stands still: her shadow is drawn once more, for the pose she stopped in, and then
         // left. She is drawn at the full rate while she is on her way somewhere.
@@ -430,7 +450,7 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
     mark(key) { marked = key; light() },
     wake,
     get level() { return S.level },
-    debug: { THREE, renderer, scene, camera, S, U, P, get room() { return room }, get character() { return character }, get drawnPerSecond() { return perf.perSecond },
+    debug: { THREE, renderer, scene, camera, S, U, P, sight, get room() { return room }, get character() { return character }, get drawnPerSecond() { return perf.perSecond },
       /** Puts the camera somewhere else, to look at a part of the room closely (scripts only). */
       view(pos, look) { go(new THREE.Vector3(...pos), new THREE.Vector3(...look), true); wake() },
       /** Draws one frame `dt` seconds on, whatever the clock says: with the stage paused, a script can walk through a motion frame by frame. */
@@ -440,7 +460,7 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
         camera.position.copy(cur.pos); camera.lookAt(cur.look); camera.updateMatrixWorld()
         if (showsRoom()) {
           room.update(dt, S)
-          if (character?.shown) { character.update(dt, S); renderer.shadowMap.needsUpdate = true }
+          if (character?.shown && moveCharacter(dt, false)) renderer.shadowMap.needsUpdate = true
           room.renderReflection(cur.look)
         }
         composer.render(dt)

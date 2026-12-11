@@ -7,6 +7,8 @@ import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { measureFloor, sights, stroll, misfits, judgeStroll } from './floor.mjs'
+import { PLACES, DAIS } from '../src/space/places.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const require = createRequire(path.join(here, '..', '..', '..', 'package.json'))
@@ -646,7 +648,8 @@ if (!only || only === 'pc') {
   await page.waitForTimeout(1500)
   const white = await page.evaluate(() => { const { room, renderer } = window.__lobby.debug; return Math.max(...Object.values(room.terms).filter((t) => t.shown || t.standby).map((t) => t.mat.color.r)) * renderer.toneMappingExposure })
   check('at night a screen is not driven into white', white > 0.6 && white <= 1.0, white.toFixed(2))
-  await page.goto(`${url}?intro=off&t=12.5&scene=sky#/`)
+  // (roam=off: she stays where she arrives, so that she can be looked at standing; her strolls are checked below)
+  await page.goto(`${url}?intro=off&t=12.5&scene=sky&roam=off#/`)
   await settled(page)
 
   // the resident of the room: she comes after the room, stands on its floor in its light, and is quiet when asked to be
@@ -687,6 +690,163 @@ if (!only || only === 'pc') {
   await bare.waitForTimeout(2500)
   check('asked to stay away, the resident is not fetched, and the room is as it was', await space(bare) === 'ready' && await bare.evaluate(() => window.__lobby.debug.character === null) && !bareRequests.some((u) => /\/character|\.vrm|three-vrm/.test(u)), bareRequests.filter((u) => /\/character|\.vrm|three-vrm/.test(u)).slice(0, 2).join(' '))
   await bare.close()
+
+  // she goes about the room by herself: the same strolls every time (seed), lived through at many times her pace
+  const walker = await context.newPage()
+  walker.on('pageerror', (e) => errors.push(e.message))
+  walker.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+  await walker.goto(`${url}?intro=off&t=12.5&scene=sky&seed=11#/`)
+  await settled(walker)
+  const roams = await walker.waitForFunction(() => window.__lobby.debug.character?.shown, null, { timeout: 60000 }).then(() => walker.evaluate(() => !!window.__lobby.debug.character.roam), () => false)
+  check('the resident is one who goes about the room by herself', roams)
+  if (roams) {
+    const floor = await measureFloor(walker)
+    const wrong = misfits(floor, await sights(walker))
+    check('the room is as she knows it: what stands in it is inside her shapes, and where she stands she hides no screen', wrong.length === 0, wrong.slice(0, 3).join(' | '))
+    // with motion reduced she sets off on no walk, however long she stands
+    const kept = await walker.evaluate(() => {
+      const lobby = window.__lobby, d = lobby.debug, c = d.character
+      lobby.stage.pause(true)
+      const at = [c.body.root.x, c.body.root.z]
+      for (let i = 0; i < 120 * 60; i += 1) c.update(1 / 60, d.S, true, d.sight)
+      lobby.stage.pause(false)
+      return { moved: Math.hypot(c.body.root.x - at[0], c.body.root.z - at[1]), moving: c.body.moving, state: c.roam.state.name }
+    })
+    check('with reduced motion the resident does not set off on a stroll', kept.moved === 0 && !kept.moving && kept.state === 'stay', JSON.stringify(kept))
+    // standing in the camera's line to the screen of a terminal that is opened, she steps out of it, and walks
+    const aside = await walker.evaluate(() => {
+      const lobby = window.__lobby, d = lobby.debug, c = d.character, b = c.body
+      lobby.stage.pause(true)
+      const from = { x: b.root.x, z: b.root.z }
+      const line = { on: true, n: 1e6, ax: from.x - 2.5, az: from.z + 2.5, bx: from.x + 2.5, bz: from.z - 2.5 }
+      const off = () => Math.abs((b.root.x - line.ax) * (line.bz - line.az) - (b.root.z - line.az) * (line.bx - line.ax)) / Math.hypot(line.bx - line.ax, line.bz - line.az)
+      let left = -1, jump = 0, last = { ...from }
+      for (let i = 0; i < 40 * 60; i += 1) {
+        c.update(1 / 60, d.S, false, line)
+        jump = Math.max(jump, Math.hypot(b.root.x - last.x, b.root.z - last.z))
+        last = { x: b.root.x, z: b.root.z }
+        if (left < 0 && b.moving) left = i / 60
+        if (left >= 0 && !b.moving && c.roam.state.name === 'stay') break
+      }
+      lobby.stage.pause(false)
+      return { left, jump: +jump.toFixed(4), off: +off().toFixed(2), state: c.roam.state.name, at: c.roam.state.at }
+    })
+    check('standing in the way of an opened terminal, the resident walks out of it within moments, and jumps nowhere', aside.left >= 0 && aside.left < 2 && aside.off > 0.85 && aside.jump < 0.03 && aside.state === 'stay', JSON.stringify(aside))
+    // a terminal is opened while her way crosses the camera's line to its screen: she turns off it
+    const turned = await walker.evaluate(() => {
+      const lobby = window.__lobby, d = lobby.debug, c = d.character, b = c.body
+      lobby.stage.pause(true)
+      lobby.stage.focus('media', true)
+      const line = { ...d.sight }
+      lobby.stage.focus(null, true)
+      const off = (p) => {
+        const dx = line.bx - line.ax, dz = line.bz - line.az
+        const k = Math.min(1, Math.max(0, ((p.x - line.ax) * dx + (p.z - line.az) * dz) / (dx * dx + dz * dz)))
+        return Math.hypot(p.x - line.ax - dx * k, p.z - line.az - dz * k)
+      }
+      // whether what is left of her way comes into the line
+      const crossing = (s) => {
+        let from = { x: b.root.x, z: b.root.z }
+        for (const p of s.points.slice(s.next)) {
+          for (let i = 1; i <= 20; i += 1) if (off({ x: from.x + (p.x - from.x) * i / 20, z: from.z + (p.z - from.z) * i / 20 }) < 0.4) return true
+          from = p
+        }
+        return false
+      }
+      let opened = -1, near = Infinity, jump = 0, last = { x: b.root.x, z: b.root.z }
+      for (let i = 0; i < 60 * 3600; i += 1) {
+        c.update(1 / 60, d.S, false, d.sight)
+        jump = Math.max(jump, Math.hypot(b.root.x - last.x, b.root.z - last.z))
+        last = { x: b.root.x, z: b.root.z }
+        if (opened < 0) {
+          const s = c.roam.state
+          if (s.name === 'walk' && b.root.v > 0.6 && off(b.root) > 1.8 && crossing(s)) { lobby.stage.focus('media', true); opened = i }
+        } else {
+          near = Math.min(near, off(b.root))
+          if (i - opened > 90 * 60) break
+        }
+      }
+      const log = c.roam.log.slice(-8).map((e) => e.did)
+      lobby.stage.focus(null, true)
+      lobby.stage.pause(false)
+      return { opened: opened >= 0, near: +near.toFixed(2), jump: +jump.toFixed(4), log }
+    })
+    check('a terminal opened while her way crosses its view: she turns off, keeps out of the view, and goes on strolling', turned.opened && turned.near > 0.6 && turned.jump < 0.03 && turned.log.includes('turn') && turned.log.lastIndexOf('stay') > turned.log.indexOf('turn'), JSON.stringify(turned))
+    // a long stroll, against the floor as it was measured
+    const walk = await stroll(walker, 30)
+    const judged = judgeStroll(floor, walk, 30)
+    check('on a long stroll she keeps clear of everything, is never stuck, and stands more than she walks', judged.problems.length === 0, judged.problems.join(' | ') || judged.told[0].replace(/^stroll /, ''))
+    check('she goes everywhere she has a place', judged.places === Object.keys(PLACES).length, `${judged.places} of ${Object.keys(PLACES).length}`)
+    // the dais: she goes up its two steps, and stands on its top
+    const up = await walker.evaluate((height) => {
+      const lobby = window.__lobby, d = lobby.debug, c = d.character, T = d.THREE
+      lobby.stage.pause(true)
+      let reached = false
+      for (let i = 0; i < 60 * 3600 && !reached; i += 1) {
+        c.update(1 / 60, d.S, false, d.sight)
+        reached = c.roam.state.name === 'stay' && c.roam.state.at === 'dais' && !c.body.moving
+      }
+      c.object.updateMatrixWorld(true)
+      const v = new T.Vector3()
+      const ankles = ['left', 'right'].map((side) => +(c.vrm.humanoid.getRawBoneNode(side + 'Foot').getWorldPosition(v).y - c.body.FOOT.ankle - height).toFixed(4))
+      lobby.stage.pause(false)
+      return { reached, ankles }
+    }, DAIS.top[1])
+    check('she goes up the steps of the dais and stands on its top', up.reached && up.ankles.every((y) => Math.abs(y) < 0.01), JSON.stringify(up))
+    // her feet go up and down as feet do, on the floor and on the steps: none is thrown up or dropped within a frame
+    const feet = await walker.evaluate(() => {
+      const lobby = window.__lobby, d = lobby.debug, c = d.character, T = d.THREE
+      lobby.stage.pause(true)
+      const v = new T.Vector3(), last = {}
+      let jolt = 0, steps = 0
+      for (let i = 0; i < 15 * 3600; i += 1) {
+        c.update(1 / 60, d.S, false, d.sight)
+        for (const side of ['left', 'right']) {
+          const y = c.body.foot(side, v).y
+          if (last[side] !== undefined) jolt = Math.max(jolt, Math.abs(y - last[side]))
+          if (last[side] !== undefined && Math.abs(y - last[side]) > 0.002 && Math.hypot(c.body.root.x - 1.1, c.body.root.z + 0.8) < 3.3) steps += 1
+          last[side] = y
+        }
+      }
+      lobby.stage.pause(false)
+      return { jolt: +jolt.toFixed(4), steps }
+    })
+    check('her feet are never thrown up or dropped within a frame, on the steps of the dais either', feet.jolt < 0.045 && feet.steps > 200, JSON.stringify(feet))
+    // motion is reduced while she is on her way: she stops within a step or two, and stays there
+    const stopped = await walker.evaluate(() => {
+      const lobby = window.__lobby, d = lobby.debug, c = d.character, b = c.body
+      lobby.stage.pause(true)
+      for (let i = 0; i < 60 * 3600 && !(c.roam.state.name === 'walk' && b.root.v > 0.7); i += 1) c.update(1 / 60, d.S, false, d.sight)
+      const from = { x: b.root.x, z: b.root.z }
+      let seconds = 0
+      while (b.moving && seconds < 20) { c.update(1 / 60, d.S, true, d.sight); seconds += 1 / 60 }
+      const went = Math.hypot(b.root.x - from.x, b.root.z - from.z), at = { x: b.root.x, z: b.root.z }
+      for (let i = 0; i < 60 * 60; i += 1) c.update(1 / 60, d.S, true, d.sight)
+      const after = Math.hypot(b.root.x - at.x, b.root.z - at.z)
+      // and with motion as before, she goes on
+      let again = false
+      for (let i = 0; i < 30 * 60 && !again; i += 1) { c.update(1 / 60, d.S, false, d.sight); again = c.roam.state.name === 'walk' }
+      lobby.stage.pause(false)
+      return { seconds: +seconds.toFixed(2), went: +went.toFixed(2), after, again }
+    })
+    check('with motion reduced while she is on her way, she stops within a step or two, stays, and later goes on', stopped.seconds < 3 && stopped.went < 1 && stopped.after === 0 && stopped.again, JSON.stringify(stopped))
+    // terminals opened and shut at odd moments of her walks: she keeps clear of everything, and never goes over a
+    // line of sight
+    const odd = judgeStroll(floor, await stroll(walker, 20, 'odd'), 20)
+    check('with terminals opened at odd moments of her walks she keeps clear of everything and goes over no line of sight', odd.problems.length === 0, odd.problems.join(' | ') || odd.told[0].replace(/^stroll /, ''))
+    // something goes wrong in her part of a frame: she is taken out of the room, and the lobby goes on
+    await walker.evaluate(() => { window.__lobby.debug.character.update = () => { throw new Error('thrown by the check') } })
+    await walker.mouse.move(700, 400)
+    await walker.waitForTimeout(700)
+    const before = await walker.evaluate(() => window.__lobby.debug.renderer.info.render.frame)
+    await walker.mouse.move(900, 500)
+    await walker.waitForTimeout(700)
+    const gone = await walker.evaluate(() => ({ shown: window.__lobby.debug.character.shown, frame: window.__lobby.debug.renderer.info.render.frame }))
+    await walker.locator('#dock-games').click()
+    const opens = await walker.waitForFunction(() => location.hash === '#/games', null, { timeout: 4000 }).then(() => true, () => false)
+    check('when her part of a frame fails she is taken out of the room, and the lobby is drawn and used as before', !gone.shown && gone.frame > before && opens, JSON.stringify({ ...gone, before, opens }))
+  }
+  await walker.close()
 
   // at rest the lobby draws less often
   await page.mouse.move(960, 560)
