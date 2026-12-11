@@ -8,23 +8,29 @@
 // Where each piece of state lives:
 //   URL (shareable)            the open area and work
 //   localStorage (kept)        settings: scene, time of day, display mode, quality, UI background, motion, and the
-//                              music (on or off, the track, the level)
+//                              sound (the music, its track, the sounds of the controls and the air: on or off, and
+//                              their levels)
 //   sessionStorage (this tab)  the topic on show, whether its turning is paused, the quality the automatic choice settled on
 //   memory (this page)         the camera, the loaded 3D space, whether the UI is hidden
 //
 // For checking screens the query accepts  ?t=<hour 0-24>  ?scene=sky|cloud|water  ?quality=<level>  ?ui=hidden
-// ?bgm=off  and overrides the saved settings;  ?bgm=seam  makes each track begin 8 seconds before its loop goes round
-// (for hearing the seam);  ?debug  exposes the renderer;  ?shoot  is used by scripts/render-stills.mjs.
+// ?bgm=off  ?sound=off  (the music alone, or every sound) and overrides the saved settings;  ?bgm=seam  makes each
+// track begin 8 seconds before its loop goes round (for hearing the seam);  ?debug  exposes the renderer;  ?shoot
+// is used by scripts/render-stills.mjs.
 import '@fontsource/sora/400.css'
 import '@fontsource/sora/500.css'
 import '@fontsource/sora/600.css'
 import './style.css'
 import BGM from '../bgm/tracks.json'
+import SOUNDS from '../sound/sounds.json'
+import { createAir } from './ambient.js'
+import { createAudio } from './audio.js'
 import { createBgm } from './bgm.js'
-import { cue } from './cues.js'
+import { cue, onCue } from './cues.js'
 import { frame, redrawFrames } from './frame.js'
 import { icon, MARK } from './icons.js'
 import { intro } from './intro.js'
+import { createSfx } from './sfx.js'
 import { createTopics } from './topics.js'
 import { STILL, stillSize } from './view.js'
 
@@ -83,6 +89,9 @@ const QUALITIES = [
 // scripts/bgm.mjs, which cuts each for its loop, and bundled from bgm/.
 const TUNES = import.meta.glob('../bgm/*.mp3', { eager: true, query: '?url', import: 'default' })
 const TRACKS = BGM.groups.flatMap((g) => g.tracks.map((id, i) => ({ id, title: `${g.name} ${i + 1}` })))
+// The short sounds and the air. sound/sounds.json names them; their files are made by scripts/sound.mjs and
+// bundled from sound/.
+const NOISES = import.meta.glob('../sound/*.mp3', { eager: true, query: '?url', import: 'default' })
 // The portal: the list of works, and the page of each work with its whole description, pictures and tags.
 // Published under /lobby/ it is the top of the same site; served on its own it is the public one.
 const PORTAL = BASE_URL === '/lobby/' ? '/' : 'https://pirafu2411.pages.dev/'
@@ -94,18 +103,26 @@ const LINKS = [
 
 // ------------------------------------------------------------------ settings
 const STORE = 'pirafu-lobby-prefs'
-const prefs = { scene: 'sky', time: 'auto', view: 'auto', quality: 'auto', opaque: false, motion: 'system', bgm: 'off', track: BGM.default, volume: 60 }
+// How the lobby sounds to somebody who has never changed anything. The sounds of the controls and of the way in are
+// on, quietly; the music and the air wait to be turned on. (`volume` is the level of the music.)
+const SOUND = { bgm: 'off', sfx: 'on', air: 'off', mute: 'off', away: 'stop', volMaster: 100, volume: 60, volSfx: 60, volAir: 40 }
+const LEVELS = ['volMaster', 'volume', 'volSfx', 'volAir']
+const prefs = { scene: 'sky', time: 'auto', view: 'auto', quality: 'auto', opaque: false, motion: 'system', track: BGM.default, ...SOUND }
 try { Object.assign(prefs, JSON.parse(localStorage.getItem(STORE) ?? '{}')) } catch { /* storage may be unavailable */ }
 if (!QUALITIES.some((q) => q.key === prefs.quality)) prefs.quality = 'auto'
 if (!TRACKS.some((t) => t.id === prefs.track)) prefs.track = BGM.default
-prefs.volume = Number.isFinite(+prefs.volume) ? Math.min(100, Math.max(0, +prefs.volume)) : 60
+for (const key of LEVELS) prefs[key] = typeof prefs[key] === 'number' && Number.isFinite(prefs[key]) ? Math.min(100, Math.max(0, prefs[key])) : SOUND[key]
+for (const key of ['sfx', 'air', 'mute']) if (!['on', 'off'].includes(prefs[key])) prefs[key] = SOUND[key]
+if (!['stop', 'keep'].includes(prefs.away)) prefs.away = SOUND.away
 const query = new URLSearchParams(location.search)
 const shoot = query.has('shoot')
 let fixedHour = query.has('t') && Number.isFinite(+query.get('t')) ? +query.get('t') : null
 if (SCENES.some((s) => s.key === query.get('scene'))) prefs.scene = query.get('scene')
 if (QUALITIES.some((q) => q.key === query.get('quality'))) prefs.quality = query.get('quality')
 if (shoot) { prefs.quality = 'high'; prefs.view = 'room'; root.dataset.shoot = '' }
-if (prefs.bgm !== 'on' || query.get('bgm') === 'off' || shoot) prefs.bgm = 'off'
+const silent = query.get('sound') === 'off' || shoot
+if (prefs.bgm !== 'on' || query.get('bgm') === 'off' || silent) prefs.bgm = 'off'
+if (silent) prefs.sfx = prefs.air = 'off'
 function save() { store('localStorage', STORE, JSON.stringify(prefs)) }
 
 const systemReduced = matchMedia('(prefers-reduced-motion: reduce)')
@@ -141,8 +158,35 @@ function tickBar() {
     $('barSky').innerHTML = `${icon(scene.key === 'sky' && phase.key === 'night' ? 'moon' : scene.key, 17)}<span class="sr">窓の外：</span><span>${scene.label}</span><span class="bar-phase">${phase.label}</span>`
   }
 }
-// (for whoever makes the air around the lobby: the hour and the view that are drawn)
-function saySky() { cue('sky', { phase: root.dataset.phase, scene: prefs.scene }) }
+// (the hour and the view that are drawn: the air around the lobby follows them)
+function saySky() { cue('sky', { phase: root.dataset.phase, scene: prefs.scene }); applyAir() }
+
+// ------------------------------------------------------------------ sound
+// Everything that sounds goes through audio.js. The sounds of the controls and of the way in answer the cues
+// (cues.js); the air follows the hour, the view and the terminal the camera is at.
+const audio = createAudio()
+const noiseOf = (file) => NOISES[`../sound/${file}`]
+// (the short sounds sit in the key of the music while it plays; those of the way in, in the key of the music that follows)
+const sfx = createSfx({ audio, list: SOUNDS, urlOf: noiseOf, shift: (boot) => (prefs.bgm === 'on' && (boot || bgm.state() === 'playing') ? SOUNDS.keys[prefs.track] ?? 0 : 0) })
+const air = createAir({ audio, list: SOUNDS.air, urlOf: noiseOf })
+function applyAir() {
+  const page = PAGE[route.area]
+  air.set({ on: prefs.air === 'on', phase: root.dataset.phase ?? phaseOf(hour()).key, scene: prefs.scene, near: !!page?.term && root.dataset.space === 'ready' && root.dataset.mode === 'room' })
+}
+let settled = false   // the lobby is on screen and at rest: the sounds of the controls may be fetched
+function applySound() {
+  audio.set({
+    master: prefs.mute === 'on' ? 0 : prefs.volMaster / 100, sfx: prefs.volSfx / 100, air: prefs.volAir / 100,
+    wanted: prefs.sfx === 'on' || prefs.air === 'on' || prefs.bgm === 'on', leave: prefs.away === 'stop',
+  })
+  sfx.set(prefs.sfx === 'on')
+  if (settled) sfx.warm('ui')
+  applyAir()
+}
+onCue((name, detail) => {
+  if (name === 'bgm' || name === 'sky') return
+  if (name.startsWith('boot-')) sfx.boot(name.slice(5), detail?.short); else sfx.ui(name)
+})
 
 // ------------------------------------------------------------------ music
 // Off until the visitor turns it on, with the switch of the title bar or in the settings. The switch says by its
@@ -152,6 +196,7 @@ function saySky() { cue('sky', { phase: root.dataset.phase, scene: prefs.scene }
 const BGM_TEXT = { off: 'オンにするか曲を選ぶと、BGMが流れます。', waiting: '画面のどこかを押すと、BGMが流れます。', loading: '曲を読み込んでいます。', failed: '曲を読み込めませんでした。' }
 const BGM_MARK = { waiting: 'play', failed: 'alert' }
 const bgm = createBgm({
+  audio,
   urlOf: (id) => TUNES[`../bgm/${id}.mp3`],
   titleOf: (id) => TRACKS.find((t) => t.id === id).title,
   loopOf: (id) => BGM.loops[id] ?? null,
@@ -161,6 +206,7 @@ const bgm = createBgm({
   onToggle(on) { prefs.bgm = on ? 'on' : 'off'; save(); applyBgm(true) },
 })
 function applyBgm(byHand) {
+  applySound()
   bgm.set({ on: prefs.bgm === 'on', track: prefs.track, volume: prefs.volume / 100 }, byHand)
   showBgm()
 }
@@ -342,17 +388,29 @@ function settingsSheet(page) {
   const opaque = field('opaque', 'UIの背景', [{ key: 'off', label: '半透明' }, { key: 'on', label: '不透明' }], prefs.opaque ? 'on' : 'off', { note: '<p class="hint">文字が読みにくいときは「不透明」にしてください。</p>' })
   const motion = field('motion', '動き', [{ key: 'system', label: '端末の設定に合わせる' }, { key: 'reduce', label: '減らす' }], prefs.motion, { note: '<p class="hint">「減らす」は、カメラや札の動きと、最新トピックの自動切り替えを止めます。</p>' })
   const hide = `<div class="fld"><p class="fld-label">UI非表示</p><div><button class="btn" type="button" id="hideUi">UIを隠して眺める</button><p class="hint">Escキーか、右下の「UIを表示」で戻せます。</p></div></div>`
-  // the music: on or off, how loud, and which track. Each piece is a row with its two takes; a take is named in
-  // full for assistive technology ("Ocean Atelier 1"), and choosing one plays it
-  const sound = field('bgm', 'BGM', [{ key: 'off', label: 'オフ' }, { key: 'on', label: 'オン' }], prefs.bgm, { note: '<p class="hint now" id="bgmNow" role="status"></p>' })
-  const volume = `<div class="fld"><label class="fld-label" for="bgmVolume">音量</label><div><input class="vol" type="range" id="bgmVolume" name="volume" min="0" max="100" step="5" value="${prefs.volume}"></div></div>`
-  const tracks = `<fieldset class="fld" data-field="track"><legend>曲</legend><ul class="songs">${BGM.groups.map((g) => `<li><p class="song"><b lang="en">${esc(g.name)}</b><span>${esc(g.caption)}</span></p>
+  // The sound: what silences everything first, and the level of everything; then each kind with its switch and its
+  // level, the one that is on at first (the sounds of the controls) at the top, where it is seen without scrolling,
+  // and the music last of them, for its long list of tracks; at the end what happens to the sound while the page is
+  // out of sight. Each piece of the music is a row with its two takes; a take is named in full for assistive
+  // technology ("Ocean Atelier 1"), and choosing one plays it.
+  const onOff = [{ key: 'off', label: 'オフ' }, { key: 'on', label: 'オン' }]
+  const slider = (id, name, label) => `<div class="fld"><label class="fld-label" for="${id}">${label}</label><div><input class="vol" type="range" id="${id}" name="${name}" min="0" max="100" step="5" value="${prefs[name]}"></div></div>`
+  const all = field('mute', '消音', onOff, prefs.mute, { note: '<p class="hint">オンにすると、音量の設定はそのままで、すべての音が消えます。</p>' })
+    + slider('masterVolume', 'volMaster', '全体の音量')
+  const music = field('bgm', 'BGM', onOff, prefs.bgm, { note: '<p class="hint now" id="bgmNow" role="status"></p>' })
+    + slider('bgmVolume', 'volume', 'BGMの音量')
+    + `<fieldset class="fld" data-field="track"><legend>BGMの曲</legend><ul class="songs">${BGM.groups.map((g) => `<li><p class="song"><b lang="en">${esc(g.name)}</b><span>${esc(g.caption)}</span></p>
       <div class="seg takes">${g.tracks.map((id, i) => `<label><input type="radio" name="track" value="${esc(id)}" aria-label="${esc(g.name)} ${i + 1}"${id === prefs.track ? ' checked' : ''}><span>${i + 1}</span></label>`).join('')}</div></li>`).join('')}</ul></fieldset>`
+  const effects = field('sfx', '効果音', onOff, prefs.sfx, { note: '<p class="hint">メニューを操作したときと、ロビーに入るときに鳴ります。</p>' })
+    + slider('sfxVolume', 'volSfx', '効果音の音量')
+  const around = field('air', '環境音', onOff, prefs.air, { note: '<p class="hint">波と風の音です。景色と時間帯に合わせて変わります。</p>' })
+    + slider('airVolume', 'volAir', '環境音の音量')
+  const away = field('away', 'このページを見ていない間', [{ key: 'stop', label: '音を止める' }, { key: 'keep', label: '流したままにする' }], prefs.away, { note: '<p class="hint">ほかのタブを開いているときや、ブラウザーを最小化しているときなどです。</p>' })
   const groups = [
     { key: 'look', label: '景色・時間', body: scene + time },
     { key: 'draw', label: '表示・画質', body: view + quality },
     { key: 'feel', label: '画面・動き', body: opaque + motion + hide },
-    { key: 'sound', label: '音楽', body: sound + volume + tracks },
+    { key: 'sound', label: 'サウンド', body: all + effects + around + music + away },
   ]
   return `${sheetHead(page)}
     <div class="tabs" role="tablist" aria-label="設定の分類">${groups.map((g) => `<button type="button" role="tab" id="tab-${g.key}" aria-controls="panel-${g.key}" aria-selected="${g.key === settingsTab}"${g.key === settingsTab ? '' : ' tabindex="-1"'}><span>${g.label}</span></button>`).join('')}</div>
@@ -423,6 +481,7 @@ function applyRoute(first, moved) {
     openedFrom = null
   }
   syncStage()
+  applyAir()
   if (moved) {
     // one thing is said for one step: a sheet opens, another page takes its place, another work is shown, or it closes
     if (page) cue(!was ? 'open' : sameArea ? 'item' : 'nav', { area: route.area }); else if (was) cue('close')
@@ -449,11 +508,12 @@ function bindSettings() {
   $('settings').addEventListener('change', (e) => {
     const { name, value } = e.target
     if (name === 'opaque') prefs.opaque = value === 'on'
-    else if (name === 'volume') prefs.volume = +value
+    else if (LEVELS.includes(name)) prefs[name] = +value
     else if (name in prefs) prefs[name] = value
     if (name === 'track') prefs.bgm = 'on'   // a track that is chosen is played
     save(); applyPrefs(name)
-    cue(name === 'bgm' || name === 'opaque' ? value : 'change', { name, value })
+    // (a switch says which way it went; the one that silences everything is "on" when the sound comes back)
+    cue(name === 'mute' ? (value === 'on' ? 'off' : 'on') : ['bgm', 'opaque', 'sfx', 'air'].includes(name) ? value : 'change', { name, value })
     if (name === 'scene') saySky()
     if (name === 'quality') {
       for (const row of $('qualityAbout').children) row.classList.toggle('is-on', row.dataset.q === value)
@@ -468,10 +528,12 @@ function bindSettings() {
     if (e.target.name !== 'track' || e.target.value !== prefs.track || prefs.bgm === 'on') return
     prefs.bgm = 'on'; save(); applyBgm(true)
   })
-  // the level follows the slider while it moves (it is kept once it is let go), and the slider is filled up to its knob
-  const fill = () => $('bgmVolume').style.setProperty('--v', `${$('bgmVolume').value}%`)
-  $('bgmVolume').addEventListener('input', () => { prefs.volume = +$('bgmVolume').value; fill(); applyBgm(true) })
-  fill()
+  // a level follows its slider while it moves (it is kept once it is let go), and the slider is filled up to its knob
+  for (const input of $('settings').querySelectorAll('.vol')) {
+    const fill = () => input.style.setProperty('--v', `${input.value}%`)
+    input.addEventListener('input', () => { prefs[input.name] = +input.value; fill(); applyBgm(true) })
+    fill()
+  }
   showBgm()
   showLevel()
   settingsStatus()
@@ -529,7 +591,7 @@ function applyPrefs(changed) {
   if (!changed || changed === 'scene') { stage?.setScene(SCENES.findIndex((s) => s.key === prefs.scene), !changed); syncBackdrop() }
   if (!changed || changed === 'view' || changed === 'quality') applySpace()
   if (changed === 'time') stage?.wake()
-  if (['bgm', 'track', 'volume'].includes(changed)) applyBgm(true)
+  if (changed === 'track' || changed in SOUND) applyBgm(true)
 }
 
 // ------------------------------------------------------------------ hiding the UI
@@ -675,12 +737,12 @@ function ensureStage() {
         if (spaceMode() === 'still') return
         const arrived = status === 'ready' && root.dataset.space !== 'ready'
         setSpace(status, detail)
-        if (arrived) syncStage()   // the room is there now: show the open work on its terminal
+        if (arrived) { syncStage(); applyAir() }   // the room is there now: show the open work on its terminal
       },
       onLevel(level) { levelInUse = level; if (prefs.quality === 'auto') store('sessionStorage', 'pirafu-lobby-level', level); showLevel() },
     })
     stage.setScene(SCENES.findIndex((s) => s.key === prefs.scene), true)
-    if (query.has('debug') || import.meta.env.DEV || shoot) window.__lobby = { stage, prefs, DATA, debug: stage.debug, bgm, TUNES }
+    if (query.has('debug') || import.meta.env.DEV || shoot) window.__lobby = { stage, prefs, DATA, debug: stage.debug, bgm, TUNES, audio, sfx, air }
   }).catch((err) => {
     // Without WebGL the lobby still works as a page: the still stays, and every work is a link away.
     console.error(err)
@@ -691,6 +753,7 @@ function ensureStage() {
 function applySpace() {
   const mode = spaceMode()
   root.dataset.mode = mode
+  applyAir()
   syncBackdrop()
   if (mode === 'still') { stage?.pause(true); setSpace('still'); return }
   if (!stage && !stagePromise) setSpace('loading', { step: 'sky', loaded: 0, total: 0 })
@@ -722,13 +785,27 @@ tickBar()
 if (prefs.opaque) root.dataset.opaque = ''
 if (reduced()) root.dataset.motion = 'reduce'
 root.dataset.scene = prefs.scene
-applyBgm(false)
+// The sound. With a way in that has its notes, the context is made at once (the browser then says whether the page
+// may sound yet) and the notes are asked for; the music waits until the way in has landed, or was cut short, and
+// comes in under the last note. Without one, the music is asked for at once. The sounds of the controls are
+// fetched once the lobby is shown (`settle`).
+if (intro && prefs.sfx === 'on' && !reduced()) {
+  applySound()
+  showBgm()
+  audio.context()
+  sfx.warm('boot', root.dataset.intro === 'short')
+  let begun = false
+  const begin = () => { if (begun) return; begun = true; deaf(); applyBgm(false); setTimeout(() => sfx.forget('boot'), 5000) }
+  const deaf = onCue((name) => { if (name === 'boot-land') setTimeout(begin, 400); else if (name === 'boot-skip') begin() })
+  setTimeout(begin, 8000)   // (should the way in never say how it ended)
+} else applyBgm(false)
+const settle = () => { if (settled) return; settled = true; sfx.warm('ui') }
 setInterval(tickBar, 1000)
 narrow.addEventListener('change', () => { redrawFrames(); if (prefs.view === 'auto') applySpace(); syncStage() })
 systemReduced.addEventListener('change', () => applyPrefs('motion'))
 if (query.get('ui') === 'hidden' || shoot) setUiHidden(true)
 requestAnimationFrame(() => requestAnimationFrame(() => {
-  if (!intro) { root.dataset.ready = ''; applySpace(); return }
+  if (!intro) { root.dataset.ready = ''; applySpace(); setTimeout(settle, 600); return }
   // the room loads as always; the intro only holds the UI back until its veil opens
   const sceneReady = new Promise((resolve) => {
     // there is something to show once the still is on screen (it was asked for when the page began, and may be
@@ -743,7 +820,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
   })
   applySpace()
   // what the intro shows of the lobby is what the lobby itself shows: the room, its picture or the sky; the hour, the view
-  intro.run({ sceneReady, reduced: reduced(), showUi() { root.dataset.ready = '' }, view: spaceMode(), sky: [phaseOf(hour()).label, SCENES.find((x) => x.key === prefs.scene).label] })
+  intro.run({ sceneReady, reduced: reduced(), showUi() { root.dataset.ready = ''; settle() }, view: spaceMode(), sky: [phaseOf(hour()).label, SCENES.find((x) => x.key === prefs.scene).label] })
 }))
 
 // Photographing stills (scripts/render-stills.mjs): draws a given hour and scene and resolves once it is on screen.

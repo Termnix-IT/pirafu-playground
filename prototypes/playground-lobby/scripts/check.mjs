@@ -17,7 +17,9 @@ const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : null
 
 let failed = 0
 function check(name, ok, detail = '') { if (!ok) failed += 1; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? '  ' + detail : ''}`) }
-const launchArgs = ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-webgl']
+// (--autoplay-policy: a browser that is driven lets every page sound at once; this one asks for the visitor's doing
+// first, as the browsers of visitors do)
+const launchArgs = ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-webgl', '--autoplay-policy=document-user-activation-required']
 let browser = null
 for (const channel of [undefined, 'chrome', 'msedge']) {
   try { browser = await chromium.launch({ args: launchArgs, ...(channel ? { channel } : {}) }); break } catch { continue }
@@ -60,6 +62,9 @@ if (!only || only === 'pc') {
   // loading never blocks: the UI is there and usable before the room is
   await page.goto(`${url}?intro=off&t=12.5&scene=sky#/`, { waitUntil: 'commit' })
   await page.waitForSelector('.dock a')
+  // (the dev server puts the styles in by script, some time after the page is there, and the signs are hidden with a
+  // delay of 0.2 s, which a page busy with the room may stretch: until then they are as a page without styles has them)
+  await page.waitForFunction(() => getComputedStyle(document.getElementById('tags')).visibility === 'hidden', null, { timeout: 5000 }).catch(() => {})
   const early = await space(page)
   const before = await page.evaluate(() => { const signs = [...document.querySelectorAll('#tags button')]; return { space: document.documentElement.dataset.space ?? '', signs: signs.length, took: signs.filter((b) => { b.focus(); return document.activeElement === b }).length } })
   check('before the room is drawn, the signs of its terminals cannot take the focus', before.space !== 'ready' && before.signs === 4 && before.took === 0, JSON.stringify(before))
@@ -252,7 +257,9 @@ if (!only || only === 'pc') {
 
   // the music: silent, and not even downloaded, until the visitor turns it on; then it follows the settings
   const tunes = []
-  page.on('request', (r) => { if (/\.mp3$/.test(r.url())) tunes.push(r.url()) })
+  // (the short sounds and the air are MP3 files as well: ui-*.mp3, boot-*.mp3, air-*.mp3; they are checked further down)
+  const noises = []
+  page.on('request', (r) => { if (/\/(?:ui|boot|air)-[^/]*\.mp3$/.test(r.url())) noises.push(r.url()); else if (/\.mp3$/.test(r.url())) tunes.push(r.url()) })
   const music = () => page.evaluate(() => document.documentElement.dataset.bgm)
   const sounding = () => page.waitForFunction(() => document.documentElement.dataset.bgm === 'playing', null, { timeout: 10000 }).then(() => true, () => false)
   const lit = () => page.locator('#barBgm').getAttribute('aria-pressed')
@@ -263,7 +270,9 @@ if (!only || only === 'pc') {
   check('music: the switch of the title bar starts the first track', await sounding() && await lit() === 'true' && tunes.length > 0 && tunes.every((u) => u.includes('ocean-atelier-1')), tunes.join(' '))
   await page.click('#dock-settings')
   await openTabOf(page, '#bgmVolume')
-  const songsAt = await page.locator('.songs').boundingBox()
+  // (how far the list of tracks is below the switch of the music: the panel itself may have been scrolled)
+  const songsBelow = () => page.evaluate(() => document.querySelector('.songs').getBoundingClientRect().top - document.querySelector('input[name="bgm"]').closest('.fld').getBoundingClientRect().top)
+  const songsAt = await songsBelow()
   await choose(page, 'track', 'creative-days-2')
   await page.waitForFunction(() => document.getElementById('bgmNow').textContent.includes('Creative Days 2'), null, { timeout: 10000 }).catch(() => {})
   check('music: a track chosen in the settings is the one that plays', await music() === 'playing' && tunes.at(-1).includes('creative-days-2') && (await page.locator('#bgmNow').textContent()).includes('Creative Days 2'))
@@ -271,7 +280,7 @@ if (!only || only === 'pc') {
   check('music: the level is kept', await page.evaluate(() => JSON.parse(localStorage.getItem('pirafu-lobby-prefs')).volume) === 25)
   await choose(page, 'bgm', 'off')
   check('music: turned off in the settings, the switch of the title bar goes out too', await music() === 'off' && await lit() === 'false')
-  check('music: nothing in the settings moves when it starts or stops', (await page.locator('.songs').boundingBox()).y === songsAt.y)
+  check('music: nothing in the settings moves when it starts or stops', Math.abs(await songsBelow() - songsAt) < 0.5)
   // the track that is chosen already, pressed while the music is off, starts it as any other track does
   await page.locator('input[name="track"][value="creative-days-2"]').click({ force: true })
   check('music: the chosen track, pressed while the music is off, starts it', await sounding() && await lit() === 'true')
@@ -368,6 +377,119 @@ if (!only || only === 'pc') {
   check('loop: every file is cut for its loop (decoded, it ends 0.1 s past the end of the loop)', Object.entries(seams).every(([id, m]) => Math.abs(m.seconds - (loops[id].end + 0.1)) < 0.03))
   check('loop: before the jump every track sounds as it does before the start of its loop (20 dB under the music or less apart)', Object.values(seams).every((m) => m.same < -20), told)
   check('loop: the jump makes no step larger than the music makes from one sample to the next', Object.values(seams).every((m) => m.step <= 1))
+  await clearPrefs(page)
+
+  // The short sounds and the air (src/audio.js, sfx.js, ambient.js). What sounded is read from the lobby itself:
+  // nothing here listens.
+  const sounds = JSON.parse(await readFile(path.join(here, '..', 'sound', 'sounds.json'), 'utf8'))
+  const sounded = () => page.evaluate(() => ({ audio: window.__lobby.audio.probe(), sfx: window.__lobby.sfx.probe(), air: window.__lobby.air.probe() }))
+  const toldSince = async (count) => (await sounded()).sfx.told.slice(count).map((t) => t.name)
+  const near = (a, b, by = 0.02) => Math.abs(a - b) <= by
+  noises.length = 0
+  await page.goto(`${url}?intro=off&t=12.5&scene=sky#/`)
+  await settled(page)
+  await page.waitForFunction(() => window.__lobby?.sfx.probe().ready.length >= 12, null, { timeout: 10000 }).catch(() => {})
+  let now = await sounded()
+  check('sound: the sounds of the controls are on at first and fetched once the lobby is at rest; the air is off and not fetched',
+    now.sfx.on && now.sfx.ready.length === Object.keys(sounds.ui).length && !now.air.on && noises.length === Object.keys(sounds.ui).length && noises.every((u) => /\/ui-/.test(u)), `${noises.length} files`)
+  check('sound: nothing has sounded before the visitor does anything', now.sfx.told.length === 0 && now.audio.holds.length === 0)
+  await page.click('#dock-games')
+  await page.waitForTimeout(400)
+  now = await sounded()
+  check('sound: opening a sheet is heard, and the camera setting off with it', now.audio.context === 'running' && now.sfx.told.some((t) => t.name === 'ui-open') && now.sfx.told.some((t) => t.name === 'ui-camera') && now.sfx.told.every((t) => t.rate === 1), now.sfx.told.map((t) => t.name).join(' '))
+  let count = now.sfx.told.length
+  await page.click('#dock-tools')
+  await page.waitForTimeout(300)
+  check('sound: going on to another page is heard as that', (await toldSince(count)).includes('ui-nav'))
+  count = (await sounded()).sfx.told.length
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(300)
+  check('sound: closing the sheet is heard as that', (await toldSince(count)).includes('ui-close'))
+  // a key held down, a pointer run along the dock: the same sound does not pile up, and a few sounds stay a few
+  count = (await sounded()).sfx.told.length
+  const burst = await page.evaluate(() => { const { sfx } = window.__lobby; for (let i = 0; i < 10; i += 1) sfx.ui('tick'); for (const role of ['nav', 'open', 'close', 'item', 'confirm', 'change', 'on', 'off', 'out', 'hover']) sfx.ui(role); return sfx.probe() })
+  check('sound: the same sound asked for ten times at once sounds once', burst.told.slice(count).filter((t) => t.name === 'ui-tick').length === 1)
+  check('sound: no more than six of them sound at a time', burst.ui <= 6, `${burst.ui}`)
+  // in the key of the music while it plays
+  await page.click('#dock-settings')
+  await page.waitForTimeout(700)
+  await choose(page, 'track', 'creative-days-1')
+  await sounding()
+  count = (await sounded()).sfx.told.length
+  await page.click('#tab-look')
+  await page.waitForTimeout(200)
+  const tuned = (await sounded()).sfx.told.slice(count)
+  check('sound: while the music plays, the sounds are moved into its key', tuned.length > 0 && tuned.every((t) => near(t.rate, 2 ** (sounds.keys['creative-days-1'] / 12), 1e-6)), tuned.map((t) => `${t.name} ${t.rate.toFixed(4)}`).join(' '))
+  await choose(page, 'bgm', 'off')
+  // the levels and the switches of the settings
+  await page.locator('#sfxVolume').fill('35')
+  await page.locator('#masterVolume').fill('80')
+  now = await sounded()
+  check('sound: the levels follow their sliders and are kept', near(now.audio.levels.sfx, 0.35, 1e-9) && near(now.audio.levels.master, 0.8, 1e-9) && await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('pirafu-lobby-prefs')); return p.volSfx === 35 && p.volMaster === 80 }))
+  await choose(page, 'mute', 'on')
+  check('sound: muted, everything is silent and nothing else changes', (await sounded()).audio.levels.master === 0 && (await sounded()).sfx.on)
+  await choose(page, 'mute', 'off')
+  await choose(page, 'sfx', 'off')
+  count = (await sounded()).sfx.told.length
+  await page.click('#tab-draw')
+  await page.click('#dock-games')
+  await page.waitForTimeout(300)
+  check('sound: turned off, the controls say nothing', (await toldSince(count)).length === 0 && !(await sounded()).sfx.on)
+  // the air: fetched when it is turned on, mixed by the hour and the view, and the hum only at a terminal
+  await page.click('#dock-settings')
+  await page.waitForTimeout(700)
+  noises.length = 0
+  await choose(page, 'air', 'on')
+  await page.waitForFunction(() => Object.keys(window.__lobby.air.probe().layers).length >= 2, null, { timeout: 15000 }).catch(() => {})
+  await page.waitForTimeout(5000)
+  now = await sounded()
+  const db = (x) => 10 ** (x / 20)
+  check('air: turned on, the sea and the wind are fetched and go round between the moments of their loops',
+    ['sea', 'wind'].every((name) => near(now.air.layers[name]?.loopStart, sounds.air[name].loop.start, 1e-4) && near(now.air.layers[name].loopEnd, sounds.air[name].loop.end, 1e-4) && near(now.air.layers[name].duration, sounds.air[name].loop.end + sounds.air[name].loop.start, 0.03))
+    && !now.air.layers.hum && noises.length === 2 && now.audio.holds.includes('air'), JSON.stringify(now.air.layers))
+  check('air: by day under the open sky the wind is nearer than the sea', near(now.air.layers.sea.gain, db(-8), 0.01) && near(now.air.layers.wind.gain, db(0), 0.02) && near(now.air.layers.sea.cut, 8000, 80), JSON.stringify(now.air.layers))
+  // (the next visit, at another hour and with another view: the air is on from the start, and begins with the first press)
+  noises.length = 0
+  await page.goto(`${url}?intro=off&t=22&scene=water#/`)
+  await settled(page)
+  await page.click('#dock-games')
+  await page.waitForFunction(() => window.__lobby.air.probe().layers.hum, null, { timeout: 15000 }).catch(() => {})
+  await page.waitForTimeout(6000)
+  now = await sounded()
+  check('air: over the water at night the sea is nearer, and everything quieter and duller', now.air.phase === 'night' && near(now.air.layers.sea?.gain, db(-7), 0.01) && near(now.air.layers.wind?.gain, db(-16), 0.01) && near(now.air.layers.sea?.cut, 2500, 30), JSON.stringify(now.air.layers))
+  check('air: at a terminal of the room its hum is there, fetched when it is first needed', now.air.near && near(now.air.layers.hum?.gain, db(-4), 0.02) && noises.length === 3, `${JSON.stringify(now.air.layers.hum)} ${noises.length} files`)
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(4000)
+  check('air: away from the terminal the hum is gone', !(await sounded()).air.near && (await sounded()).air.layers.hum.gain < 0.01)
+  // out of sight: everything stops, and is back with the page; or goes on, if the visitor chose so
+  const sight = (hidden) => page.evaluate((h) => { Object.defineProperty(document, 'hidden', { value: h, configurable: true }); document.dispatchEvent(new Event('visibilitychange')) }, hidden)
+  await sight(true)
+  await page.waitForTimeout(1200)
+  now = await sounded()
+  check('sound: out of sight, the sound stops', now.audio.away && now.audio.context === 'suspended', JSON.stringify(now.audio))
+  await sight(false)
+  await page.waitForTimeout(600)
+  now = await sounded()
+  check('sound: back in sight, it goes on', !now.audio.away && now.audio.context === 'running' && near(now.air.layers.sea.gain, db(-7), 0.02))
+  await page.click('#dock-settings')
+  await page.waitForTimeout(700)
+  await choose(page, 'away', 'keep')
+  await sight(true)
+  await page.waitForTimeout(1200)
+  now = await sounded()
+  check('sound: asked to keep going out of sight, it does', !now.audio.away && now.audio.context === 'running')
+  await sight(false)
+  await choose(page, 'air', 'off')
+  await page.waitForTimeout(1200)
+  now = await sounded()
+  check('air: turned off, it is let go of', !now.air.on && Object.keys(now.air.layers).length === 0 && !now.audio.holds.includes('air'))
+  check('sound: the switches are kept', await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('pirafu-lobby-prefs')); return p.sfx === 'off' && p.air === 'off' && p.away === 'keep' && p.mute === 'off' }))
+  await clearPrefs(page)
+  noises.length = 0
+  await page.goto(`${url}?intro=off&sound=off#/`)
+  await settled(page)
+  await page.waitForTimeout(2000)
+  check('sound: a checking URL can keep every sound silent, and then none is fetched', !(await sounded()).sfx.on && noises.length === 0 && await music() === 'off')
   await clearPrefs(page)
 
   // hiding the UI
@@ -597,7 +719,8 @@ if (!only || only === 'phone') {
   await settled(page)
   await page.waitForTimeout(1500)
   check('phone: the 3D room is not downloaded', !requests.some((u) => /space\.glb|ao_.*\.webp|room\.js/.test(u)))
-  check('phone: no music is downloaded before it is turned on', !requests.some((u) => /\.mp3$/.test(u)))
+  // (of the sound, only the short sounds of the controls are fetched by themselves)
+  check('phone: no music and no air is downloaded before it is turned on', requests.filter((u) => /\.mp3$/.test(u)).every((u) => /\/ui-[^/]*\.mp3$/.test(u)))
   await page.focus('#dock-games')
   await page.keyboard.press('Shift+Tab')
   check('phone: with no room there are no terminals to stop at: before the dock, Tab is on the cards', await page.evaluate(() => !!document.activeElement.closest('#lobby')) && !(await signsReachable(page)) && await signsNamed(page) === 0)
@@ -705,6 +828,99 @@ if (!only || only === 'intro') {
   const still = await open(calm)
   check('intro: with reduced motion the veil only fades', await over(still, 900))
   await calm.close()
+
+  // The notes of the way in (src/sfx.js). A page that is opened by its address may not sound: the way in is silent
+  // then, and nothing complains. A page that is reached by a link of the same site may: so the lobby is opened
+  // here from a link, pressed, on a page of its own. (Looking into a page from here counts, for the browser, as the
+  // visitor's doing, and lets the page sound: the page that is opened by its address is left alone until its way in
+  // is over.)
+  const sounds = JSON.parse(await readFile(path.join(here, '..', 'sound', 'sounds.json'), 'utf8'))
+  const probe = (page) => page.waitForFunction(() => window.__lobby, null, { timeout: 60000 }).then(() => page.evaluate(() => ({ audio: window.__lobby.audio.probe(), sfx: window.__lobby.sfx.probe(), bgm: document.documentElement.dataset.bgm })))
+  const quiet = await browser.newContext(size)
+  const quietErrors = []
+  const direct = await quiet.newPage()
+  direct.on('pageerror', (e) => quietErrors.push(e.message))
+  direct.on('console', (m) => { if (m.type() === 'error') quietErrors.push(m.text()) })
+  await direct.goto(url + '?t=12.5&scene=sky#/', { waitUntil: 'commit' })
+  await direct.waitForTimeout(7000)
+  const silentWay = await direct.evaluate(() => ({ audio: window.__lobby?.audio.probe(), sfx: window.__lobby?.sfx.probe(), over: !document.getElementById('intro') && 'ready' in document.documentElement.dataset }))
+  check('boot: opened by its address, the way in is silent and nothing complains', silentWay.over && silentWay.audio?.context === 'suspended' && silentWay.sfx.told.length === 0 && quietErrors.length === 0, `${silentWay.audio?.context} ${quietErrors.join(' / ')}`)
+  await direct.click('#dock-games')
+  await direct.waitForTimeout(400)
+  const woken = await probe(direct)
+  check('boot: the first press then sets the sound going', woken.audio.context === 'running' && woken.sfx.told.some((t) => t.name === 'ui-open'), woken.sfx.told.map((t) => t.name).join(' '))
+  await quiet.close()
+
+  const loud = await browser.newContext(size)
+  const from = async (tail, prefs = null) => {
+    const page = await loud.newPage()
+    await page.goto(url + '?intro=off&sound=off#/profile')
+    await page.waitForSelector('.dock a')
+    await page.evaluate(({ href, prefs }) => {
+      if (prefs) localStorage.setItem('pirafu-lobby-prefs', JSON.stringify(prefs))
+      const a = document.createElement('a'); a.id = 'way'; a.href = href; a.textContent = 'lobby'; a.className = 'skip'
+      document.body.prepend(a)
+    }, { href: url + tail, prefs })
+    await page.focus('#way')
+    await Promise.all([page.waitForNavigation({ waitUntil: 'commit' }), page.keyboard.press('Enter')])
+    await page.waitForSelector('.dock a')
+    return page
+  }
+  const steps = (kind) => Object.values(sounds.boot[kind]).flat()
+  const whole = await from('?intro=full&t=12.5&scene=sky#/')
+  await over(whole, 8000)
+  const full = await probe(whole)
+  const at = (told, name) => told.find((t) => t.name === `boot-${name}`)?.at
+  const gaps = (told, kind) => Object.values(sounds.boot[kind]).every((list) => list.every(([name, after]) => Math.abs(at(told, name) - at(told, list[0][0]) - (after - list[0][1])) < 0.002))
+  check('boot: reached from a link of the site, the whole way in plays its notes, each once', full.audio.context === 'running' && full.sfx.told.filter((t) => t.kind === 'boot').map((t) => t.name).sort().join() === steps('full').map(([name]) => `boot-${name}`).sort().join(), full.sfx.told.map((t) => t.name).join(' '))
+  check('boot: the notes are set on the clock of the sound, at the distances the list gives', gaps(full.sfx.told, 'full'), JSON.stringify(full.sfx.told.map((t) => [t.name, +t.at.toFixed(3)])))
+  await whole.close()
+  const brief = await from('?intro=short&t=12.5&scene=sky#/')
+  await over(brief, 6000)
+  const short = await probe(brief)
+  check('boot: the brief way in plays its own notes', short.sfx.told.filter((t) => t.kind === 'boot').map((t) => t.name).sort().join() === steps('short').map(([name]) => `boot-${name}`).sort().join() && gaps(short.sfx.told, 'short'), short.sfx.told.map((t) => t.name).join(' '))
+  await brief.close()
+  // cut short: the notes fall silent, and those that had not begun never do
+  const cut = await from('?intro=full&t=12.5&scene=sky#/')
+  await cut.waitForFunction(() => 'on' in (document.getElementById('intro')?.dataset ?? {}), null, { timeout: 6000, polling: 50 }).catch(() => {})
+  await cut.waitForTimeout(500)
+  await cut.keyboard.press('Escape')
+  await cut.waitForTimeout(500)
+  const afterCut = await probe(cut)
+  check('boot: cut short, the notes fall silent, and those of the porthole never begin', afterCut.sfx.boot === 0 && afterCut.sfx.told.some((t) => t.kind === 'boot') && !afterCut.sfx.told.some((t) => /open|land/.test(t.name)), `${afterCut.sfx.boot} still sounding; ${afterCut.sfx.told.map((t) => t.name).join(' ')}`)
+  await cut.close()
+  // the music is held back until the way in has landed, and is moved into by its notes
+  const tune = await from('?intro=full&t=12.5&scene=sky#/', { bgm: 'on', track: 'creative-days-1' })
+  const during = await tune.evaluate(() => document.documentElement.dataset.bgm)
+  await over(tune, 8000)
+  const played = await tune.waitForFunction(() => document.documentElement.dataset.bgm === 'playing', null, { timeout: 15000 }).then(() => true, () => false)
+  const then = await probe(tune)
+  check('boot: with the music on, it waits for the way in and then begins by itself', during === 'off' && played, `${during} -> ${then.bgm}`)
+  check('boot: the notes are in the key of the music that follows', then.sfx.told.filter((t) => t.kind === 'boot').length > 0 && then.sfx.told.filter((t) => t.kind === 'boot').every((t) => Math.abs(t.rate - 2 ** (sounds.keys['creative-days-1'] / 12)) < 1e-6))
+  await tune.close()
+  await loud.close()
+
+  // opened in a tab behind (from a link of the site, so the browser would let it sound): silent until it is looked at
+  const behind = await browser.newContext(size)
+  await behind.addInitScript(() => Object.defineProperty(Document.prototype, 'hidden', { get: () => true, configurable: true }))
+  const back = await behind.newPage()
+  await back.goto(url + '?intro=off&sound=off#/profile')
+  await back.waitForSelector('.dock a')
+  await back.evaluate((href) => {
+    localStorage.setItem('pirafu-lobby-prefs', JSON.stringify({ bgm: 'on', air: 'on' }))
+    const a = document.createElement('a'); a.id = 'way'; a.href = href; a.textContent = 'lobby'; a.className = 'skip'
+    document.body.prepend(a)
+  }, url + '?intro=off&t=12.5&scene=sky#/')
+  await back.focus('#way')
+  await Promise.all([back.waitForNavigation({ waitUntil: 'commit' }), back.keyboard.press('Enter')])
+  await back.waitForSelector('.dock a')
+  await back.waitForTimeout(2500)
+  const unseen = await probe(back)
+  check('sound: opened in a tab behind, nothing sounds', unseen.audio.away && unseen.audio.context !== 'running' && unseen.bgm !== 'playing', `${unseen.audio.context} ${unseen.bgm}`)
+  await back.evaluate(() => { Object.defineProperty(document, 'hidden', { value: false, configurable: true }); document.dispatchEvent(new Event('visibilitychange')) })
+  const seen = await back.waitForFunction(() => document.documentElement.dataset.bgm === 'playing' && Object.values(window.__lobby.air.probe().layers).some((l) => l.gain > 0.01), null, { timeout: 15000 }).then(() => true, () => false)
+  check('sound: looked at, the music and the air begin', seen && (await probe(back)).audio.context === 'running', JSON.stringify((await probe(back)).audio))
+  await behind.close()
 }
 
 await browser.close()

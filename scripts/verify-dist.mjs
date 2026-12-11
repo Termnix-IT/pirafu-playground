@@ -159,6 +159,37 @@ async function verifyDist() {
     assert(built.length === 1, `ロビーのBGMが配信物に1つずつありません: ${id}.mp3`);
     lobbyBgm.set(built[0], await fs.readFile(path.join(bgmDirectory, `${id}.mp3`)));
   }
+  // The lobby's short sounds and its air, the same way: the sounds its list names (sound/sounds.json), and no other
+  // file. A layer of the air goes round between the two moments of its loop, and its file, made by the lobby's
+  // scripts/sound.mjs, is one turn of the sound with as much as `loop.start` before it and after it.
+  const soundDirectory = path.join(root, 'prototypes/playground-lobby/sound');
+  const soundList = JSON.parse(await fs.readFile(path.join(soundDirectory, 'sounds.json'), 'utf8'));
+  const soundNames = [
+    ...Object.keys(soundList.ui).map((name) => `ui-${name}`),
+    ...Object.keys(soundList.boot.sounds).map((name) => `boot-${name}`),
+    ...Object.keys(soundList.air).map((name) => `air-${name}`),
+  ];
+  assert(soundNames.every((name) => /^[a-z]+(?:-[a-z]+)*$/.test(name)) && new Set(soundNames).size === soundNames.length, 'ロビーの音の一覧に、形式の違う名前か重複があります');
+  assert.deepEqual(await walk(soundDirectory), [...soundNames.map((name) => `${name}.mp3`), 'sounds.json'].sort(), 'ロビーの音のフォルダにあるファイルが、一覧の音と一致しません');
+  for (const kind of ['full', 'short']) {
+    for (const [moment, steps] of Object.entries(soundList.boot[kind])) {
+      assert(steps.every(([name, after]) => Object.hasOwn(soundList.boot.sounds, name) && Number.isFinite(after) && after >= 0), `ロビーの起動の音の並びが正しくありません: boot.${kind}.${moment}`);
+    }
+  }
+  for (const [track, shift] of Object.entries(soundList.keys)) {
+    assert(bgmIds.includes(track) && Number.isInteger(shift), `ロビーの音の高さの調整が、一覧にない曲に付いているか、整数ではありません: ${track}`);
+  }
+  for (const [name, { loop }] of Object.entries(soundList.air)) {
+    assert(['start', 'end'].every((key) => Number.isFinite(loop?.[key])) && loop.start > 0 && loop.end > loop.start, `ロビーの環境音のループの値が正しくありません: ${name}`);
+    const beyond = mp3Seconds(await fs.readFile(path.join(soundDirectory, `air-${name}.mp3`))) - (loop.end + loop.start);
+    assert(beyond >= 0 && beyond <= 0.08, `ロビーの環境音のファイルが、一覧のループに合わせて作られていません。ロビーのscripts/sound.mjsで作り直してください: air-${name}.mp3`);
+  }
+  const lobbySound = new Map();
+  for (const name of soundNames) {
+    const built = files.filter((file) => new RegExp(`^lobby/assets/${name}-[\\w-]+\\.mp3$`).test(file));
+    assert(built.length === 1, `ロビーの音が配信物に1つずつありません: ${name}.mp3`);
+    lobbySound.set(built[0], await fs.readFile(path.join(soundDirectory, `${name}.mp3`)));
+  }
   for (const kind of ['js', 'css']) {
     assert(files.some((name) => new RegExp(`^lobby/assets/[^/]+\\.${kind}$`).test(name)), `ロビーの${kind.toUpperCase()}成果物がありません`);
   }
@@ -167,10 +198,10 @@ async function verifyDist() {
     const permitted = name === 'index.html' || name === '_headers' || siteAssets.includes(name)
       || /^assets\/[^/]+\.(?:js|css|woff2)$/.test(name) || expectedMedia.has(name)
       || lobbyFixed.includes(name) || lobbySpace.has(name) || lobbyMedia.has(name)
-      || /^lobby\/assets\/[^/]+\.(?:js|css|woff2)$/.test(name) || lobbyTopics.has(name) || lobbyIcons.has(name) || lobbyBgm.has(name);
+      || /^lobby\/assets\/[^/]+\.(?:js|css|woff2)$/.test(name) || lobbyTopics.has(name) || lobbyIcons.has(name) || lobbyBgm.has(name) || lobbySound.has(name);
     assert(permitted, `許可していない配信ファイルです: ${name}`);
     const bytes = await fs.readFile(path.join(dist, name));
-    const exact = expectedMedia.get(name) ?? lobbySpace.get(name) ?? lobbyMedia.get(name) ?? lobbyIcons.get(name) ?? lobbyBgm.get(name);
+    const exact = expectedMedia.get(name) ?? lobbySpace.get(name) ?? lobbyMedia.get(name) ?? lobbyIcons.get(name) ?? lobbyBgm.get(name) ?? lobbySound.get(name);
     if (exact) {
       assert(bytes.equals(exact), `配信ファイルが検証済みの内容と一致しません: ${name}`);
       continue;

@@ -9,11 +9,15 @@
 //
 // Nothing sounds, and nothing is downloaded, until the visitor turns the music on, and only the chosen track is
 // ever downloaded. A browser lets a page start sound only from something the visitor did, so a page that opens
-// with the music already on holds it back ("waiting") until the first press or key, and begins there. The music
-// stops while the page is out of sight (another tab, a work opened from here) and goes on from where it was when
-// the page is back. A decoded track takes some tens of megabytes (two channels of 32-bit samples, 0.37 MB a second
-// at 48 kHz), so it is let go of once the music has been silent for KEEP seconds, and is fetched again, from the
-// browser's cache, when the music goes on.
+// with the music already on holds it back ("waiting") until the first press or key, and begins there; where the
+// browser does let the page sound (the visitor came from a page of this site), it begins by itself. The music
+// stops while the page is out of sight (another tab, a work opened from here), unless the visitor chose otherwise,
+// and goes on from where it was when the page is back. A decoded track takes some tens of megabytes (two channels
+// of 32-bit samples, 0.37 MB a second at 48 kHz), so it is let go of once the music has been silent for KEEP
+// seconds, and is fetched again, from the browser's cache, when the music goes on.
+//
+// The context it plays through, and the level of the whole lobby, are those of audio.js, which the other sounds
+// share: the music only has its own level in front of them.
 //
 //   off      not wanted
 //   waiting  wanted, and held back until the visitor does something on the page
@@ -23,19 +27,18 @@
 const FADE_IN = 1.4
 const FADE_OUT = 0.35
 const KEEP = 20
-// the rate of the files (samples a second)
-const RATE = 48000
 // with `nearSeam`, a track begins this many seconds before the end of its loop
 const LEAD = 8
 // what a browser may take as the visitor's own doing (which of them counts differs from browser to browser)
 const GESTURES = ['pointerup', 'click', 'keydown', 'touchend']
 
+// audio: the lobby's sound (audio.js).
 // urlOf(id), titleOf(id): the file and the name of a track.
 // loopOf(id): { start, end } in seconds, or nothing for a track that is played to its end.
 // onState(state): the state has changed.
 // onToggle(on): the music was turned on or off from outside the page (the keys or controls of the device).
 // nearSeam: tracks begin shortly before their loop goes round, for checking the seam by ear (?bgm=seam).
-export function createBgm({ urlOf, titleOf, loopOf, onState, onToggle, nearSeam = false }) {
+export function createBgm({ audio, urlOf, titleOf, loopOf, onState, onToggle, nearSeam = false }) {
   let ctx = null, gain = null
   let want = false, track = null, level = 0, state = 'off'
   let turn = 0          // every start and stop takes the next number; an older one that is still under way gives up
@@ -54,26 +57,20 @@ export function createBgm({ urlOf, titleOf, loopOf, onState, onToggle, nearSeam 
   }
   function graph() {
     if (ctx !== null) return
-    try {
-      ctx = new AudioContext()
-      // A track is decoded to the rate the sound runs at. Where the device runs faster than the files, the track
-      // would be held at that rate and take as much more memory (twice at 96 kHz): the sound is run at the files' rate.
-      if (ctx.sampleRate > RATE) {
-        try { const lean = new AudioContext({ sampleRate: RATE }); ctx.close(); ctx = lean } catch { /* a browser that cannot: as it is */ }
-      }
-      gain = ctx.createGain()
-      gain.gain.value = 0
-      gain.connect(ctx.destination)
-      // on an iPhone, sound made by Web Audio is silenced by the ring switch unless the page says it plays music
-      if (navigator.audioSession) navigator.audioSession.type = 'playback'
-      // the device may stop the sound of the page (a call, another app, its own pause button) and give it back later
-      ctx.addEventListener('statechange', () => {
-        if (!want || document.hidden) return
-        if (ctx.state === 'running' && state === 'waiting') start()
-        else if (ctx.state !== 'running' && state === 'playing') { turn += 1; shelve(); setState('waiting') }
-      })
-    } catch { ctx = false; gain = null }
+    ctx = audio.context() ?? false
+    if (!ctx) return
+    gain = new GainNode(ctx, { gain: 0 })
+    gain.connect(audio.bus('bgm'))
+    // the device may stop the sound of the page (a call, another app, its own pause button) and give it back later;
+    // and a page that was held back may be let go
+    audio.on('run', (running) => {
+      if (!want || audio.away()) return
+      if (running && state === 'waiting') start()
+      else if (!running && state === 'playing') { turn += 1; shelve(); setState('waiting') }
+    })
   }
+  // (the context is kept running for the music as long as it is wanted)
+  function wanted(on) { want = on; audio.hold('bgm', on) }
   // moves the level towards `to`, nearly all the way within `seconds`
   function fade(to, seconds) {
     if (!gain) return
@@ -119,7 +116,7 @@ export function createBgm({ urlOf, titleOf, loopOf, onState, onToggle, nearSeam 
     voice.node.disconnect()
     voice = null
   }
-  // the sound stops here and now, with the source where it is; a while later the track is let go of
+  // a while later the track is let go of
   function shelve() {
     clearTimeout(parting)
     parting = setTimeout(() => {
@@ -128,20 +125,22 @@ export function createBgm({ urlOf, titleOf, loopOf, onState, onToggle, nearSeam 
       held = null
     }, KEEP * 1000)
   }
+  // The sound stops here and now, and where it was is kept. (The context may go on running for the other sounds,
+  // so the source cannot simply be left to stand still with it.)
   function pause() {
-    if (ctx) ctx.suspend().catch(() => {})
+    if (voice) { left = { id: voice.id, seconds: where() }; hush() }
     shelve()
   }
 
   async function start() {
-    if (!want || document.hidden) return
+    if (!want || audio.away()) return
     const mine = turn += 1
     clearTimeout(parting)
     graph()
     if (!ctx) { fail(); return }
     // asked for first of all, while the browser still takes this as the visitor's doing
     const cold = ctx.state !== 'running' || voice?.id !== track
-    const allowed = ctx.state === 'running' ? true : Promise.race([ctx.resume().then(() => true, () => false), new Promise((done) => { setTimeout(done, 400, false) })])
+    const allowed = audio.wake()
     setState('loading')
     if (!await allowed) {
       // not allowed yet: wait for the visitor
@@ -155,6 +154,8 @@ export function createBgm({ urlOf, titleOf, loopOf, onState, onToggle, nearSeam 
       let buffer
       try { buffer = await load(track) } catch { if (mine === turn) fail(); return }
       if (mine !== turn) return
+      // (the device took the sound away while the track was read: it waits, in memory, until the sound is back)
+      if (!audio.running()) { shelve(); setState('waiting'); return }
       sing(buffer)
     }
     // from silence, whatever the level was left at when the sound was cut off
@@ -171,7 +172,7 @@ export function createBgm({ urlOf, titleOf, loopOf, onState, onToggle, nearSeam 
   }
   function fail() {
     turn += 1
-    want = false
+    wanted(false)
     hush()
     held?.drop()
     held = left = null
@@ -179,9 +180,12 @@ export function createBgm({ urlOf, titleOf, loopOf, onState, onToggle, nearSeam 
     setState('failed')
   }
 
-  document.addEventListener('visibilitychange', () => {
+  // out of sight: audio.js fades everything, and then the music stops where it is
+  audio.on('away', (gone) => {
     if (!want) return
-    if (document.hidden) { turn += 1; fade(0, 0); pause() } else start()
+    if (!gone) { start(); return }
+    const mine = turn += 1
+    setTimeout(() => { if (mine === turn) pause() }, 300)
   })
   if ('mediaSession' in navigator) {
     try {
@@ -194,7 +198,7 @@ export function createBgm({ urlOf, titleOf, loopOf, onState, onToggle, nearSeam 
     state: () => state,
     // what is in memory and what the source is doing, for scripts/check.mjs
     probe: () => ({
-      held: held?.id ?? null, context: ctx ? ctx.state : null, sampleRate: ctx ? ctx.sampleRate : null,
+      held: held?.id ?? null, context: ctx ? ctx.state : null, sampleRate: ctx ? ctx.sampleRate : null, left,
       voice: voice && { id: voice.id, at: where(), loop: voice.node.loop, loopStart: voice.node.loopStart, loopEnd: voice.node.loopEnd, duration: voice.node.buffer.duration },
     }),
     // on: whether the music is wanted.  track: its id.  volume: 0 to 1, as the slider shows it.
@@ -203,12 +207,20 @@ export function createBgm({ urlOf, titleOf, loopOf, onState, onToggle, nearSeam 
       const other = id !== track
       track = id
       level = volume * volume   // the ear takes equal steps of the slider as equal steps of loudness
-      if (!on) { if (want) { want = false; stop() } return }
-      want = true
-      if (document.hidden) return
+      if (!on) { if (want) { wanted(false); stop() } return }
+      wanted(true)
+      if (audio.away()) return
       if (!other && state === 'playing') { fade(level, 0.1); return }
       if (!other && state === 'loading') return
-      if (!byHand) { setState('waiting'); return }
+      // not asked for just now (the page has opened with the music on): it begins if the browser lets the page
+      // sound already, and waits for the visitor if not
+      if (!byHand && !audio.running()) {
+        graph()
+        // (a browser without Web Audio has nothing to wait for)
+        if (!ctx) { fail(); return }
+        setState('waiting')
+        return
+      }
       if (state !== 'playing') { start(); return }
       // another track: the one that sounds goes out first
       const mine = turn += 1
