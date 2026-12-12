@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { measureFloor, sights, stroll, misfits, judgeStroll } from './floor.mjs'
 import { PLACES, DAIS } from '../src/space/places.js'
 import { ACTS, createRoam } from '../src/space/roam.js'
+import { STEP, voiceOf, createFootsteps } from '../src/footsteps.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const require = createRequire(path.join(here, '..', '..', '..', 'package.json'))
@@ -262,7 +263,8 @@ if (!only || only === 'pc') {
   const tunes = []
   // (the short sounds and the air are MP3 files as well: ui-*.mp3, boot-*.mp3, air-*.mp3; they are checked further down)
   const noises = []
-  page.on('request', (r) => { if (/\/(?:ui|boot|air)-[^/]*\.mp3$/.test(r.url())) noises.push(r.url()); else if (/\.mp3$/.test(r.url())) tunes.push(r.url()) })
+  page.on('request', (r) => { if (/\/(?:ui|boot|air|step)-[^/]*\.mp3$/.test(r.url())) noises.push(r.url()); else if (/\.mp3$/.test(r.url())) tunes.push(r.url()) })
+  const noisesOf = (kind) => noises.filter((u) => u.includes(`/${kind}-`)).length
   const music = () => page.evaluate(() => document.documentElement.dataset.bgm)
   const sounding = () => page.waitForFunction(() => document.documentElement.dataset.bgm === 'playing', null, { timeout: 10000 }).then(() => true, () => false)
   const lit = () => page.locator('#barBgm').getAttribute('aria-pressed')
@@ -318,7 +320,9 @@ if (!only || only === 'pc') {
   const loops = JSON.parse(await readFile(path.join(here, '..', 'bgm', 'tracks.json'), 'utf8')).loops
   const probe = () => page.evaluate(() => window.__lobby.bgm.probe())
   const opening = loops['ocean-atelier-1']
-  await page.goto(`${url}?intro=off&bgm=seam#/`)
+  // (without the resident: her steps, which she also makes turning where she stands, keep the sound going after the
+  // music is turned off)
+  await page.goto(`${url}?intro=off&bgm=seam&character=off#/`)
   await settled(page)
   const fetched = tunes.length
   await page.click('#barBgm')
@@ -391,15 +395,16 @@ if (!only || only === 'pc') {
   noises.length = 0
   await page.goto(`${url}?intro=off&t=12.5&scene=sky#/`)
   await settled(page)
-  await page.waitForFunction(() => window.__lobby?.sfx.probe().ready.length >= 12, null, { timeout: 10000 }).catch(() => {})
+  await page.waitForFunction(() => window.__lobby?.sfx.probe().ready.filter((name) => name.startsWith('ui-')).length >= 12, null, { timeout: 10000 }).catch(() => {})
   let now = await sounded()
+  // (the steps of the resident are among the short sounds, and are fetched when she has come into the room)
   check('sound: the sounds of the controls are on at first and fetched once the lobby is at rest; the air is off and not fetched',
-    now.sfx.on && now.sfx.ready.length === Object.keys(sounds.ui).length && !now.air.on && noises.length === Object.keys(sounds.ui).length && noises.every((u) => /\/ui-/.test(u)), `${noises.length} files`)
+    now.sfx.on && now.sfx.ready.filter((name) => name.startsWith('ui-')).length === Object.keys(sounds.ui).length && !now.air.on && noisesOf('ui') === Object.keys(sounds.ui).length && noises.every((u) => /\/(?:ui|step)-/.test(u)), `${noises.length} files`)
   check('sound: nothing has sounded before the visitor does anything', now.sfx.told.length === 0 && now.audio.holds.length === 0)
   await page.click('#dock-games')
   await page.waitForTimeout(400)
   now = await sounded()
-  check('sound: opening a sheet is heard, and the camera setting off with it', now.audio.context === 'running' && now.sfx.told.some((t) => t.name === 'ui-open') && now.sfx.told.some((t) => t.name === 'ui-camera') && now.sfx.told.every((t) => t.rate === 1), now.sfx.told.map((t) => t.name).join(' '))
+  check('sound: opening a sheet is heard, and the camera setting off with it', now.audio.context === 'running' && now.sfx.told.some((t) => t.name === 'ui-open') && now.sfx.told.some((t) => t.name === 'ui-camera') && now.sfx.told.filter((t) => t.kind === 'ui').every((t) => t.rate === 1), now.sfx.told.map((t) => t.name).join(' '))
   let count = now.sfx.told.length
   await page.click('#dock-tools')
   await page.waitForTimeout(300)
@@ -421,7 +426,7 @@ if (!only || only === 'pc') {
   count = (await sounded()).sfx.told.length
   await page.click('#tab-look')
   await page.waitForTimeout(200)
-  const tuned = (await sounded()).sfx.told.slice(count)
+  const tuned = (await sounded()).sfx.told.slice(count).filter((t) => t.kind === 'ui')
   check('sound: while the music plays, the sounds are moved into its key', tuned.length > 0 && tuned.every((t) => near(t.rate, 2 ** (sounds.keys['creative-days-1'] / 12), 1e-6)), tuned.map((t) => `${t.name} ${t.rate.toFixed(4)}`).join(' '))
   await choose(page, 'bgm', 'off')
   // the levels and the switches of the settings
@@ -449,7 +454,7 @@ if (!only || only === 'pc') {
   const db = (x) => 10 ** (x / 20)
   check('air: turned on, the sea and the wind are fetched and go round between the moments of their loops',
     ['sea', 'wind'].every((name) => near(now.air.layers[name]?.loopStart, sounds.air[name].loop.start, 1e-4) && near(now.air.layers[name].loopEnd, sounds.air[name].loop.end, 1e-4) && near(now.air.layers[name].duration, sounds.air[name].loop.end + sounds.air[name].loop.start, 0.03))
-    && !now.air.layers.hum && noises.length === 2 && now.audio.holds.includes('air'), JSON.stringify(now.air.layers))
+    && !now.air.layers.hum && noisesOf('air') === 2 && now.audio.holds.includes('air'), JSON.stringify(now.air.layers))
   check('air: by day under the open sky the wind is nearer than the sea', near(now.air.layers.sea.gain, db(-8), 0.01) && near(now.air.layers.wind.gain, db(0), 0.02) && near(now.air.layers.sea.cut, 8000, 80), JSON.stringify(now.air.layers))
   // (the next visit, at another hour and with another view: the air is on from the start, and begins with the first press)
   noises.length = 0
@@ -460,7 +465,7 @@ if (!only || only === 'pc') {
   await page.waitForTimeout(6000)
   now = await sounded()
   check('air: over the water at night the sea is nearer, and everything quieter and duller', now.air.phase === 'night' && near(now.air.layers.sea?.gain, db(-7), 0.01) && near(now.air.layers.wind?.gain, db(-16), 0.01) && near(now.air.layers.sea?.cut, 2500, 30), JSON.stringify(now.air.layers))
-  check('air: at a terminal of the room its hum is there, fetched when it is first needed', now.air.near && near(now.air.layers.hum?.gain, db(-4), 0.02) && noises.length === 3, `${JSON.stringify(now.air.layers.hum)} ${noises.length} files`)
+  check('air: at a terminal of the room its hum is there, fetched when it is first needed', now.air.near && near(now.air.layers.hum?.gain, db(-4), 0.02) && noisesOf('air') === 3, `${JSON.stringify(now.air.layers.hum)} ${noisesOf('air')} files`)
   await page.keyboard.press('Escape')
   await page.waitForTimeout(4000)
   check('air: away from the terminal the hum is gone', !(await sounded()).air.near && (await sounded()).air.layers.hum.gain < 0.01)
@@ -494,6 +499,90 @@ if (!only || only === 'pc') {
   await page.waitForTimeout(2000)
   check('sound: a checking URL can keep every sound silent, and then none is fetched', !(await sounded()).sfx.on && noises.length === 0 && await music() === 'off')
   await clearPrefs(page)
+
+  // The steps of the resident (src/footsteps.js). She sets off when her time at a place is up; here it is made to be
+  // up, and what her feet did on that walk is set beside what sounded.
+  {
+    const law = (heard) => voiceOf(heard)
+    const one = { side: 'left', stride: 1, far: STEP.near, aside: 0 }
+    check('steps: a step is half as loud at twice the distance and no louder from nearer than its nearest, a short one is quieter, her two feet differ, and it is heard on the side she is on',
+      near(law({ ...one, far: STEP.near * 2 }).gain, law(one).gain / 2, 1e-9) && near(law({ ...one, far: 1 }).gain, law(one).gain, 1e-9) && law({ ...one, stride: 0 }).gain < law(one).gain
+      && law(one).rate < law({ ...one, side: 'right' }).rate && law({ ...one, aside: -1 }).pan < 0 && law({ ...one, aside: 1 }).pan > 0 && law(one).pan === 0, JSON.stringify(STEP))
+    // (which of the sounds: asked of the lobby's own choosing, with a player that refuses some of them)
+    const chosen = []
+    let refuses = false
+    const chooser = createFootsteps({ sfx: { play(name) { if (!refuses) chosen.push(name); return !refuses }, rouse() {}, warm() {} }, list: sounds.step })
+    for (let i = 0; i < 600; i += 1) { refuses = i % 7 > 3; chooser.step(one) }
+    check('steps: none that is heard is one of the two heard before it, whatever was refused in between, and every sound of the list comes up',
+      chosen.length > 300 && chosen.every((name, i) => name !== chosen[i - 1] && name !== chosen[i - 2]) && new Set(chosen).size === Object.keys(sounds.step).length, `${chosen.length} heard, ${new Set(chosen).size} sounds`)
+    noises.length = 0
+    await page.goto(`${url}?intro=off&t=12.5&scene=sky&seed=11#/`)
+    await settled(page)
+    const there = await page.waitForFunction(() => window.__lobby?.debug.character?.shown && window.__lobby.sfx.probe().ready.filter((name) => name.startsWith('step-')).length >= 5, null, { timeout: 120000 }).then(() => true, () => false)
+    check('steps: they are fetched when she has come into the room', there && noisesOf('step') === Object.keys(sounds.step).length, `${noisesOf('step')} files`)
+    // one walk of hers: where each foot came down as the camera has it, and what sounded meanwhile
+    const walkOf = () => page.evaluate(async () => {
+      const { debug: d, sfx, audio } = window.__lobby, c = d.character
+      const wait = (ms) => new Promise((done) => { setTimeout(done, ms) })
+      const at = new d.THREE.Vector3(), feet = []
+      const off = c.body.on((what, s) => {
+        if (what !== 'step') return
+        c.object.parent.localToWorld(c.body.foot(s.side, at)).applyMatrix4(d.camera.matrixWorldInverse)
+        feet.push({ side: s.side, stride: s.stride, far: at.length(), aside: at.x / Math.hypot(at.x, at.z), t: performance.now() / 1000 })
+      })
+      const since = audio.probe().context === null ? -1 : audio.context().currentTime
+      c.manner.still = true
+      c.roam.state.more = true
+      c.roam.state.until = c.roam.clock
+      let walked = false, during = null
+      for (let i = 0; i < 600; i += 1) {
+        await wait(100)
+        if (c.roam.state.name === 'walk') { walked = true; during = audio.probe().context }
+        if (walked && c.roam.state.name === 'stay' && !c.body.moving) break
+      }
+      await wait(1500)
+      off()
+      c.manner.still = false
+      return { walked, feet, during, told: sfx.probe().told.filter((t) => t.kind === 'step' && t.at >= since), to: c.roam.state.at }
+    })
+    const silent = await walkOf()
+    check('steps: before the visitor has done anything she walks in silence, and no sound is started for her', silent.walked && silent.feet.length >= 4 && silent.told.length === 0 && (await sounded()).audio.context === null, `${silent.feet.length} footfalls to ${silent.to}, ${silent.told.length} heard`)
+    // (the visitor does something: the page may sound from now on)
+    await page.click('#dock-settings')
+    await page.waitForTimeout(500)
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(600)
+    // standing, for longer than the sound stays up with nothing to do
+    const stood = await page.evaluate(async () => {
+      const { debug: d, sfx, audio } = window.__lobby, c = d.character
+      let feet = 0
+      const off = c.body.on((what) => { if (what === 'step') feet += 1 })
+      const since = audio.context().currentTime
+      c.manner.still = true
+      c.roam.state.until = c.roam.clock + 1e6
+      await new Promise((done) => { setTimeout(done, 14000) })
+      off()
+      return { feet, heard: sfx.probe().told.filter((t) => t.kind === 'step' && t.at >= since).length, context: audio.probe().context }
+    })
+    check('steps: standing still she makes none, and the sound comes to rest', stood.feet === 0 && stood.heard === 0 && stood.context === 'suspended', JSON.stringify(stood))
+    const heard = await walkOf()
+    const apart = heard.told.length === heard.feet.length ? heard.feet.map((f, i) => {
+      const t = heard.told[i], v = law(f)
+      // (late: from her foot coming down to the sound being begun, by the clock of the page; and the same between
+      // the steps by the clock of the sound, which says when each is heard)
+      return { db: Math.abs(20 * Math.log10(t.gain / v.gain)), pan: Math.abs(t.pan - v.pan), rate: Math.abs(t.rate / v.rate - 1), late: Math.max(Math.abs(t.when / 1000 - f.t), Math.abs((t.at - heard.told[0].at) - (f.t - heard.feet[0].t))) }
+    }) : []
+    const most = (key) => Math.max(...apart.map((a) => a[key]))
+    const levels = heard.told.map((t) => 20 * Math.log10(t.gain))
+    const said = `${heard.feet.length} footfalls to ${heard.to}, ${heard.told.length} heard, ${Math.min(...levels).toFixed(1)} to ${Math.max(...levels).toFixed(1)} dB, from ${Math.min(...heard.feet.map((f) => f.far)).toFixed(1)} to ${Math.max(...heard.feet.map((f) => f.far)).toFixed(1)} m; furthest from her feet: ${apart.length ? `${(most('late') * 1000).toFixed(0)} ms, ${most('db').toFixed(2)} dB` : 'not counted'}`
+    check('steps: on her way every footfall is heard once, as it comes down, with the sound set going again for her first step', heard.walked && heard.feet.length >= 4 && apart.length === heard.feet.length && most('late') < 0.06 && heard.during === 'running', said)
+    check('steps: each is as loud as her distance and the length of the step have it, on the side she is on, both feet in turn', apart.length > 0 && most('db') <= STEP.vary + 1e-6 && most('pan') < 1e-6 && most('rate') <= STEP.rate + 1e-6 && ['left', 'right'].every((side) => heard.feet.some((f) => f.side === side)), said)
+    check('steps: none is the sound of the step before it, nor of the one before that', heard.told.length >= 4 && heard.told.every((t, i) => t.name !== heard.told[i - 1]?.name && t.name !== heard.told[i - 2]?.name), heard.told.map((t) => t.name.slice(5)).join(''))
+    await page.evaluate(() => window.__lobby.sfx.set(false))
+    const muted = await walkOf()
+    check('steps: with the sounds of the controls off, she walks in silence', muted.walked && muted.feet.length >= 4 && muted.told.length === 0, `${muted.feet.length} footfalls, ${muted.told.length} heard`)
+    await clearPrefs(page)
+  }
 
   // hiding the UI
   await page.goto(`${url}?intro=off&t=18.2&scene=cloud#/settings`)
@@ -1203,6 +1292,27 @@ if (!only || only === 'intro') {
   await direct.click('#dock-games')
   await direct.waitForTimeout(400)
   const woken = await probe(direct)
+  // Her steps on such a page: the way in has made the sound, the browser has not let it run, and she does not ask.
+  // (Nothing may be asked of the page while it waits: a question from here counts as the visitor doing something.
+  // What happens is noted by the page itself, and read once at the end.)
+  const paced = await quiet.newPage()
+  await paced.addInitScript(() => {
+    window.__paced = { feet: 0, asked: 0, since: null }
+    const resume = AudioContext.prototype.resume
+    AudioContext.prototype.resume = function (...rest) { window.__paced.asked += 1; return resume.apply(this, rest) }
+    const look = setInterval(() => {
+      const c = window.__lobby?.debug.character
+      if (!c?.shown || !('ready' in document.documentElement.dataset) || document.getElementById('intro')) return
+      clearInterval(look)
+      c.body.on((what) => { if (what === 'step') window.__paced.feet += 1 })
+      setTimeout(() => { window.__paced.since = window.__paced.asked; c.manner.still = true; c.roam.state.more = true; c.roam.state.until = c.roam.clock }, 2000)
+    }, 200)
+  })
+  await paced.goto(url + '?t=12.5&scene=sky&seed=11#/', { waitUntil: 'commit' })
+  await paced.waitForTimeout(60000)
+  const unasked = await paced.evaluate(() => ({ ...window.__paced, context: window.__lobby?.audio.probe().context, heard: window.__lobby?.sfx.probe().told.filter((t) => t.kind === 'step').length }))
+  check('steps: where the sound is there but has not been let run, she walks in silence and the browser is not asked for it', unasked.feet >= 4 && unasked.heard === 0 && unasked.context === 'suspended' && unasked.asked === unasked.since, JSON.stringify(unasked))
+  await paced.close()
   check('boot: the first press then sets the sound going', woken.audio.context === 'running' && woken.sfx.told.some((t) => t.name === 'ui-open'), woken.sfx.told.map((t) => t.name).join(' '))
   await quiet.close()
 

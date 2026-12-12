@@ -43,5 +43,12 @@
     "sea": { "from": "ambient/sea.wav", "loop": { "start": 0.25, "end": 48.25 } },
     "wind": { "from": "ambient/wind.wav", "loop": { "start": 0.25, "end": 40.25 } },
     "hum": { "from": "ambient/hum.wav", "loop": { "start": 0.25, "end": 20.25 } }
+  },
+  "step": {
+    "a": "step/soft/a.wav",
+    "b": "step/soft/b.wav",
+    "c": "step/soft/c.wav",
+    "d": "step/soft/d.wav",
+    "e": "step/soft/e.wav"
   }
 }

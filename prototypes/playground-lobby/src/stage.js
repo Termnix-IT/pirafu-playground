@@ -58,8 +58,11 @@ const STEP_DOWN = { high: 'standard', standard: 'low' }
  * @param {boolean} [o.roams] whether the resident strolls about the room by herself
  * @param {number} [o.seed] the same seed gives the same strolls again
  * @param {(character: object) => void} [o.onCharacter] the resident of the room has arrived
+ * @param {(what: 'walk' | 'step', heard?: object) => void} [o.onFeet] the resident sets off ('walk'), or a foot of
+ *   hers comes down ('step'): { side: 'left' | 'right', stride: the length of the step against a full one,
+ *   far: metres from the camera, aside: -1 (straight to the left of the camera) to 1 (straight to its right) }
  */
-export function createStage({ canvas, terminals, order, tags, hour, reduced, shoot = null, uncapped = false, resident = true, roams = true, seed, onHover, onPick, onOrder, onStatus, onLevel, onCharacter }) {
+export function createStage({ canvas, terminals, order, tags, hour, reduced, shoot = null, uncapped = false, resident = true, roams = true, seed, onHover, onPick, onOrder, onStatus, onLevel, onCharacter, onFeet }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.NeutralToneMapping
@@ -213,6 +216,7 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
       character = made
       character.show(wantCharacter)
       renderer.shadowMap.needsUpdate = true
+      if (onFeet) character.body.on(feet)
       onCharacter?.(character)
       wake()
     }).catch((err) => {
@@ -222,13 +226,35 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
     })
   }
 
+  // What her feet do, for whoever makes it heard (main.js). Only in the frames the visitor is shown as time goes
+  // by (`audible`): a script that moves her through time by itself is not heard. Where a foot came down is given
+  // as the camera has it: how far, and to which side.
+  let audible = false
+  const heardAt = new THREE.Vector3()
+  function feet(what, step) {
+    if (!audible) return
+    try {
+      if (what === 'walk') onFeet('walk')
+      else if (what === 'step') {
+        character.object.parent.localToWorld(character.body.foot(step.side, heardAt)).applyMatrix4(camera.matrixWorldInverse)
+        const flat = Math.hypot(heardAt.x, heardAt.z)
+        onFeet('step', { side: step.side, stride: step.stride, far: heardAt.length(), aside: flat > 1e-6 ? heardAt.x / flat : 0 })
+      }
+    } catch (err) {
+      console.warn('character: a step was not told', err)   // (her walk goes on, unheard)
+    }
+  }
+
   // Her part of a frame. Whatever goes wrong in it, the frame is drawn and the lobby goes on: she is taken out of
   // the room, once, and the room is then as it is without her.
-  function moveCharacter(dt, calm) {
+  function moveCharacter(dt, calm, heard = false) {
     try {
+      audible = heard
       character.update(dt, S, calm, sight)
+      audible = false
       return true
     } catch (err) {
+      audible = false
       console.warn('character: taken out of the room', err)
       wantCharacter = false
       try { character.show(false) } catch { /* she is not drawn again either way: `shown` is false by now */ }
@@ -365,7 +391,7 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
       room.update(dt, S)
       S.envDirty = false
       const calm = reduced()
-      if (character?.shown && moveCharacter(dt, calm)) {
+      if (character?.shown && moveCharacter(dt, calm, true)) {
         // her shadow moves with her; standing, she only breathes, and every other frame is enough for it. With
         // motion reduced she stands still: her shadow is drawn once more, for the pose she stopped in, and then
         // left. She is drawn at the full rate while she is on her way somewhere.

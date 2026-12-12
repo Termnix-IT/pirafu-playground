@@ -187,8 +187,8 @@ async function verifyDist() {
     assert(built.length === 1, `ロビーのBGMが配信物に1つずつありません: ${id}.mp3`);
     lobbyBgm.set(built[0], await fs.readFile(path.join(bgmDirectory, `${id}.mp3`)));
   }
-  // The lobby's short sounds and its air, the same way: the sounds its list names (sound/sounds.json), and no other
-  // file. A layer of the air goes round between the two moments of its loop, and its file, made by the lobby's
+  // The lobby's short sounds, its air and the steps of its resident, the same way: the sounds its list names
+  // (sound/sounds.json), and no other file. A layer of the air goes round between the two moments of its loop, and its file, made by the lobby's
   // scripts/sound.mjs, is one turn of the sound with as much as `loop.start` before it and after it.
   const soundDirectory = path.join(root, 'prototypes/playground-lobby/sound');
   const soundList = JSON.parse(await fs.readFile(path.join(soundDirectory, 'sounds.json'), 'utf8'));
@@ -196,6 +196,7 @@ async function verifyDist() {
     ...Object.keys(soundList.ui).map((name) => `ui-${name}`),
     ...Object.keys(soundList.boot.sounds).map((name) => `boot-${name}`),
     ...Object.keys(soundList.air).map((name) => `air-${name}`),
+    ...Object.keys(soundList.step).map((name) => `step-${name}`),
   ];
   assert(soundNames.every((name) => /^[a-z]+(?:-[a-z]+)*$/.test(name)) && new Set(soundNames).size === soundNames.length, 'ロビーの音の一覧に、形式の違う名前か重複があります');
   assert.deepEqual(await walk(soundDirectory), [...soundNames.map((name) => `${name}.mp3`), 'sounds.json'].sort(), 'ロビーの音のフォルダにあるファイルが、一覧の音と一致しません');

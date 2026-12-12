@@ -31,6 +31,7 @@ import { frame, redrawFrames } from './frame.js'
 import { icon, MARK } from './icons.js'
 import { intro } from './intro.js'
 import { createSfx } from './sfx.js'
+import { createFootsteps } from './footsteps.js'
 import { createTopics } from './topics.js'
 import { STILL, stillSize } from './view.js'
 
@@ -163,29 +164,36 @@ function saySky() { cue('sky', { phase: root.dataset.phase, scene: prefs.scene }
 
 // ------------------------------------------------------------------ sound
 // Everything that sounds goes through audio.js. The sounds of the controls and of the way in answer the cues
-// (cues.js); the air follows the hour, the view and the terminal the camera is at.
+// (cues.js), and so do the steps of the resident; the air follows the hour, the view and the terminal the camera
+// is at.
 const audio = createAudio()
 const noiseOf = (file) => NOISES[`../sound/${file}`]
 // (the short sounds sit in the key of the music while it plays; those of the way in, in the key of the music that follows)
 const sfx = createSfx({ audio, list: SOUNDS, urlOf: noiseOf, shift: (boot) => (prefs.bgm === 'on' && (boot || bgm.state() === 'playing') ? SOUNDS.keys[prefs.track] ?? 0 : 0) })
 const air = createAir({ audio, list: SOUNDS.air, urlOf: noiseOf })
+const steps = createFootsteps({ sfx, list: SOUNDS.step })
+// (held in a frame by the page that compares candidate sounds, the lobby leaves its short sounds to that page: cues.js)
+const handed = import.meta.env.DEV && new URLSearchParams(location.search).has('cues') && parent !== window
 function applyAir() {
   const page = PAGE[route.area]
   air.set({ on: prefs.air === 'on', phase: root.dataset.phase ?? phaseOf(hour()).key, scene: prefs.scene, near: !!page?.term && root.dataset.space === 'ready' && root.dataset.mode === 'room' })
 }
 let settled = false   // the lobby is on screen and at rest: the sounds of the controls may be fetched
+let resident = false  // the resident has come into the room: her steps may be fetched
 function applySound() {
   audio.set({
     master: prefs.mute === 'on' ? 0 : prefs.volMaster / 100, sfx: prefs.volSfx / 100, air: prefs.volAir / 100,
     wanted: prefs.sfx === 'on' || prefs.air === 'on' || prefs.bgm === 'on', leave: prefs.away === 'stop',
   })
-  sfx.set(prefs.sfx === 'on')
+  sfx.set(prefs.sfx === 'on' && !handed)
   if (settled) sfx.warm('ui')
+  if (resident) steps.warm()
   applyAir()
 }
 onCue((name, detail) => {
   if (name === 'bgm' || name === 'sky') return
-  if (name.startsWith('boot-')) sfx.boot(name.slice(5), detail?.short); else sfx.ui(name)
+  if (name === 'step') steps.step(detail)
+  else if (name.startsWith('boot-')) sfx.boot(name.slice(5), detail?.short); else sfx.ui(name)
 })
 
 // ------------------------------------------------------------------ music
@@ -743,6 +751,9 @@ function ensureStage() {
         if (arrived) { syncStage(); applyAir() }   // the room is there now: show the open work on its terminal
       },
       onLevel(level) { levelInUse = level; if (prefs.quality === 'auto') store('sessionStorage', 'pirafu-lobby-level', level); showLevel() },
+      onCharacter() { resident = true; steps.warm() },
+      // her steps are heard once the lobby is on screen, not under the way in
+      onFeet(what, heard) { if (!settled) return; if (what === 'walk') steps.ahead(); else cue('step', heard) },
     })
     stage.setScene(SCENES.findIndex((s) => s.key === prefs.scene), true)
     if (query.has('debug') || import.meta.env.DEV || shoot) window.__lobby = { stage, prefs, DATA, debug: stage.debug, bgm, TUNES, audio, sfx, air }

@@ -4,7 +4,8 @@
 //   ui-<name>.mp3    a sound of the controls (a sheet opens, a setting changes ...)
 //   boot-<name>.mp3  a note of the way in
 //   air-<name>.mp3   a layer of the air around the lobby, which goes round without a seam
-//   - A sound of the controls or of the way in is the WAV as it is. An MP3 has a short silence in front that some
+//   step-<name>.mp3  a step of the resident on the floor of the room
+//   - A sound of the controls or of the way in, or a step, is the WAV as it is. An MP3 has a short silence in front that some
 //     browsers keep and some take away; the lobby looks for where the sound begins and plays from there (src/sfx.js).
 //   - A layer of the air is a sound that ends as it begins. Its file has a little of its end in front of it and a
 //     little of its beginning after it (as much as `loop.start`), and the lobby goes round between `loop.start`
@@ -28,7 +29,7 @@ const RATE = 48000
 const RAW = ['-f', 'f32le', '-ar', String(RATE), '-ac', '2']
 // LAME's quality (0 best, 9 smallest). The air is noise, of which an MP3 keeps the colour and not the waveform: one
 // step lower and the two sides of the wind's seam are further apart than the check below allows.
-const QUALITY = { ui: 4, boot: 5, air: 5 }
+const QUALITY = { ui: 4, boot: 5, air: 5, step: 4 }
 
 function run(command, list, input) {
   const done = spawnSync(command, list, { input, maxBuffer: 1 << 28 })
@@ -65,6 +66,7 @@ const jobs = [
   ...Object.entries(list.ui).map(([name, source]) => ({ kind: 'ui', name, source })),
   ...Object.entries(list.boot.sounds).map(([name, source]) => ({ kind: 'boot', name, source })),
   ...Object.entries(list.air).map(([name, { from: source, loop }]) => ({ kind: 'air', name, source, loop })),
+  ...Object.entries(list.step).map(([name, source]) => ({ kind: 'step', name, source })),
 ]
 // every sound the way in asks for is one of its sounds
 for (const kind of ['full', 'short']) for (const steps of Object.values(list.boot[kind])) for (const [name] of steps) if (!list.boot.sounds[name]) throw new Error(`boot.${kind} asks for "${name}", which boot.sounds does not have`)
