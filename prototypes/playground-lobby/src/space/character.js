@@ -49,6 +49,10 @@ const BLINK = { every: [2.4, 6.8], shut: 0.065, open: 0.14, twice: 0.16, rest: [
 // eyes: the furthest the eyes themselves turn, in degrees; flick: the tiny restless shifts between changes, and
 // `walking`: the same on her way; blink: a change of view by more than this many degrees comes with a blink.
 const GAZE = { eyes: [13, 8], flick: [1.6, 1.0], walking: [4, 2.5], blink: 14 }
+// The ball she is taken to fill when it is decided whether she is in the picture: its middle above the point she
+// stands on, and its radius, in metres. A skinned figure keeps the bounds of the pose it was made in, which are
+// of no use once she walks; this ball holds her in every pose she takes (scripts/check.mjs measures it).
+const BOUNDS = { y: 0.8, r: 1.25 }
 // What she is taken to be doing when she does not go about by herself: simply standing, at her place before the dais.
 const STANDS = { act: 'idle', at: 'home', n: 0, going: null }
 const HEMI_PARS = /* glsl */ `
@@ -70,10 +74,12 @@ vec3 lobbyTint( vec3 c ) { return mix( vec3( dot( c, vec3( 0.2126, 0.7152, 0.072
  * @param {THREE.WebGLRenderer} o.renderer
  * @param {THREE.Object3D} o.parent what she is added to once she is ready to be drawn
  * @param {(loaded: number, total: number) => void} [o.onProgress]
- * @param {boolean} [o.roams] whether she strolls about the room by herself; otherwise she stays where she arrives
+ * @param {boolean} [o.roams] whether she goes about the room by herself at all; otherwise she stands before the
+ *   dais (for the tools that move her)
+ * @param {boolean} [o.lingers] she keeps to the place she is found at: the visitor has turned her strolls off
  * @param {number} [o.seed] the same seed gives the same strolls again
  */
-export async function createCharacter({ renderer, parent, onProgress, roams = true, seed }) {
+export async function createCharacter({ renderer, parent, onProgress, roams = true, lingers = false, seed }) {
   const loader = new GLTFLoader()
   loader.register((parser) => new VRMLoaderPlugin(parser))
   const gltf = await loader.loadAsync(ASSETS + 'hiyori.vrm', (e) => onProgress?.(e.loaded, e.lengthComputable ? e.total : 0))
@@ -97,16 +103,33 @@ export async function createCharacter({ renderer, parent, onProgress, roams = tr
   const uRimPower = { value: LIGHT.rim.power }
   const maxAniso = renderer.capabilities.getMaxAnisotropy()
   const materials = new Set()
+  figure.updateWorldMatrix(true, true)
+  const middle = new THREE.Vector3()
   vrm.scene.traverse((o) => {
     if (!o.isMesh) return
     o.castShadow = true
     o.receiveShadow = true
-    // a skinned mesh keeps the bounds of its rest pose: with her arms down and walking she would be culled wrongly
-    o.frustumCulled = false
+    // A skinned mesh keeps the bounds of its rest pose: with her arms down and walking she would be left out
+    // wrongly. Each is given the ball that holds the whole of her instead (BOUNDS), so that she is not drawn where
+    // the camera, the floor's mirror image or the sun's shadow cannot see her. (A mesh that hangs on a bone moves
+    // with it, and is always drawn.)
+    if (o.isSkinnedMesh) o.boundingSphere = new THREE.Sphere(o.worldToLocal(figure.localToWorld(middle.set(0, BOUNDS.y, 0))).clone(), BOUNDS.r)
+    else o.frustumCulled = false
+    // Which bones a vertex hangs on is held in the file as whole numbers, as glTF asks. Handed to the graphics card
+    // so, Chrome on Windows builds her programs a second time for them at the moment she is first drawn, which held
+    // the page up for a quarter of a second on a first visit (measured: 30 to 70 ms a program, 3 to 8 ms as below).
+    // They are handed over as the fractions the shader reads them as anyway.
+    if (o.isSkinnedMesh) {
+      const joints = o.geometry.getAttribute('skinIndex')
+      if (joints && !(joints.array instanceof Float32Array) && !joints.isInterleavedBufferAttribute) o.geometry.setAttribute('skinIndex', new THREE.Float32BufferAttribute(Float32Array.from(joints.array), joints.itemSize))
+    }
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) materials.add(m)
   })
+  // her textures: the stage sends them to the graphics card before she is shown, one in a frame
+  const textures = new Set()
   for (const m of materials) {
     for (const key of ['map', 'shadeMultiplyTexture']) if (m[key]) m[key].anisotropy = Math.min(4, maxAniso)
+    for (const u of Object.values(m.uniforms)) if (u?.value?.isTexture && u.value.image) textures.add(u.value)
     m.uniforms.uSkyLight = uSky
     m.uniforms.uGroundLight = uGround
     m.uniforms.uDirectGain = uGain
@@ -164,6 +187,7 @@ export async function createCharacter({ renderer, parent, onProgress, roams = tr
   const body = createBody(vrm, figure, { ground: groundAt })
   const roam = roams ? createRoam(body, { seed }) : null
   if (!roam) body.standAt(PLACES.home.x, PLACES.home.z, PLACES.home.face * DEG)
+  roam?.linger(lingers)
 
   // ---------- the frame her hair is worked out in
   const drift = new THREE.Object3D()
@@ -298,7 +322,8 @@ export async function createCharacter({ renderer, parent, onProgress, roams = tr
     patches.body.material.uniforms.uDepth.value += (CONTACT.body[1] * even - patches.body.material.uniforms.uDepth.value) * Math.min(1, dt * 6 + (dt > 0 ? 0 : 1))
   }
 
-  let shown = false
+  let shown = false, gone = false
+  const kept = []
   const character = {
     object: figure,
     contact,
@@ -314,14 +339,26 @@ export async function createCharacter({ renderer, parent, onProgress, roams = tr
       if (on) parent.add(figure, contact); else parent.remove(figure, contact)
     },
     get shown() { return shown },
+    textures: [...textures],
+    /** Things that are to be let go of when she is (anything with a `dispose`). */
+    keep(things) { kept.push(...things) },
+    /** Her strolls are turned off (she keeps to the place she is at), or on again. */
+    linger(on) { roam?.linger(on) },
+    /** She is let go of, with all she holds on the graphics card. (Once: asked again, nothing is done.) */
     dispose() {
+      if (gone) return
+      gone = true
       character.show(false)
       VRMUtils.deepDispose(vrm.scene)
       patchGeo.dispose()
       for (const p of Object.values(patches)) p.material.dispose()
+      for (const thing of kept.splice(0)) thing.dispose()
+      // the pictures her textures were made of are let go of now, not whenever the browser gets round to it:
+      // turned off and on a few times, she would otherwise hold a few of each for a while
+      for (const image of new Set([...textures].map((t) => t.image))) image?.close?.()
     },
     blink,
-    LIGHT, CONTACT, SPRING, BLINK, GAZE,
+    LIGHT, CONTACT, SPRING, BLINK, GAZE, BOUNDS,
   }
   return character
 }

@@ -12,6 +12,10 @@
 // The lobby's own view matters to her in one way. While a terminal is opened, the camera stands before its
 // screen, and she keeps out of the line between the two (`sight`): she does not choose a way across it, turns
 // off a way that crosses it, and steps aside if she stands in it.
+//
+// The visitor may turn her strolls off (`linger`). She then keeps to the place she is at, doing there by turns
+// the things that are done there. She still walks in two cases: stopped between places, she goes on to one; and
+// she steps out of the view of an opened terminal, to another place, and keeps to that one.
 import { PLACES, PAD, routeTo, bent, lengthOf, offLine, sideOf, clearLine } from './places.js'
 
 const DEG = Math.PI / 180
@@ -75,6 +79,7 @@ export function createRoam(body, { seed = (Math.random() * 2 ** 32) >>> 0, at } 
   let state = null
   let stays = 0                 // counts her stays, so that whoever watches can tell one from the next
   let did = null                // what she did last
+  let lingers = false           // she keeps to the place she is at: her strolls are turned off
   // what she did, for the tools: { t, did, place, act }. did: 'stay' she came to a place and does `act` there;
   // 'more' she does another thing at the same place; 'walk' she sets off for a place; 'turn' / 'stop' / 'recover'
   const log = []
@@ -214,6 +219,13 @@ export function createRoam(body, { seed = (Math.random() * 2 ** 32) >>> 0, at } 
     get state() { return state },
     /** Seconds of her time that have passed (the `t` of the log). */
     get clock() { return clock },
+    /** Her strolls are turned off (she keeps to the place she is at), or on again. */
+    linger(on) {
+      lingers = !!on
+      // about to set off, she stays after all (unless she is stepping out of the view of a terminal)
+      if (lingers && state.name === 'stay' && state.at && state.go && !state.aside) { state.go = null; state.until = clock }
+    },
+    get lingers() { return lingers },
     /** For the tools: she is at a place at once, doing one of its things (a given one, or one drawn as usual). */
     put(place, act = null) {
       if (!PLACES[place] || (act && !ACTS[act])) throw new Error(`roam.put: no such place or thing to do (${place}, ${act})`)
@@ -258,8 +270,8 @@ export function createRoam(body, { seed = (Math.random() * 2 ** 32) >>> 0, at } 
       if (state.name === 'stay') {
         // standing in the way of an opened terminal, she steps aside soon; otherwise she leaves when her time is up
         if (inSight && !state.aside) { state.aside = true; state.go = null; state.was = state.until; state.until = Math.min(state.until, clock + draw(HABIT.aside)) }
-        // (the terminal was shut again before she had stepped aside: she stays for the time she had)
-        else if (!inSight && state.aside && !state.go) { state.aside = false; state.until = state.was }
+        // (the terminal was shut again before she had set off: she stays for the time she had)
+        else if (!inSight && state.aside) { state.aside = false; state.go = null; state.until = state.was }
         if (state.go) {
           // a terminal was opened across the way she is about to go: she looks for another way, and does not take
           // up something else where she is instead
@@ -268,6 +280,12 @@ export function createRoam(body, { seed = (Math.random() * 2 ** 32) >>> 0, at } 
           if (clock < state.go.at || body.moving) return
           setOff(state.go, sight)
         } else if (clock >= state.until && !body.moving) {
+          // keeping to her place, she does the next thing that is done there, or the same again where there is one
+          if (lingers && state.at && !state.aside) {
+            if (Object.keys(PLACES[state.at].acts).length > 1) settle(state.at, true)
+            else state.until = clock + draw(ACTS[state.act])
+            return
+          }
           // done with one thing, she sometimes does another where she is
           if (state.at && !state.more && !state.aside && Object.keys(PLACES[state.at].acts).length > 1 && random() < HABIT.more) { settle(state.at, true); return }
           const choice = choose(sight)

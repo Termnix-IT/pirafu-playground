@@ -37,6 +37,12 @@ const LEVELS = {
   low: { pixels: 1.1e6, samples: 0, bloom: false, fps: [30, 24] },
 }
 const STEP_DOWN = { high: 'standard', standard: 'low' }
+// How often the resident's shadow is redrawn, per quality level: the seconds that pass at the least between two
+// redrawings, on her way and standing. Her shadow is the sun's shadow map, and redrawing it draws every shadow of
+// the room again, which is the dearest part of having her there. Its edge is soft and some 12 cm wide: at a
+// stroll she moves under 3 cm in a thirtieth of a second, and standing she only breathes and shifts her weight.
+// (The dark patches under her feet are no part of the map, and follow her in every frame.)
+const SHADOW_EVERY = { high: [1 / 30, 1 / 10], standard: [1 / 30, 1 / 10], low: [1 / 30, 1 / 5] }
 
 /**
  * @param {object} o
@@ -54,15 +60,17 @@ const STEP_DOWN = { high: 'standard', standard: 'low' }
  * @param {(status: 'loading' | 'sky' | 'ready' | 'failed' | 'lost', detail?: object) => void} o.onStatus
  *   'loading' carries { step: 'sky' | 'download' | 'build', loaded, total }: bytes are reported only when they are known
  * @param {(level: string) => void} o.onLevel the quality level in use changed
- * @param {boolean} [o.resident] whether the resident of the room is fetched and shown (never while a still is photographed)
- * @param {boolean} [o.roams] whether the resident strolls about the room by herself
+ * @param {boolean} [o.resident] whether the resident of the room is fetched and shown at first (never while a still
+ *   is photographed); `setResident` changes it
+ * @param {boolean} [o.strolls] whether the resident strolls from place to place at first; `setStrolls` changes it
+ * @param {boolean} [o.roams] whether the resident goes about the room by herself at all (not for the tools that move her)
  * @param {number} [o.seed] the same seed gives the same strolls again
  * @param {(character: object) => void} [o.onCharacter] the resident of the room has arrived
  * @param {(what: 'walk' | 'step', heard?: object) => void} [o.onFeet] the resident sets off ('walk'), or a foot of
  *   hers comes down ('step'): { side: 'left' | 'right', stride: the length of the step against a full one,
  *   far: metres from the camera, aside: -1 (straight to the left of the camera) to 1 (straight to its right) }
  */
-export function createStage({ canvas, terminals, order, tags, hour, reduced, shoot = null, uncapped = false, resident = true, roams = true, seed, onHover, onPick, onOrder, onStatus, onLevel, onCharacter, onFeet }) {
+export function createStage({ canvas, terminals, order, tags, hour, reduced, shoot = null, uncapped = false, resident = true, strolls = true, roams = true, seed, onHover, onPick, onOrder, onStatus, onLevel, onCharacter, onFeet }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.NeutralToneMapping
@@ -86,8 +94,9 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
   let room = null, roomPromise = null
   // The resident of the room. She is fetched only once the room is on screen and never holds anything up:
   // without her (not wanted, not loaded yet, or failed to load) the lobby is the quiet room it was.
-  // (arriving: her model is loaded and waits to be put into the room; shadowTurn / shadowQuiet: see the tick)
-  let character = null, characterPromise = null, arriving = null, wantCharacter = resident && !shoot, roomFrames = 0, shadowTurn = false, shadowQuiet = false
+  // (arriving: her model is loaded and waits to be put into the room; shadowAt / shadowQuiet: see the tick;
+  // away: counts the times she was sent away, so that a model which was on its way in then is not let in later)
+  let character = null, characterPromise = null, arriving = null, wantCharacter = resident && !shoot, roomFrames = 0, shadowAt = 0, shadowQuiet = false, away = 0
   let W = 1, H = 1
 
   const showsRoom = () => S.wantRoom && !!room
@@ -186,44 +195,124 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
 
   function ensureCharacter() {
     if (characterPromise || !room || !wantCharacter) return
+    const turn = away
     characterPromise = import('./space/character.js')
-      .then((m) => m.createCharacter({ renderer, parent: room.group, roams, seed }))
-      .then((made) => { arriving = made; wake() })
+      .then((m) => (turn === away ? m.createCharacter({ renderer, parent: room.group, roams, lingers: !strolls, seed }) : null))
+      .then((made) => { if (!made) return; if (turn !== away) { made.dispose(); return } arriving = made; wake() })
       .catch((err) => { console.warn('character: not shown', err) })
   }
 
-  // Her programs are compiled in the background while the room goes on being drawn, and only then is she put into
-  // the room. They are built for the lights of the room, so this waits until the room is what is on screen: built
-  // while the lobby shows the sky alone, they would be of no use, and the first frame of the room would stop to
-  // build them again.
-  function admit() {
-    const made = arriving
+  // She is sent away: what is loaded of her, and what it holds on the graphics card, is let go of, whether she is
+  // in the room, waiting to be made ready, or being made ready (`preparing`). A model that is still on its way in
+  // is let go of when it arrives (`away`).
+  let preparing = null
+  function dismiss() {
+    away += 1
+    characterPromise = null
+    for (const one of new Set([arriving, preparing, character])) {
+      try { one?.dispose() } catch (err) { console.warn('character: not let go of cleanly', err) }
+    }
+    arriving = preparing = character = null
+    shadowQuiet = false
+    renderer.shadowMap.needsUpdate = true   // (her shadow goes with her)
+  }
+
+  // Something of hers failed: she is taken out of the room and let go of, and the lobby goes on without her. She
+  // is not fetched again by herself; asked for anew (the setting turned off and on), she is.
+  function drop(err, what) {
+    console.warn(`character: taken out of the room (${what})`, err)
+    wantCharacter = false
+    dismiss()
+  }
+
+  // The programs her shadow is drawn with are not those of her materials: three.js draws a shadow with a depth
+  // material of its own, set up after the material of what casts it. The same is set up here, so that those
+  // programs can be built in the background as well (a program is kept by what it is made for, whoever asked for
+  // it first). Should three.js one day set its own up differently, these are built for nothing, and her first
+  // shadow holds the page up for a moment, as it did before.
+  const SHADOW_SIDE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide }
+  function shadowOf(material) {
+    const depth = new THREE.MeshDepthMaterial()
+    depth.side = material.shadowSide ?? SHADOW_SIDE[material.side]
+    depth.alphaTest = material.alphaTest
+    depth.map = material.map
+    return depth
+  }
+
+  // Before she is put into the room, all that her first frame would stop for is done in the background, while the
+  // room goes on being drawn: her textures go to the graphics card one in a frame, and her programs are compiled,
+  // those of her shadow too. (Left to her first frame, this held the page up for a third of a second on a first
+  // visit.) The programs are built for the lights of the room, so this waits until the room is what is on screen:
+  // built while the lobby shows the sky alone, they would be of no use, and the first frame of the room would
+  // stop to build them again.
+  // What has happened meanwhile is looked at after every wait. Sent away, nothing more is done for her (she has
+  // been let go of). The room no longer drawn, or the graphics context lost: she waits, and is made ready anew
+  // once the room is drawn again, for what was built by then may be of no use.
+  let contexts = 0
+  const shadowsOf = new WeakMap()
+  async function admit() {
+    const made = arriving, turn = away, context = contexts
     arriving = null
+    preparing = made
     const group = new THREE.Group()
     group.add(made.object, made.contact)
-    const target = renderer.getRenderTarget()
-    let done
-    try {
-      renderer.setRenderTarget(composer.renderTarget1)
-      done = renderer.compileAsync(group, camera, scene)
-    } catch (err) {
-      done = Promise.reject(err)
-    } finally {
-      renderer.setRenderTarget(target)
+    const leave = () => { group.remove(made.object, made.contact); if (preparing === made) preparing = null }
+    const goesOn = () => {
+      if (turn === away && !lost && context === contexts && !paused && showsRoom()) return true
+      leave()
+      if (turn === away) { arriving = made; wake() }
+      return false
     }
-    done.then(() => {
-      group.remove(made.object, made.contact)
+    try {
+      for (const texture of made.textures) {
+        renderer.initTexture(texture)
+        await new Promise((next) => requestAnimationFrame(next))
+        if (!goesOn()) return
+      }
+      const target = renderer.getRenderTarget()
+      let own, shadows
+      try {
+        renderer.setRenderTarget(composer.renderTarget1)
+        own = renderer.compileAsync(group, camera, scene)
+        const casts = made.object.getObjectsByProperty('isMesh', true).filter((o) => o.castShadow)
+        const theirs = casts.map((o) => o.material)
+        // (the spare materials are hers, and kept as long as she is: let go of at once, they would take their
+        // programs with them)
+        let spare = shadowsOf.get(made)
+        if (!spare) {
+          spare = theirs.map((m) => (Array.isArray(m) ? m.map(shadowOf) : shadowOf(m)))
+          shadowsOf.set(made, spare)
+          made.keep(spare.flat())
+        }
+        try {
+          casts.forEach((o, i) => { o.material = spare[i] })
+          shadows = renderer.compileAsync(made.object, camera, scene)
+        } finally {
+          casts.forEach((o, i) => { o.material = theirs[i] })
+        }
+      } finally {
+        renderer.setRenderTarget(target)
+      }
+      // (both are waited for whatever becomes of either, so that neither is left unheard)
+      const [built, shadowed] = await Promise.allSettled([own, shadows])
+      if (!goesOn()) return
+      if (built.status === 'rejected') throw built.reason
+      if (shadowed.status === 'rejected') console.warn('character: the programs of her shadow were not built ahead', shadowed.reason)
+      leave()
+      made.linger(!strolls)   // (as the setting is now: it may have been changed while she was made ready)
       character = made
       character.show(wantCharacter)
       renderer.shadowMap.needsUpdate = true
       if (onFeet) character.body.on(feet)
       onCharacter?.(character)
       wake()
-    }).catch((err) => {
-      group.remove(made.object, made.contact)
-      made.dispose()
+    } catch (err) {
       console.warn('character: not shown', err)
-    })
+      leave()
+      if (character === made) character = null
+      try { made.dispose() } catch (failed) { console.warn('character: not let go of cleanly', failed) }
+      renderer.shadowMap.needsUpdate = true
+    }
   }
 
   // What her feet do, for whoever makes it heard (main.js). Only in the frames the visitor is shown as time goes
@@ -255,11 +344,18 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
       return true
     } catch (err) {
       audible = false
-      console.warn('character: taken out of the room', err)
-      wantCharacter = false
-      try { character.show(false) } catch { /* she is not drawn again either way: `shown` is false by now */ }
-      renderer.shadowMap.needsUpdate = true
+      drop(err, 'her part of a frame failed')
       return false
+    }
+  }
+
+  // A frame that cannot be drawn with her in it is drawn without her.
+  function draws(render) {
+    try { render() } catch (err) {
+      if (!character) throw err
+      drop(err, 'a frame could not be drawn with her in it')
+      renderer.setRenderTarget(null)
+      render()
     }
   }
 
@@ -330,7 +426,7 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
   })
 
   // ---------------------------------------------------------------- losing the graphics context
-  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; shown = false; report() })
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; contexts += 1; shown = false; report() })
   canvas.addEventListener('webglcontextrestored', () => {
     // three.js rebuilds its own state; the programs are compiled again before drawing resumes
     lost = false
@@ -392,11 +488,12 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
       S.envDirty = false
       const calm = reduced()
       if (character?.shown && moveCharacter(dt, calm, true)) {
-        // her shadow moves with her; standing, she only breathes, and every other frame is enough for it. With
-        // motion reduced she stands still: her shadow is drawn once more, for the pose she stopped in, and then
-        // left. She is drawn at the full rate while she is on her way somewhere.
+        // her shadow moves with her, and is redrawn as often as the level asks (SHADOW_EVERY; the 4 ms allow for
+        // frames that come a little early). With motion reduced she stands still: her shadow is drawn once more,
+        // for the pose she stopped in, and then left. She is drawn at the full rate while she is on her way somewhere.
         const quiet = calm && !character.body.moving
-        if (character.body.moving || (quiet ? !shadowQuiet : (shadowTurn = !shadowTurn))) renderer.shadowMap.needsUpdate = true
+        const every = (shoot ? 0 : SHADOW_EVERY[S.level][character.body.moving ? 0 : 1]) * 1000
+        if (quiet ? !shadowQuiet : now - shadowAt >= every - 4) { renderer.shadowMap.needsUpdate = true; shadowAt = now }
         shadowQuiet = quiet
         if (character.body.moving) wake(250)
       }
@@ -416,7 +513,7 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
         el.style.setProperty('--shift', `${(Math.sign(want) * Math.min(Math.abs(want), Math.max(Math.abs(need), half - 14))).toFixed(1)}px`)
       }
       // the floor's reflection is redrawn every frame while something moves, every other frame at rest
-      if (moving || frame % 2 === 0) room.renderReflection(cur.look)
+      if (moving || frame % 2 === 0) draws(() => room.renderReflection(cur.look))
       // Automatic quality: only while 60 frames a second are being asked for, and not in the first moments
       // after a change. A second of mostly slow frames steps down one level. It never steps back up by itself,
       // so the level cannot flicker between two settings.
@@ -429,7 +526,7 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
         }
       }
     }
-    composer.render(dt)
+    draws(() => composer.render(dt))
     perf.drawn++
     if (now - perf.since >= 1000) { perf.perSecond = Math.round(perf.drawn * 1000 / (now - perf.since)); perf.drawn = 0; perf.since = now }
     if (!shown) { shown = true; report() }
@@ -468,6 +565,21 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
       wake(3000)
       onLevel?.(S.level)
     },
+    /**
+     * The resident is in the room, or is not. Sent away, she is let go of altogether (her model, her textures and
+     * her programs), and the room is the quiet one it was without her; asked back, she is fetched again, from the
+     * browser's cache, and comes in as she did at first: once the room has been on screen for a moment.
+     */
+    setResident(want) {
+      want = !!want && !shoot
+      if (want === wantCharacter) return
+      wantCharacter = want
+      if (!want) dismiss()
+      roomFrames = 0
+      wake()
+    },
+    /** The resident strolls from place to place, or keeps to the place she is at. */
+    setStrolls(on) { strolls = !!on; character?.linger(!strolls); arriving?.linger(!strolls) },
     /** Stops drawing altogether (the still-image mode), or resumes it. The loaded space is kept, so coming back is immediate. */
     pause(on) { paused = on; if (!on) wake() },
     /** Terminals react to the pointer only in the lobby view. */

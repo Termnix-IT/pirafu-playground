@@ -7,7 +7,7 @@
 //
 // Where each piece of state lives:
 //   URL (shareable)            the open area and work
-//   localStorage (kept)        settings: scene, time of day, display mode, quality, UI background, motion, and the
+//   localStorage (kept)        settings: scene, time of day, display mode, quality, the resident, UI background, motion, and the
 //                              sound (the music, its track, the sounds of the controls and the air: on or off, and
 //                              their levels)
 //   sessionStorage (this tab)  the topic on show, whether its turning is paused, the quality the automatic choice settled on
@@ -108,12 +108,15 @@ const STORE = 'pirafu-lobby-prefs'
 // on, quietly; the music and the air wait to be turned on. (`volume` is the level of the music.)
 const SOUND = { bgm: 'off', sfx: 'on', air: 'off', mute: 'off', away: 'stop', volMaster: 100, volume: 60, volSfx: 60, volAir: 40 }
 const LEVELS = ['volMaster', 'volume', 'volSfx', 'volAir']
-const prefs = { scene: 'sky', time: 'auto', view: 'auto', quality: 'auto', opaque: false, motion: 'system', track: BGM.default, ...SOUND }
+// The resident of the room: whether she is there, and whether she strolls from place to place.
+const RESIDENT = { resident: 'on', roam: 'on' }
+const prefs = { scene: 'sky', time: 'auto', view: 'auto', quality: 'auto', opaque: false, motion: 'system', track: BGM.default, ...RESIDENT, ...SOUND }
 try { Object.assign(prefs, JSON.parse(localStorage.getItem(STORE) ?? '{}')) } catch { /* storage may be unavailable */ }
 if (!QUALITIES.some((q) => q.key === prefs.quality)) prefs.quality = 'auto'
 if (!TRACKS.some((t) => t.id === prefs.track)) prefs.track = BGM.default
 for (const key of LEVELS) prefs[key] = typeof prefs[key] === 'number' && Number.isFinite(prefs[key]) ? Math.min(100, Math.max(0, prefs[key])) : SOUND[key]
 for (const key of ['sfx', 'air', 'mute']) if (!['on', 'off'].includes(prefs[key])) prefs[key] = SOUND[key]
+for (const key in RESIDENT) if (!['on', 'off'].includes(prefs[key])) prefs[key] = RESIDENT[key]
 if (!['stop', 'keep'].includes(prefs.away)) prefs.away = SOUND.away
 const query = new URLSearchParams(location.search)
 const shoot = query.has('shoot')
@@ -121,6 +124,9 @@ let fixedHour = query.has('t') && Number.isFinite(+query.get('t')) ? +query.get(
 if (SCENES.some((s) => s.key === query.get('scene'))) prefs.scene = query.get('scene')
 if (QUALITIES.some((q) => q.key === query.get('quality'))) prefs.quality = query.get('quality')
 if (shoot) { prefs.quality = 'high'; prefs.view = 'room'; root.dataset.shoot = '' }
+// ?character=off: the room without its resident, to compare (the setting is left as it is, and cannot be changed meanwhile)
+const unpeopled = query.get('character') === 'off'
+const peopled = () => !unpeopled && prefs.resident === 'on'
 const silent = query.get('sound') === 'off' || shoot
 if (prefs.bgm !== 'on' || query.get('bgm') === 'off' || silent) prefs.bgm = 'off'
 if (silent) prefs.sfx = prefs.air = 'off'
@@ -402,6 +408,9 @@ function settingsSheet(page) {
   // out of sight. Each piece of the music is a row with its two takes; a take is named in full for assistive
   // technology ("Ocean Atelier 1"), and choosing one plays it.
   const onOff = [{ key: 'off', label: 'オフ' }, { key: 'on', label: 'オン' }]
+  // The resident: whether she is in the room, and whether she strolls about it.
+  const who = field('resident', '住人', onOff, prefs.resident, { disabled: unpeopled, note: '<p class="hint">オフにすると、誰もいないロビーになります。</p><p class="hint" id="residentNote" role="status"></p>' })
+    + field('roam', '住人の散歩', onOff, prefs.roam, { disabled: !peopled(), note: '<p class="hint" id="roamNote"></p>' })
   const slider = (id, name, label) => `<div class="fld"><label class="fld-label" for="${id}">${label}</label><div><input class="vol" type="range" id="${id}" name="${name}" min="0" max="100" step="5" value="${prefs[name]}"></div></div>`
   const all = field('mute', '消音', onOff, prefs.mute, { note: '<p class="hint">オンにすると、音量の設定はそのままで、すべての音が消えます。</p>' })
     + slider('masterVolume', 'volMaster', '全体の音量')
@@ -409,14 +418,14 @@ function settingsSheet(page) {
     + slider('bgmVolume', 'volume', 'BGMの音量')
     + `<fieldset class="fld" data-field="track"><legend>BGMの曲</legend><ul class="songs">${BGM.groups.map((g) => `<li><p class="song"><b lang="en">${esc(g.name)}</b><span>${esc(g.caption)}</span></p>
       <div class="seg takes">${g.tracks.map((id, i) => `<label><input type="radio" name="track" value="${esc(id)}" aria-label="${esc(g.name)} ${i + 1}"${id === prefs.track ? ' checked' : ''}><span>${i + 1}</span></label>`).join('')}</div></li>`).join('')}</ul></fieldset>`
-  const effects = field('sfx', '効果音', onOff, prefs.sfx, { note: '<p class="hint">メニューを操作したときと、ロビーに入るときに鳴ります。</p>' })
+  const effects = field('sfx', '効果音', onOff, prefs.sfx, { note: '<p class="hint">メニューを操作したとき、ロビーに入るとき、住人が歩くときに鳴ります。</p>' })
     + slider('sfxVolume', 'volSfx', '効果音の音量')
   const around = field('air', '環境音', onOff, prefs.air, { note: '<p class="hint">波と風の音です。景色と時間帯に合わせて変わります。</p>' })
     + slider('airVolume', 'volAir', '環境音の音量')
   const away = field('away', 'このページを見ていない間', [{ key: 'stop', label: '音を止める' }, { key: 'keep', label: '流したままにする' }], prefs.away, { note: '<p class="hint">ほかのタブを開いているときや、ブラウザーを最小化しているときなどです。</p>' })
   const groups = [
     { key: 'look', label: '景色・時間', body: scene + time },
-    { key: 'draw', label: '表示・画質', body: view + quality },
+    { key: 'draw', label: '表示・画質', body: view + quality + who },
     { key: 'feel', label: '画面・動き', body: opaque + motion + hide },
     { key: 'sound', label: 'サウンド', body: all + effects + around + music + away },
   ]
@@ -521,7 +530,7 @@ function bindSettings() {
     if (name === 'track') prefs.bgm = 'on'   // a track that is chosen is played
     save(); applyPrefs(name)
     // (a switch says which way it went; the one that silences everything is "on" when the sound comes back)
-    cue(name === 'mute' ? (value === 'on' ? 'off' : 'on') : ['bgm', 'opaque', 'sfx', 'air'].includes(name) ? value : 'change', { name, value })
+    cue(name === 'mute' ? (value === 'on' ? 'off' : 'on') : ['bgm', 'opaque', 'sfx', 'air', 'resident', 'roam'].includes(name) ? value : 'change', { name, value })
     if (name === 'scene') saySky()
     if (name === 'quality') {
       for (const row of $('qualityAbout').children) row.classList.toggle('is-on', row.dataset.q === value)
@@ -581,6 +590,11 @@ function settingsStatus(previewQuality) {
   // the pictures of the scenes follow the hour that is being drawn
   for (const img of $('settings').querySelectorAll('img[data-scene]')) { const src = `${BASE_URL}assets/stills/${phase.key}-${img.dataset.scene}-t.webp`; if (img.getAttribute('src') !== src) img.src = src }
   $('qualityDesc').innerHTML = `<b>${q.label}</b>${esc(q.about)}`
+  // the resident is only ever in the 3D room
+  $('residentNote').textContent = unpeopled ? '確認用のURLで住人を外しているため、ここでは変えられません。'
+    : prefs.resident === 'on' && spaceMode() !== 'room' ? 'いまは3D空間を表示していないので、住人は現れません。' : ''
+  $('settings').querySelector('[data-field="roam"]').disabled = !peopled()
+  $('roamNote').textContent = peopled() ? 'オフにすると、住人はいまいる場所で過ごします。' : '住人がいないときは選べません。'
   $('qualityDesc').classList.toggle('is-preview', !!previewQuality && previewQuality !== prefs.quality)
 }
 const LEVEL_LABEL = { high: '高品質', standard: '標準', low: '軽量' }
@@ -599,6 +613,8 @@ function applyPrefs(changed) {
   if (!changed || changed === 'scene') { stage?.setScene(SCENES.findIndex((s) => s.key === prefs.scene), !changed); syncBackdrop() }
   if (!changed || changed === 'view' || changed === 'quality') applySpace()
   if (changed === 'time') stage?.wake()
+  if (changed === 'resident') stage?.setResident(peopled())
+  if (changed === 'roam') stage?.setStrolls(prefs.roam === 'on')
   if (changed === 'track' || changed in SOUND) applyBgm(true)
 }
 
@@ -737,8 +753,9 @@ function ensureStage() {
       canvas: $('gl'), terminals: terminalWorks, order: TERMINALS.map((a) => a.term), tags, hour, reduced,
       shoot: shoot ? { fov: STILL.fov } : null,
       uncapped: query.has('bench'),   // for scripts/measure.mjs: draw as often as possible
-      resident: query.get('character') !== 'off',   // ?character=off: the room without its resident, to compare
-      roams: query.get('roam') !== 'off',           // ?roam=off: she stays where she arrives, for the tools that move her
+      resident: peopled(),
+      strolls: prefs.roam === 'on',
+      roams: query.get('roam') !== 'off',           // ?roam=off: she stands before the dais, for the tools that move her
       seed: query.has('seed') ? Number(query.get('seed')) >>> 0 : undefined,   // ?seed=7: the same strolls again
       onHover(key) { for (const k in tags) tags[k].classList.toggle('is-on', k === key) },
       onPick: openTerminal,
@@ -815,7 +832,7 @@ if (intro && prefs.sfx === 'on' && !reduced()) {
 } else applyBgm(false)
 const settle = () => { if (settled) return; settled = true; sfx.warm('ui') }
 setInterval(tickBar, 1000)
-narrow.addEventListener('change', () => { redrawFrames(); if (prefs.view === 'auto') applySpace(); syncStage() })
+narrow.addEventListener('change', () => { redrawFrames(); if (prefs.view === 'auto') applySpace(); syncStage(); settingsStatus() })
 systemReduced.addEventListener('change', () => applyPrefs('motion'))
 if (query.get('ui') === 'hidden' || shoot) setUiHidden(true)
 requestAnimationFrame(() => requestAnimationFrame(() => {

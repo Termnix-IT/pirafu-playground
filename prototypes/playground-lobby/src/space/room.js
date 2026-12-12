@@ -515,10 +515,12 @@ void main(){
     floorMesh.visible = false
     glassSolid.visible = false              // skips a second refraction pass; small glass is not missed in the reflection
     renderer.setRenderTarget(reflRT)
-    renderer.render(scene, reflCam)
-    renderer.setRenderTarget(null)
-    floorMesh.visible = true
-    glassSolid.visible = true
+    // (should the picture fail to be drawn, the room is left as it was found: the stage draws the frame again)
+    try { renderer.render(scene, reflCam) } finally {
+      renderer.setRenderTarget(null)
+      floorMesh.visible = true
+      glassSolid.visible = true
+    }
   }
 
   let shadowFrames = 4

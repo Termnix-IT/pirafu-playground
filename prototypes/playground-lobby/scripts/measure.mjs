@@ -5,7 +5,10 @@
 //
 //   cold    a new browser profile for every run: nothing cached, every shader compiled from scratch (a first visit)
 //   warm    one profile reused: HTTP cache and the browser's shader cache are filled (a return visit)
-//   render  frame cost at rest and while the camera moves, with the browser's frame limit lifted
+//   render  frame cost at rest, while the camera moves and while the resident walks, with the browser's frame limit lifted
+//
+// Add what is to be compared to the query: --query "t=12.5&scene=sky&quality=low", or "...&character=off" for the
+// room without its resident.
 //
 // Times are milliseconds from the start of navigation. What cannot be read is left null, never guessed.
 import { createRequire } from 'node:module'
@@ -25,6 +28,7 @@ const label = arg('--label', 'run')
 const only = arg('--only', null)
 const [width, height] = arg('--size', '1920x1080').split('x').map(Number)
 const query = arg('--query', 't=12.5&scene=sky')
+const withResident = !/(^|&)character=off(&|$)/.test(query) && !/(^|&)quality=still(&|$)/.test(query)
 const out = path.resolve(here, '..', 'verification')
 await mkdir(out, { recursive: true })
 
@@ -47,7 +51,9 @@ function recorder() {
     if (document.getElementById('gl')?.classList.contains('is-live') || root.dataset.sky === 'live') mark('sky')
     if (root.dataset.space === 'ready') mark('room')
     if (root.dataset.space === 'failed' || root.dataset.space === 'none') mark('failed')
-    if (m.room === undefined && m.failed === undefined) setTimeout(poll, 16)
+    // (the resident is seen through the lobby's debugging handle: the pages are opened with ?debug)
+    if (window.__lobby?.debug?.character?.shown) mark('character')
+    if ((m.room === undefined && m.failed === undefined) || (m.room !== undefined && m.character === undefined && performance.now() < m.room + 30000)) setTimeout(poll, 16)
   }
   poll()
 }
@@ -55,8 +61,10 @@ function recorder() {
 async function visit(context, wait = 240000) {
   const page = await context.newPage()
   await page.addInitScript(recorder)
-  await page.goto(`${url}?${query}#/`, { waitUntil: 'domcontentloaded', timeout: 60000 })
+  await page.goto(`${url}?${query}&debug#/`, { waitUntil: 'domcontentloaded', timeout: 60000 })
   await page.waitForFunction(() => window.__m.room !== undefined || window.__m.failed !== undefined, null, { timeout: wait })
+  // the resident comes after the room: she is waited for, where she is expected, so that what she brings is counted
+  if (withResident) await page.waitForFunction(() => window.__m.character !== undefined || window.__m.failed !== undefined, null, { timeout: 30000 }).catch(() => {})
   await page.waitForTimeout(1500)
   const result = await page.evaluate(() => {
     const m = window.__m
@@ -66,8 +74,10 @@ async function visit(context, wait = 240000) {
     const blocking = m.longTasks.filter(([start]) => start <= (m.ui ?? 0) + 50)
     const interactive = Math.max(m.ui ?? 0, ...blocking.map(([start, duration]) => start + duration))
     return {
-      firstPaint: paint['first-contentful-paint'] ?? null, ui: m.ui ?? null, interactive, still: m.still ?? null, sky: m.sky ?? null, room: m.room ?? null, failed: m.failed ?? null,
+      firstPaint: paint['first-contentful-paint'] ?? null, ui: m.ui ?? null, interactive, still: m.still ?? null, sky: m.sky ?? null, room: m.room ?? null, character: m.character ?? null, failed: m.failed ?? null,
       longestTask: Math.max(0, ...m.longTasks.map(([, duration]) => duration)), blockedTotal: m.longTasks.reduce((sum, [, duration]) => sum + Math.max(0, duration - 50), 0),
+      // what holds the page up once the room is on screen (the resident is fetched and built then): [start, length] of each long task
+      lateTasks: m.room === undefined ? [] : m.longTasks.filter(([start]) => start > m.room),
       heapMB: performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(1) : null, resources,
     }
   })
@@ -79,11 +89,11 @@ const withoutResources = (run) => Object.fromEntries(Object.entries(run).filter(
 const median = (values) => { const v = values.filter((x) => x !== null && x !== undefined).sort((a, b) => a - b); return v.length ? v[Math.floor((v.length - 1) / 2)] : null }
 const spread = (values) => { const v = values.filter((x) => x !== null && x !== undefined); return v.length ? [Math.min(...v), Math.max(...v)] : null }
 function summarise(list) {
-  const keys = ['firstPaint', 'ui', 'interactive', 'still', 'sky', 'room', 'longestTask', 'blockedTotal', 'heapMB']
+  const keys = ['firstPaint', 'ui', 'interactive', 'still', 'sky', 'room', 'character', 'longestTask', 'blockedTotal', 'heapMB']
   return Object.fromEntries(keys.map((k) => [k, { median: median(list.map((r) => r[k])), range: spread(list.map((r) => r[k])) }]))
 }
 function transfer(resources) {
-  const group = (r) => (/\.glb$/.test(r.name) ? 'space model' : /ao_.*\.webp$/.test(r.name) ? 'space textures' : /\.(js|mjs)$/.test(r.name) ? 'script' : /\.css$/.test(r.name) ? 'style' : /\.woff2?$/.test(r.name) ? 'font' : /\.(png|webp|jpg|avif|svg)$/.test(r.name) ? 'image' : 'other')
+  const group = (r) => (/\.glb$/.test(r.name) ? 'space model' : /ao_.*\.webp$/.test(r.name) ? 'space textures' : /\.vrm$|^hiyori-.*\.webp$/.test(r.name) ? 'resident' : /\.(js|mjs)$/.test(r.name) ? 'script' : /\.css$/.test(r.name) ? 'style' : /\.woff2?$/.test(r.name) ? 'font' : /\.(png|webp|jpg|avif|svg)$/.test(r.name) ? 'image' : 'other')
   const totals = {}
   for (const r of resources) { const g = group(r); totals[g] = (totals[g] ?? 0) + r.bytes }
   totals.total = resources.reduce((sum, r) => sum + r.bytes, 0)
@@ -100,7 +110,7 @@ if (!only || only === 'cold') {
     const context = await browser.newContext({ viewport: { width, height } })
     const r = await visit(context)
     list.push(r)
-    console.log('cold', i + 1, JSON.stringify({ ui: r.ui, interactive: r.interactive, still: r.still, sky: r.sky, room: r.room, longestTask: r.longestTask }))
+    console.log('cold', i + 1, JSON.stringify({ ui: r.ui, interactive: r.interactive, still: r.still, sky: r.sky, room: r.room, character: r.character, longestTask: r.longestTask, lateTasks: r.lateTasks }))
     await browser.close()
   }
   report.cold = { summary: summarise(list), transfer: transfer(list[0].resources), runs: list.map(withoutResources) }
@@ -113,7 +123,7 @@ if (!only || only === 'warm') {
     // the browser is closed between runs so that its caches are written to disk and read back, as on a return visit
     const context = await chromium.launchPersistentContext(profile, { channel, args: GPU, viewport: { width, height } })
     const r = await visit(context)
-    if (i > 0) { list.push(r); console.log('warm', i, JSON.stringify({ ui: r.ui, interactive: r.interactive, still: r.still, sky: r.sky, room: r.room, longestTask: r.longestTask })) }
+    if (i > 0) { list.push(r); console.log('warm', i, JSON.stringify({ ui: r.ui, interactive: r.interactive, still: r.still, sky: r.sky, room: r.room, character: r.character, longestTask: r.longestTask, lateTasks: r.lateTasks })) }
     await context.close()
   }
   report.warm = { summary: summarise(list), transfer: transfer(list[0].resources), runs: list.map(withoutResources) }
@@ -130,6 +140,7 @@ if (!only || only === 'render') {
     await opened.addInitScript(recorder)
     await opened.goto(`${url}?${query}&debug${extra}#/`, { waitUntil: 'domcontentloaded' })
     await opened.waitForFunction(() => window.__m.room !== undefined || window.__m.failed !== undefined, null, { timeout: 240000 })
+    if (withResident) await opened.waitForFunction(() => window.__m.character !== undefined || window.__m.failed !== undefined, null, { timeout: 30000 }).catch(() => {})
     await opened.waitForTimeout(4000)
     return opened
   }
@@ -154,6 +165,29 @@ if (!only || only === 'render') {
   report.render.moving = await sample(1200)
   await page.waitForTimeout(1500)
   report.render.terminal = { ...(await sample(3000)), info: await info() }
+  // The resident on her way: she is sent off on her next walk at once, and the frames are taken while she walks.
+  // (null where she is not in the room, or does not set off in time)
+  report.render.walking = null
+  if (withResident) {
+    await page.evaluate(() => { location.hash = '#/' })
+    await page.waitForTimeout(1500)
+    const off = await page.evaluate(async () => {
+      const c = window.__lobby?.debug?.character
+      if (!c?.roam) return false
+      c.roam.state.more = true; c.roam.state.until = c.roam.clock
+      const t0 = performance.now()
+      // (on her way, not turning where she stands before she sets off)
+      const walks = () => c.roam.state.name === 'walk' && c.body.moving
+      while (!walks() && performance.now() - t0 < 15000) await new Promise((res) => setTimeout(res, 20))
+      return walks()
+    })
+    if (off) {
+      await page.waitForTimeout(400)
+      const taken = { ...(await sample(2000)), info: await info() }
+      // (arrived before the frames were all taken, they are not those of a walk: nothing is reported)
+      if (await page.evaluate(() => window.__lobby.debug.character?.roam.state.name === 'walk')) report.render.walking = taken
+    }
+  }
   report.render.heapMB = await page.evaluate(() => (performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(1) : null))
   await page.close()
   // How often the lobby really draws when left alone, with its own frame limit in place.
