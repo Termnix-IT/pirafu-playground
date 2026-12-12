@@ -9,6 +9,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { measureFloor, sights, stroll, misfits, judgeStroll } from './floor.mjs'
 import { PLACES, DAIS } from '../src/space/places.js'
+import { ACTS, createRoam } from '../src/space/roam.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const require = createRequire(path.join(here, '..', '..', '..', 'package.json'))
@@ -673,6 +674,8 @@ if (!only || only === 'pc') {
     const two = await held()
     check('standing, the resident is not frozen: she breathes and shifts her weight', apart(one, two) > 1e-5, apart(one, two).toExponential(1))
     await page.emulateMedia({ reducedMotion: 'reduce' })
+    // (a turn on the spot that she has begun, she finishes)
+    await page.waitForFunction(() => !window.__lobby.debug.character.body.moving, null, { timeout: 8000 }).catch(() => {})
     await page.waitForTimeout(400)
     const three = await held()
     await page.waitForTimeout(1600)
@@ -681,6 +684,29 @@ if (!only || only === 'pc') {
     const blinked = await page.waitForFunction(() => window.__lobby.debug.character.vrm.expressionManager.getValue('blink') > 0.3, null, { timeout: 2000 }).then(() => true, () => false)
     check('with reduced motion the resident stands still, and still blinks', apart(three, four) === 0 && blinked, `${apart(three, four).toExponential(1)} blink ${blinked}`)
     await page.emulateMedia({ reducedMotion: null })
+    // asked not to go about she is no statue either: a minute and a half of her time, lived through at once
+    const stands = await page.evaluate((home) => {
+      const lobby = window.__lobby, d = lobby.debug, c = d.character
+      lobby.stage.pause(true)
+      for (let i = 0; i < 90 * 60; i += 1) c.update(1 / 60, d.S, false, d.sight)
+      lobby.stage.pause(false)
+      return { act: c.manner.state.act, small: Object.keys(c.manner.state.counts), off: +Math.hypot(c.body.root.x - home.x, c.body.root.z - home.z).toFixed(3) }
+    }, PLACES.home)
+    check('asked not to go about, she stays at her place before the dais, and does the small things of one who stands there', stands.act === 'idle' && stands.small.length >= 3 && stands.off < 0.01, JSON.stringify(stands))
+  }
+  // where she is found when the room opens: any of her places, and the same one for the same seed (her days
+  // without her body: nothing of a body is needed to say where she is and what she is doing)
+  {
+    const nobody = () => ({ standAt() {}, on() {}, walk: () => 0, root: { x: 0, z: 0, yaw: 0, v: 0 }, moving: false })
+    const found = {}, doing = {}
+    for (let seed = 1; seed <= 400; seed += 1) {
+      const s = createRoam(nobody(), { seed }).state
+      found[s.at] = (found[s.at] ?? 0) + 1
+      doing[s.act] = (doing[s.act] ?? 0) + 1
+    }
+    const again = [1, 2, 3, 4].every((seed) => { const a = createRoam(nobody(), { seed }).state, b = createRoam(nobody(), { seed }).state; return a.at === b.at && a.act === b.act && a.until === b.until })
+    check('when the room opens she is found at any of her places, doing any of the things she does, and the same for the same seed',
+      Object.keys(found).length === Object.keys(PLACES).length && Math.max(...Object.values(found)) < 400 * 0.3 && Object.keys(doing).length === Object.keys(ACTS).length && again, `${JSON.stringify(found)} ${JSON.stringify(doing)}`)
   }
   const bare = await context.newPage()
   const bareRequests = []
@@ -700,6 +726,14 @@ if (!only || only === 'pc') {
   const roams = await walker.waitForFunction(() => window.__lobby.debug.character?.shown, null, { timeout: 60000 }).then(() => walker.evaluate(() => !!window.__lobby.debug.character.roam), () => false)
   check('the resident is one who goes about the room by herself', roams)
   if (roams) {
+    // From here on her time passes only as the checks let it: each lives through its stretch at once, and nothing
+    // of her day goes by in between. So the same seed gives the same days, whatever the pace of this machine.
+    await walker.evaluate(() => {
+      const stage = window.__lobby.stage, pause = stage.pause
+      pause.call(stage, true)
+      stage.pause = () => {}
+      stage.resume = () => { stage.pause = pause; pause.call(stage, false) }
+    })
     const floor = await measureFloor(walker)
     const wrong = misfits(floor, await sights(walker))
     check('the room is as she knows it: what stands in it is inside her shapes, and where she stands she hides no screen', wrong.length === 0, wrong.slice(0, 3).join(' | '))
@@ -772,11 +806,133 @@ if (!only || only === 'pc') {
       return { opened: opened >= 0, near: +near.toFixed(2), jump: +jump.toFixed(4), log }
     })
     check('a terminal opened while her way crosses its view: she turns off, keeps out of the view, and goes on strolling', turned.opened && turned.near > 0.6 && turned.jump < 0.03 && turned.log.includes('turn') && turned.log.lastIndexOf('stay') > turned.log.indexOf('turn'), JSON.stringify(turned))
+    // what she does at a place is there to be seen. She is put at a place for it (for the check only: by herself
+    // she walks there), and forty seconds of it are lived through.
+    const seen = await walker.evaluate((spots) => {
+      const lobby = window.__lobby, d = lobby.debug, c = d.character, b = c.body, r = b.root
+      lobby.stage.pause(true)
+      const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
+      const camera = d.camera.position, T = d.THREE
+      const head = c.vrm.humanoid.getNormalizedBoneNode('head'), q = new T.Quaternion(), from = new T.Vector3(), ahead = new T.Vector3(), to = new T.Vector3()
+      const out = {}
+      for (const { place, act, key, face } of spots) {
+        c.roam.put(place, act)
+        c.roam.state.until = c.roam.clock + 1e6
+        c.roam.state.more = true
+        const before = { ...c.manner.state.counts }
+        const at = key ? d.room.terms[key].center : null
+        let all = 0, on = 0, lean = 0, turned = 0, toCamera = Infinity, stand = 0, hands = 0, near = Infinity, far = -Infinity
+        for (let i = 0; i < 40 * 60; i += 1) {
+          c.update(1 / 60, d.S, false, d.sight)
+          if (i < 3 * 60) continue
+          all += 1
+          // the way her head faces and where it is, from the bone itself
+          c.object.updateMatrixWorld(true)
+          ahead.set(0, 0, 1).applyQuaternion(head.getWorldQuaternion(q))
+          head.getWorldPosition(from)
+          if (at && ahead.angleTo(to.copy(at).sub(from)) < 0.3) on += 1
+          // how far before her feet her head is: leaning to something, it comes forward
+          const fore = (from.x - r.x) * Math.sin(r.yaw) + (from.z - r.z) * Math.cos(r.yaw)
+          near = Math.min(near, fore); far = Math.max(far, fore)
+          const p = b.poise
+          lean = Math.max(lean, p.lean)
+          stand = Math.max(stand, Math.abs(p.stand)); hands = Math.max(hands, p.hands)
+          turned = Math.max(turned, Math.abs(wrap(r.yaw - face)))
+          toCamera = Math.min(toCamera, Math.abs(wrap(Math.atan2(ahead.x, ahead.z) - Math.atan2(camera.x - r.x, camera.z - r.z))))
+        }
+        const small = Object.keys(c.manner.state.counts).filter((name) => c.manner.state.counts[name] > (before[name] ?? 0))
+        out[place] = { on: +(on / all).toFixed(2), lean: +lean.toFixed(2), forward: +(far - near).toFixed(3), turned: +turned.toFixed(2), toCamera: +toCamera.toFixed(2), eased: +Math.max(stand, hands).toFixed(2), small }
+      }
+      // looking about her at a terminal's place she turned from it; the next thing she does there is to look at the
+      // terminal: she turns back to it
+      c.roam.put('dais', 'idle')
+      c.manner.still = true
+      const face = r.yaw
+      b.turn(face + 2)
+      for (let i = 0; i < 6 * 60; i += 1) c.update(1 / 60, d.S, false, d.sight)
+      const away = Math.abs(wrap(r.yaw - face))
+      c.manner.still = false
+      c.roam.more('terminal')
+      c.roam.state.until = c.roam.clock + 1e6
+      let all = 0, on = 0
+      for (let i = 0; i < 30 * 60; i += 1) {
+        c.update(1 / 60, d.S, false, d.sight)
+        if (i < 8 * 60) continue
+        all += 1
+        c.object.updateMatrixWorld(true)
+        ahead.set(0, 0, 1).applyQuaternion(head.getWorldQuaternion(q))
+        if (ahead.angleTo(to.copy(d.room.terms.tool.center).sub(head.getWorldPosition(from))) < 0.3) on += 1
+      }
+      out.back = { away: +away.toFixed(2), turned: +Math.abs(wrap(r.yaw - face)).toFixed(2), on: +(on / all).toFixed(2), act: c.roam.state.act }
+      lobby.stage.pause(false)
+      return out
+    }, [['dais', 'terminal', 'tool'], ['media', 'terminal', 'media'], ['seaLeft', 'sea', null], ['home', 'rest', null]].map(([place, act, key]) => ({ place, act, key, face: PLACES[place].face * Math.PI / 180 })))
+    check('at a terminal her head is turned to its screen most of the time, and now and then she leans to it',
+      seen.dais.on > 0.45 && seen.media.on > 0.45 && seen.dais.lean > 0.1 && seen.media.lean > 0.1 && seen.dais.forward > 0.03 && seen.media.forward > 0.03 && seen.dais.turned < 0.01 && seen.media.turned < 0.01, JSON.stringify({ dais: seen.dais, media: seen.media }))
+    check('turned away from a terminal while she looked about her, she turns back to it when she looks at it next', seen.back.away > 1.5 && seen.back.act === 'terminal' && seen.back.turned < 0.05 && seen.back.on > 0.45, JSON.stringify(seen.back))
+    check('looking out at the sea she stays turned to it, never looks round at the lobby\'s camera, and does small things meanwhile',
+      seen.seaLeft.turned < 0.01 && seen.seaLeft.toCamera > 0.7 && seen.seaLeft.lean === 0 && seen.seaLeft.small.length >= 2 && !seen.seaLeft.small.some((name) => ['peer', 'turn', 'around'].includes(name)), JSON.stringify(seen.seaLeft))
+    check('resting she stands at ease: her weight on one leg or her hands joined, and she turns nowhere', seen.home.eased > 0.5 && seen.home.turned < 0.01 && seen.home.small.length >= 2, JSON.stringify(seen.home))
+    // motion is reduced while her eyes are shut over a breath: she keeps the pose she has, and opens her eyes
+    const eyes = await walker.evaluate(() => {
+      const lobby = window.__lobby, d = lobby.debug, c = d.character
+      lobby.stage.pause(true)
+      c.roam.put('home', 'rest')
+      c.roam.state.until = c.roam.clock + 1e6
+      c.roam.state.more = true
+      const lid = () => c.vrm.expressionManager.getValue('blink')
+      // (until they have been shut for half a second: a blink is over sooner)
+      let shut = 0
+      for (let i = 0; i < 600 * 60 && shut < 0.5; i += 1) { c.update(1 / 60, d.S, false, d.sight); shut = lid() > 0.9 ? shut + 1 / 60 : 0 }
+      let open = Infinity
+      for (let i = 0; i < 3 * 60; i += 1) { c.update(1 / 60, d.S, true, d.sight); if (i > 60) open = Math.min(open, lid()) }
+      for (let i = 0; i < 60; i += 1) c.update(1 / 60, d.S, false, d.sight)
+      lobby.stage.pause(false)
+      return { shut: +shut.toFixed(2), open: +open.toFixed(2) }
+    })
+    check('with motion reduced while her eyes are shut over a breath, she opens them: she is not left standing blind', eyes.shut >= 0.5 && eyes.open < 0.05, JSON.stringify(eyes))
+    // her time there is up: she looks the way she will go and sets off within moments, whatever small thing she is
+    // in the middle of; and on her way she holds nothing of how she stood
+    const left = await walker.evaluate(() => {
+      const lobby = window.__lobby, d = lobby.debug, c = d.character, b = c.body
+      lobby.stage.pause(true)
+      const T = d.THREE, bone = (name) => c.vrm.humanoid.getNormalizedBoneNode(name)
+      const head = bone('head'), hands = [bone('leftHand'), bone('rightHand')], q = new T.Quaternion(), v = new T.Vector3(), w = new T.Vector3()
+      const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
+      // how far apart her wrists are, and the way her head faces: from the bones themselves
+      const apart = () => { c.object.updateMatrixWorld(true); return hands[0].getWorldPosition(v).distanceTo(hands[1].getWorldPosition(w)) }
+      const facing = () => { c.object.updateMatrixWorld(true); v.set(0, 0, 1).applyQuaternion(head.getWorldQuaternion(q)); return Math.atan2(v.x, v.z) }
+      c.roam.put('seaLeft', 'sea')
+      c.roam.state.until = c.roam.clock + 1e6
+      c.roam.state.more = true
+      // (until she is in the middle of a small thing, with her hands joined)
+      for (let i = 0; i < 600 * 60 && !(c.manner.state.small && b.poise.hands > 0.95); i += 1) c.update(1 / 60, d.S, false, d.sight)
+      const small = c.manner.state.small, joined = apart()
+      c.roam.state.until = c.roam.clock
+      let seconds = 0, way = null, off = null, turned = null
+      while (!b.moving && seconds < 20) {
+        c.update(1 / 60, d.S, false, d.sight)
+        seconds += 1 / 60
+        const going = c.roam.doing.going
+        if (going && way === null) { way = Math.atan2(going.x - b.root.x, going.z - b.root.z); off = Math.abs(wrap(facing() - way)) }
+        if (going && !b.moving) turned = Math.abs(wrap(facing() - way))
+      }
+      let walking = 0
+      for (let i = 0; i < 20 * 60 && walking < 2; i += 1) { c.update(1 / 60, d.S, false, d.sight); walking = c.roam.state.name === 'walk' && b.root.v > 0.6 ? walking + 1 / 60 : 0 }
+      const p = b.poise
+      lobby.stage.pause(false)
+      return { small, joined: +joined.toFixed(3), seconds: +seconds.toFixed(2), off: off === null ? null : +off.toFixed(2), turned: turned === null ? null : +turned.toFixed(2), walking: +walking.toFixed(1), apart: +apart().toFixed(3), poise: Object.fromEntries(Object.entries(p).map(([k, x]) => [k, +x.toFixed(3)])) }
+    })
+    check('her time at a place up, she turns her head the way she will go and sets off within moments, in the middle of a small thing or not',
+      !!left.small && left.joined < 0.2 && left.seconds < 2.2 && left.turned !== null && (left.turned < 0.3 || left.turned < left.off - 0.3), JSON.stringify(left))
+    check('on her way she holds nothing of how she stood: her hands are at her sides and she is upright', left.walking >= 2 && left.apart > 0.3 && Object.values(left.poise).every((x) => Math.abs(x) < 0.05), JSON.stringify({ apart: left.apart, ...left.poise }))
     // a long stroll, against the floor as it was measured
-    const walk = await stroll(walker, 30)
-    const judged = judgeStroll(floor, walk, 30)
+    const walk = await stroll(walker, 45)
+    const judged = judgeStroll(floor, walk, 45)
     check('on a long stroll she keeps clear of everything, is never stuck, and stands more than she walks', judged.problems.length === 0, judged.problems.join(' | ') || judged.told[0].replace(/^stroll /, ''))
     check('she goes everywhere she has a place', judged.places === Object.keys(PLACES).length, `${judged.places} of ${Object.keys(PLACES).length}`)
+    check('on that stroll she looks out at the sea, looks at terminals, rests and simply stands, each for its time, and does most of her small things',
+      Object.keys(ACTS).every((act) => judged.acts[act]?.times >= 3) && judged.untimely === 0 && Object.keys(judged.small).length >= 7, `${judged.told[2].trim()}; ${judged.told[3].trim()}; not lasting their time: ${judged.untimely}`)
     // the dais: she goes up its two steps, and stands on its top
     const up = await walker.evaluate((height) => {
       const lobby = window.__lobby, d = lobby.debug, c = d.character, T = d.THREE
@@ -833,9 +989,9 @@ if (!only || only === 'pc') {
     // terminals opened and shut at odd moments of her walks: she keeps clear of everything, and never goes over a
     // line of sight
     const odd = judgeStroll(floor, await stroll(walker, 20, 'odd'), 20)
-    check('with terminals opened at odd moments of her walks she keeps clear of everything and goes over no line of sight', odd.problems.length === 0, odd.problems.join(' | ') || odd.told[0].replace(/^stroll /, ''))
+    check('with terminals opened at odd moments of her walks she keeps clear of everything and goes over no line of sight', odd.problems.length === 0 && odd.opened >= 5, odd.problems.join(' | ') || odd.told[0].replace(/^stroll /, ''))
     // something goes wrong in her part of a frame: she is taken out of the room, and the lobby goes on
-    await walker.evaluate(() => { window.__lobby.debug.character.update = () => { throw new Error('thrown by the check') } })
+    await walker.evaluate(() => { window.__lobby.stage.resume(); window.__lobby.debug.character.update = () => { throw new Error('thrown by the check') } })
     await walker.mouse.move(700, 400)
     await walker.waitForTimeout(700)
     const before = await walker.evaluate(() => window.__lobby.debug.renderer.info.render.frame)

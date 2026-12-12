@@ -5,7 +5,8 @@
 // (prototypes/playground-character/tools/plan.mjs).
 // The second half compares what was measured with what she knows of the room (src/space/places.js), and lets her
 // stroll through it at many times her pace.
-import { DAIS, RANGE, SOLIDS, PLACES, groundAt, distanceTo, clearanceAt as shapeClearance, offLine } from '../src/space/places.js'
+import { DAIS, RANGE, SOLIDS, PLACES, SIGHTS, groundAt, distanceTo, clearanceAt as shapeClearance, offLine } from '../src/space/places.js'
+import { ACTS } from '../src/space/roam.js'
 
 /** The part of the room that is measured (room coordinates, metres) and the size of one cell. */
 export const AREA = { x0: -9.5, x1: 9.5, z0: -17.5, z1: 9.5, cell: 0.025, top: 1.75 }
@@ -195,9 +196,11 @@ export function beforeScreen(view, x, z, room = 0.8) {
 
 /**
  * Lets the resident live through `minutes` of her day at once (the stage paused, 60 steps a second, nothing
- * drawn) and returns where she went: `trail` [x, z, 1 if on her way] ten times a second, `log` what she decided
- * and when (roam.js), `stalled` the longest she was on her way without getting anywhere (s), and `sight` the line
- * she is to keep out of, if `open` names a terminal that is opened for the whole time.
+ * drawn) and returns where she went: `trail` [x, z, 1 if on her way to a place] ten times a second, `log` what she decided
+ * and when (roam.js: its clock stood at `began` when this stroll began, and `seconds` have passed since), `small`
+ * how often she did each of the small things in that time (manner.js), `stalled` the longest she was on her way
+ * without getting anywhere (s), and `sight` the line she is to keep out of, if `open` names a terminal that is
+ * opened for the whole time.
  * The page must have been opened with a seed (?seed=) for the same stroll to come out again.
  */
 export async function stroll(page, minutes, open = null) {
@@ -207,6 +210,7 @@ export async function stroll(page, minutes, open = null) {
     const odd = open === 'odd'
     if (open && !odd) lobby.stage.focus(open, true)
     const dt = 1 / 60, trail = []
+    const began = c.roam.clock, before = { ...c.manner.state.counts }
     let stalled = 0, stuck = 0, last = { x: b.root.x, z: b.root.z }
     // odd: at some moment of every walk one of the terminals is opened, and shut again 4 to 14 seconds later
     const keys = ['game', 'tool', 'experiment', 'media']
@@ -229,7 +233,8 @@ export async function stroll(page, minutes, open = null) {
       }
       c.update(dt, d.S, false, d.sight)
       if (i % 6 === 0) {
-        trail.push([+b.root.x.toFixed(3), +b.root.z.toFixed(3), b.moving ? 1 : 0])
+        // (on her way: a turn on the spot, at a place, is not a walk)
+        trail.push([+b.root.x.toFixed(3), +b.root.z.toFixed(3), c.roam.state.name === 'walk' ? 1 : 0])
         // on her way, she gets somewhere or turns: half a second with neither is time lost
         const moved = Math.hypot(b.root.x - last.x, b.root.z - last.z) > 0.004 || Math.abs(b.root.yaw - last.yaw) > 0.004
         stuck = b.moving && !moved ? stuck + 0.1 : 0
@@ -240,7 +245,9 @@ export async function stroll(page, minutes, open = null) {
     const sight = d.sight.on && !odd ? { ax: d.sight.ax, az: d.sight.az, bx: d.sight.bx, bz: d.sight.bz } : null
     if (open) lobby.stage.focus(null, true)
     lobby.stage.pause(false)
-    return { trail, log: c.roam.log.slice(), stalled, sight, seed: c.roam.seed, state: c.roam.state.name, opened, over }
+    const small = {}
+    for (const [name, n] of Object.entries(c.manner.state.counts)) if (n > (before[name] ?? 0)) small[name] = n - (before[name] ?? 0)
+    return { trail, log: c.roam.log.slice(), began, seconds: minutes * 60, small, stalled, sight, seed: c.roam.seed, state: c.roam.state.name, opened, over }
   }, { minutes, open })
 }
 
@@ -272,14 +279,28 @@ export function misfits(floor, view) {
     if (shapeClearance(p.x, p.z) < 0.38) said.push(`${name}: ${shapeClearance(p.x, p.z).toFixed(2)} m from a shape or from the edge of her floor`)
     for (const target of hiddenBy(view, p.x, p.z)) said.push(`${name}: hides ${target} from the lobby's view`)
     for (const target of beforeScreen(view, p.x, p.z)) said.push(`${name}: lies before ${target}`)
+    if (p.looks && !SIGHTS[p.looks]) said.push(`${name}: looks at "${p.looks}", which is nothing she knows of`)
+    for (const act of Object.keys(p.acts)) if (!ACTS[act]) said.push(`${name}: "${act}" is nothing she does`)
   }
+  // what she looks at is where she takes it to be: the screens of the terminals, and the tree
+  for (const [key, sight] of Object.entries({ game: SIGHTS.game, tool: SIGHTS.tool, experiment: SIGHTS.x, media: SIGHTS.media })) {
+    const screen = view.targets.find((target) => target.name === key + ' screen')
+    const middle = screen ? [0, 1, 2].map((i) => screen.points.reduce((sum, p) => sum + p[i], 0) / screen.points.length) : null
+    const off = middle ? Math.hypot(sight.x - middle[0], sight.y - middle[1], sight.z - middle[2]) : Infinity
+    if (off > 0.3) said.push(`the ${key} terminal: its screen is ${off.toFixed(2)} m from where she looks for it`)
+  }
+  // (the floor is measured up to the height of her head, so the crown itself is not in it: its trunk is to stand
+  // under where she looks)
+  const trunk = heightAt(floor, SIGHTS.tree.x, SIGHTS.tree.z)
+  if (trunk < 1) said.push(`the tree: she looks up into it over (${SIGHTS.tree.x}, ${SIGHTS.tree.z}), and what stands there is ${trunk.toFixed(2)} m high`)
   return said
 }
 
 /**
  * What a stroll (see `stroll`) came to: `told` in words, the numbers, and `problems`, none if it went as it should:
  * she came no nearer to anything than her body is wide, was never stuck, no walk went wrong, she reached places
- * at a fair pace, and with a terminal opened she stayed out of the line from the camera to its screen.
+ * at a fair pace, did every one of the things she does and none of them most of the time, and with a terminal
+ * opened she stayed out of the line from the camera to its screen.
  */
 export function judgeStroll(floor, walk, minutes) {
   let tight = Infinity, where = null, near = Infinity, onWay = 0
@@ -289,26 +310,52 @@ export function judgeStroll(floor, walk, minutes) {
     if (moving) onWay += 1
     if (walk.sight) near = Math.min(near, offLine({ x, z }, { x: walk.sight.ax, z: walk.sight.az }, { x: walk.sight.bx, z: walk.sight.bz }))
   }
-  const stays = walk.log.filter((e) => e.did === 'stay'), visits = {}
+  // (what she did before this stroll began is in the log too, and is left out)
+  const stays = walk.log.filter((e) => e.did === 'stay' && e.t >= (walk.began ?? 0)), visits = {}
   for (const e of stays) visits[e.place] = (visits[e.place] ?? 0) + 1
   let back = 0
   for (let i = 2; i < stays.length; i += 1) if (stays[i].place === stays[i - 2].place) back += 1
   const share = onWay / walk.trail.length
+  // what she did at her places, and for how long: from one entry of the log to the next
+  // (the one she is found in when the room opens, at 0 s of her time, is partly over, and is left out)
+  const acts = {}, span = walk.seconds ?? minutes * 60, began = walk.began ?? 0, undisturbed = !walk.sight && !walk.opened
+  const untimely = []
+  let twice = 0
+  walk.log.forEach((e, i) => {
+    if ((e.did !== 'stay' && e.did !== 'more') || e.t < began || e.t <= 0) return
+    const next = walk.log[i + 1], seconds = (next?.t ?? began + span) - e.t
+    acts[e.act] ??= { times: 0, seconds: 0 }
+    acts[e.act].times += 1
+    acts[e.act].seconds += seconds
+    if (e.did === 'more') twice += 1
+    // each thing lasts its time (ACTS), and then she is off within moments: a look the way she will go, and the
+    // end of a turn on the spot if she is in one
+    if (next && undisturbed && (seconds < ACTS[e.act][0] - 0.1 || seconds > ACTS[e.act][1] + 4)) untimely.push(`"${e.act}" at ${e.place} lasted ${seconds.toFixed(1)} s`)
+  })
+  const small = Object.entries(walk.small ?? {})
   const told = [
     `stroll (seed ${walk.seed}, ${minutes} min${walk.sight ? ', a terminal opened' : walk.opened ? `, a terminal opened ${walk.opened} times on her way, over its line of sight ${walk.over} times` : ''}): ${stays.length} places reached, on her way ${(share * 100).toFixed(0)}% of the time`,
     `  visits: ${Object.entries(visits).map(([k, n]) => k + ' ' + n).join(', ')}; straight back to the place before: ${back} times`,
+    `  what she did: ${Object.entries(acts).map(([k, a]) => `${k} ${a.times} times (${(a.seconds / span * 100).toFixed(0)}% of the time)`).join(', ')}; two things at one place: ${twice} times`,
+    `  small things: ${small.map(([k, n]) => k + ' ' + n).join(', ') || 'none'}`,
     `  nearest to anything: ${tight.toFixed(2)} m at (${where.join(', ')}); longest without getting anywhere: ${walk.stalled.toFixed(1)} s${walk.sight ? `; nearest to the line of sight: ${near.toFixed(2)} m` : ''}`,
   ]
   const problems = []
   if (tight < 0.27) problems.push(`she came within ${tight.toFixed(2)} m of something at (${where.join(', ')})`)
   if (walk.stalled > 1.5) problems.push(`she was stuck for ${walk.stalled.toFixed(1)} s`)
-  if (stays.length < minutes) problems.push(`in ${minutes} minutes she reached only ${stays.length} places`)
+  if (stays.length < minutes * 0.8) problems.push(`in ${minutes} minutes she reached only ${stays.length} places`)
   if (share > 0.5) problems.push(`she was on her way ${(share * 100).toFixed(0)}% of the time: she is to stand more than she walks`)
   if (back > stays.length / 5) problems.push(`she went straight back to the place before ${back} times out of ${stays.length}`)
   if (walk.log.some((e) => e.did === 'recover')) problems.push('a walk went wrong and she had to start afresh')
+  if (!walk.sight && !walk.opened && minutes >= 20) {
+    for (const act of Object.keys(ACTS)) if (!acts[act]) problems.push(`in ${minutes} minutes she never did "${act}"`)
+    for (const [act, a] of Object.entries(acts)) if (a.seconds / span > 0.6) problems.push(`"${act}" took ${(a.seconds / span * 100).toFixed(0)}% of her time`)
+    if (small.length < 7) problems.push(`of the small things she did only ${small.map(([k]) => k).join(', ') || 'none'}`)
+  }
+  if (untimely.length) problems.push(`${untimely.length} of the things she did did not last their time: ${untimely.slice(0, 3).join(', ')}`)
   if (walk.sight && near < 0.6) problems.push(`she came within ${near.toFixed(2)} m of the line of sight of the opened terminal`)
   if (walk.over) problems.push(`she went over the line of sight of a terminal that was opened on her way ${walk.over} times`)
   // with a terminal opened, the places beyond its line of sight are out of her reach, and that is as it should be
   if (!walk.sight && !walk.opened && Object.keys(visits).length < Math.min(Object.keys(PLACES).length, minutes / 2)) problems.push(`she kept to ${Object.keys(visits).length} places`)
-  return { told, problems, tight, share, places: Object.keys(visits).length, stays: stays.length }
+  return { told, problems, tight, share, places: Object.keys(visits).length, stays: stays.length, acts, small: walk.small ?? {}, untimely: untimely.length, opened: walk.opened ?? 0 }
 }

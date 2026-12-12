@@ -25,7 +25,8 @@ async function launch() {
 
 /**
  * Opens the lobby and waits for the room and its resident. Without `ui=` in the query the web UI is hidden, and
- * without `roam=` she stays where she arrives (roam=off), so that a tool can move her as it likes.
+ * without `roam=` she stays where she arrives (roam=off) and does nothing by herself, so that a tool can move her
+ * as it likes.
  * Every tool takes --url: with the production build served (npm run preview, port 5176), the build is looked at
  * under the site's content security policy. `debug` is always in the query, which is what makes the build hand
  * out the handle the tools work with.
@@ -40,6 +41,9 @@ export async function openLobby({ query = 't=12.5&scene=sky', width = 1280, heig
   await page.goto(`${url}?debug&intro=off&sound=off&${query.includes('ui=') ? '' : 'ui=hidden&'}${query.includes('roam=') ? '' : 'roam=off&'}${query}#/`, { waitUntil: 'domcontentloaded', timeout: 90000 })
   await page.waitForFunction(() => document.documentElement.dataset.space === 'ready', null, { timeout: 180000 })
   await page.waitForFunction(() => window.__lobby.debug.character?.shown, null, { timeout: 60000 })
+  // where she does not go about, she also does none of the small things of one who stands (manner.js), and keeps
+  // her eyes ahead; a tool that wants them sets d.character.manner.still = false
+  if (!query.includes('roam=') || query.includes('roam=off')) await page.evaluate(() => { const c = window.__lobby.debug.character; c.manner.still = true; c.body.hold({ stand: 0, lean: 0, tilt: 0, lift: 0, hands: 0, reach: 0 }); c.body.look(0, 0) })
   return { browser, page, errors }
 }
 
