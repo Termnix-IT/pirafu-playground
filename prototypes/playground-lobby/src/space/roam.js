@@ -1,8 +1,10 @@
-// What the resident does with her time: she stands somewhere for a while, then strolls to another place.
-// A few states and a weighted draw. Where she can stand and how she gets there is in places.js; how she walks
-// is in body.js. Nothing here moves her at a jump: whatever happens, she walks, or stays where she is.
+// What the resident does with her time: she is somewhere for a while, doing one of the few things she does,
+// then strolls to another place. A few states and weighted draws. Where she can stand, what she can do there
+// and how she gets there is in places.js; how she walks is in body.js; how each thing she does looks is in
+// manner.js. Nothing here moves her at a jump: whatever happens, she walks, or stays where she is.
 //
-//   stay    standing at a place (or wherever she stopped) until her time there is up
+//   stay    at a place (or wherever she stopped), doing one thing (`act`: see ACTS) until its time is up; then,
+//           now and then, another thing at the same place; then she looks the way she will go, and sets off
 //   walk    on her way to a place; body.js tells when her feet have come together there
 //   recover she did not arrive when she should have, or was stopped on her way: she stands, and then makes for a
 //           place again
@@ -13,8 +15,18 @@
 import { PLACES, PAD, routeTo, bent, lengthOf, offLine, sideOf, clearLine } from './places.js'
 
 const DEG = Math.PI / 180
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 
-// first: seconds she stands before her first stroll, so that the room is seen at rest first.
+// What she does at a place, and for how many seconds (drawn from the range). Which of them she does where, and
+// how readily, is with the places (PLACES[..].acts).
+//   idle      simply standing, looking about her
+//   sea       looking out at the sea
+//   terminal  looking at a terminal
+//   rest      at ease for a good while, doing nothing much
+export const ACTS = { idle: [5, 20], sea: [15, 40], terminal: [8, 20], rest: [20, 60] }
+
+// first: seconds she stands at the least before her first stroll, so that the room is seen at rest first;
+// arrived: when the room opens she is in the middle of something: the share of its time that is left.
 // near: metres of walking at which a place is half as likely to be chosen as one next to her; twice as far it is
 // a fifth as likely (a stroll, not a march).
 // recent: how much less readily she goes back to the places she was at before this one (the last, the one before
@@ -23,7 +35,13 @@ const DEG = Math.PI / 180
 // keep: metres she keeps from the line of sight of an opened terminal; aside: how soon she steps out of it (s).
 // late: a walk that has not ended this many seconds after it should have has gone wrong; rest: seconds she then
 // stands before she tries again, and how long she waits when no place can be reached.
-export const HABIT = { first: [5, 11], near: 6, recent: [0.1, 0.4, 0.7], sway: 9, keep: 0.85, aside: [0.5, 1.1], late: 6, rest: [3, 6] }
+// same: how much less readily she does what she did at the place before; more: the chance that, done with one
+// thing, she does another at the same place before she goes on; glance: seconds she looks the way she is about
+// to go before she sets off.
+export const HABIT = {
+  first: [5, 11], arrived: [0.3, 1], near: 6, recent: [0.1, 0.4, 0.7], sway: 9, keep: 0.85, aside: [0.5, 1.1], late: 6, rest: [3, 6],
+  same: 0.35, more: 0.3, glance: [0.7, 1.5],
+}
 
 /** A source of numbers from 0 to 1 that gives the same ones again for the same seed (mulberry32). */
 export function seeded(seed) {
@@ -41,16 +59,52 @@ export function seeded(seed) {
  * @param {object} body the body that walks (body.js)
  * @param {object} [o]
  * @param {number} [o.seed] the same seed gives the same strolls again; without one they differ every time
- * @param {string} [o.at] the place she stands at to begin with
+ * @param {string} [o.at] the place she is at when the room opens; without one it is any of her places, by its
+ *   weight: a visitor finds her by the sea one time and by a terminal another
  */
-export function createRoam(body, { seed = (Math.random() * 2 ** 32) >>> 0, at = 'home' } = {}) {
+export function createRoam(body, { seed = (Math.random() * 2 ** 32) >>> 0, at } = {}) {
   const random = seeded(seed)
   const draw = ([a, b]) => a + random() * (b - a)
+  /** One of the names, each as likely as its weight: [[name, weight], ...]. */
+  const weighed = (entries) => {
+    let pick = random() * entries.reduce((sum, [, weight]) => sum + weight, 0)
+    for (const [name, weight] of entries) { pick -= weight; if (pick <= 0) return name }
+    return entries[entries.length - 1][0]
+  }
   let clock = 0
-  let state = { name: 'stay', at, until: draw(HABIT.first) }
+  let state = null
+  let stays = 0                 // counts her stays, so that whoever watches can tell one from the next
+  let did = null                // what she did last
+  // what she did, for the tools: { t, did, place, act }. did: 'stay' she came to a place and does `act` there;
+  // 'more' she does another thing at the same place; 'walk' she sets off for a place; 'turn' / 'stop' / 'recover'
+  const log = []
+  const note = (what, place, act) => { log.push({ t: +clock.toFixed(2), did: what, place, ...(act ? { act } : {}) }); if (log.length > 400) log.shift() }
+
+  /**
+   * She is at a place from now on (or, with none, wherever she stopped), and does one of the things done there:
+   * `given`, or one drawn by the place's weights. `more`: it is the second thing she does on this visit.
+   */
+  function settle(place, more = false, share = 1, given = null) {
+    let act = given ?? 'idle'
+    if (place) {
+      const acts = Object.entries(PLACES[place].acts).filter(([name]) => !(more && name === state.act))
+      act = given ?? weighed(acts.map(([name, weight]) => [name, weight * (name === did ? HABIT.same : 1)]))
+      did = act
+    }
+    // the way she faced when she came: looking about her she may have turned from it, and to look at the sea or
+    // at a terminal next she turns back
+    const face = more ? state.face : body.root.yaw
+    if (more && (act === 'sea' || act === 'terminal') && Math.abs(wrap(body.root.yaw - face)) > 20 * DEG) body.turn(face)
+    stays += 1
+    state = { name: 'stay', at: place, act, until: clock + (place ? draw(ACTS[act]) * share : 0), n: stays, more, face }
+    if (place) note(more ? 'more' : 'stay', place, act)
+  }
+
+  at ??= weighed(Object.entries(PLACES).map(([name, place]) => [name, place.weight]))
+  body.standAt(PLACES[at].x, PLACES[at].z, (PLACES[at].face + (random() * 2 - 1) * HABIT.sway) * DEG)
+  settle(at, false, draw(HABIT.arrived))
+  state.until = Math.max(state.until, draw(HABIT.first))
   const visited = [at]          // the places she was at, the last one first
-  const log = []                // what she did, for the tools: { t, did, place }
-  const note = (did, place) => { log.push({ t: +clock.toFixed(2), did, place }); if (log.length > 400) log.shift() }
 
   /**
    * Whether a way from where she is passes through the line of sight. A way that begins near the line may leave
@@ -96,8 +150,8 @@ export function createRoam(body, { seed = (Math.random() * 2 ** 32) >>> 0, at = 
     state = { name: 'recover', until: clock + draw(HABIT.rest) }
   }
 
-  /** Picks where to go next and sets off. Returns false when there is nowhere she can go now. */
-  function leave(sight, turning = false) {
+  /** Picks where to go next, and the way there. Returns null when there is nowhere she can go now. */
+  function choose(sight, turning = false) {
     here.x = body.root.x; here.z = body.root.z
     // turned off a way she was on, she first goes on a little the way she was going, and comes round from there:
     // her way is found from that point, with more room about it, since she rounds the corner she makes there
@@ -123,32 +177,69 @@ export function createRoam(body, { seed = (Math.random() * 2 ** 32) >>> 0, at = 
     gather()
     // no way on from the point ahead: she turns where she is
     if (!choices.length && on) { on = null; gather() }
-    if (!choices.length) return false
+    if (!choices.length) return null
     let pick = random() * total, chosen = choices[choices.length - 1]
     for (const c of choices) { pick -= c.weight; if (pick <= 0) { chosen = c; break } }
     const place = PLACES[chosen.name]
-    const points = on ? [on, ...bent(on, chosen.points.slice(1))] : bent(here, chosen.points)
+    const walk = on ? [on, ...bent(on, chosen.points.slice(1))] : bent(here, chosen.points)
     const face = (place.face + (random() * 2 - 1) * HABIT.sway) * DEG
-    const seconds = body.walk(points, { face })
-    state = { name: 'walk', to: chosen.name, points: chosen.points, next: 0, due: clock + seconds, sight: sight?.n }
-    note('walk', chosen.name)
-    return true
+    return { name: chosen.name, route: chosen.points, walk, face }
+  }
+  /** She sets off on a way that was chosen. */
+  function setOff(choice, sight) {
+    const seconds = body.walk(choice.walk, { face: choice.face })
+    state = { name: 'walk', to: choice.name, points: choice.route, next: 0, due: clock + seconds, sight: sight?.n }
+    note('walk', choice.name)
+  }
+  /** Picks where to go next and sets off at once. Returns false when there is nowhere she can go now. */
+  function leave(sight, turning = false) {
+    const choice = choose(sight, turning)
+    if (choice) setOff(choice, sight)
+    return !!choice
   }
 
   body.on((type) => {
     if (type !== 'arrive' || state.name !== 'walk') return
-    const place = PLACES[state.to]
     visited.unshift(state.to)
     visited.length = Math.min(visited.length, HABIT.recent.length + 1)
-    state = { name: 'stay', at: state.to, until: clock + draw(place.stay) }
-    note('stay', state.at)
+    settle(state.to)
   })
+
+  const doing = { act: null, at: null, n: 0, going: null }
 
   return {
     seed,
     HABIT,
     log,
     get state() { return state },
+    /** Seconds of her time that have passed (the `t` of the log). */
+    get clock() { return clock },
+    /** For the tools: she is at a place at once, doing one of its things (a given one, or one drawn as usual). */
+    put(place, act = null) {
+      if (!PLACES[place] || (act && !ACTS[act])) throw new Error(`roam.put: no such place or thing to do (${place}, ${act})`)
+      body.standAt(PLACES[place].x, PLACES[place].z, PLACES[place].face * DEG)
+      visited.unshift(place)
+      visited.length = Math.min(visited.length, HABIT.recent.length + 1)
+      settle(place, false, 1, act)
+    },
+    /** For the tools: she does another thing where she is, as she does by herself now and then (a given one). */
+    more(act) {
+      if (state.name !== 'stay' || !state.at || !ACTS[act]) throw new Error(`roam.more: she is at no place, or there is no such thing to do (${act})`)
+      settle(state.at, true, 1, act)
+    },
+    /**
+     * What she is doing, for whoever makes it look like something (manner.js). act: the thing she does where she
+     * stands (null on her way); at: the place; n: the count of her stays; going: about to set off, the first point
+     * of her way.
+     */
+    get doing() {
+      const stays = state.name === 'stay'
+      doing.act = stays ? state.act : null
+      doing.at = stays ? state.at : null
+      doing.n = stays ? state.n : 0
+      doing.going = stays && state.go ? state.go.walk[0] : null
+      return doing
+    },
     /**
      * @param {number} dt seconds; none pass while she is to keep still (reduced motion)
      * @param {{ on: boolean, n: number, ax: number, az: number, bx: number, bz: number }} [sight] the line from
@@ -166,8 +257,24 @@ export function createRoam(body, { seed = (Math.random() * 2 ** 32) >>> 0, at = 
       const inSight = sight?.on && offLine(here, { x: sight.ax, z: sight.az }, { x: sight.bx, z: sight.bz }) < HABIT.keep
       if (state.name === 'stay') {
         // standing in the way of an opened terminal, she steps aside soon; otherwise she leaves when her time is up
-        if (inSight && !state.aside) { state.aside = true; state.until = Math.min(state.until, clock + draw(HABIT.aside)) }
-        if (clock >= state.until && !body.moving && !leave(sight)) state.until = clock + draw(HABIT.rest)
+        if (inSight && !state.aside) { state.aside = true; state.go = null; state.was = state.until; state.until = Math.min(state.until, clock + draw(HABIT.aside)) }
+        // (the terminal was shut again before she had stepped aside: she stays for the time she had)
+        else if (!inSight && state.aside && !state.go) { state.aside = false; state.until = state.was }
+        if (state.go) {
+          // a terminal was opened across the way she is about to go: she looks for another way, and does not take
+          // up something else where she is instead
+          if (crosses(sight, state.go.route)) { state.go = null; state.more = true; return }
+          // she has looked the way she is going: she sets off
+          if (clock < state.go.at || body.moving) return
+          setOff(state.go, sight)
+        } else if (clock >= state.until && !body.moving) {
+          // done with one thing, she sometimes does another where she is
+          if (state.at && !state.more && !state.aside && Object.keys(PLACES[state.at].acts).length > 1 && random() < HABIT.more) { settle(state.at, true); return }
+          const choice = choose(sight)
+          if (!choice) { state.until = clock + draw(HABIT.rest); return }
+          choice.at = clock + (state.aside ? 0 : draw(HABIT.glance))
+          state.go = choice
+        }
       } else if (state.name === 'walk') {
         // the points of her way that she has passed are behind her
         while (state.next < state.points.length - 1 && Math.hypot(here.x - state.points[state.next].x, here.z - state.points[state.next].z) < 0.5) state.next += 1
@@ -186,7 +293,7 @@ export function createRoam(body, { seed = (Math.random() * 2 ** 32) >>> 0, at = 
           note('turn', to)
         }
       } else if (clock >= state.until && !body.moving) {
-        state = { name: 'stay', at: null, until: clock }
+        settle(null)
       }
     },
   }

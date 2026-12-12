@@ -7,6 +7,7 @@ import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm'
 import { P } from './sky.js'
 import { createBody } from './body.js'
 import { createRoam } from './roam.js'
+import { createManner } from './manner.js'
 import { DAIS, PLACES, groundAt } from './places.js'
 
 const ASSETS = import.meta.env.BASE_URL + 'assets/character/'
@@ -40,13 +41,16 @@ const CONTACT = { foot: [0.18, 0.74], body: [0.52, 0.3], lift: 0.09, colour: [0.
 // back as she sets off and forward as she stops.
 const SPRING = { carry: 0.9, lag: 0.3 }
 // Her eyelids. every: seconds between blinks, drawn evenly from the range; shut / open: seconds to close and to
-// open again (lids fall faster than they rise); twice: the chance that a blink is followed at once by another.
-const BLINK = { every: [2.4, 6.8], shut: 0.065, open: 0.14, twice: 0.16 }
-// Where she looks while she stands. every: seconds between changes; near: the usual small change, in degrees to
-// the side and up or down; far: now and then (chance `wide`) she turns her head to something further off. The eyes
-// go first and at once, the head follows (see `look` in body.js), and the eyes come back as it arrives.
-// eyes: the furthest the eyes themselves turn, in degrees; flick: the tiny restless shifts between changes.
-const GAZE = { every: [2.2, 6.5], near: [9, 5], far: [34, 9], wide: 0.3, eyes: [13, 8], flick: [1.6, 1.0], walking: [4, 2.5] }
+// open again (lids fall faster than they rise); twice: the chance that a blink is followed at once by another;
+// rest: seconds to close and to open when she shuts her eyes for a while (over a deep breath: see manner.js).
+const BLINK = { every: [2.4, 6.8], shut: 0.065, open: 0.14, twice: 0.16, rest: [0.4, 0.55] }
+// How her eyes go where she looks (where that is, and when it changes, is manner.js's). The eyes go first and at
+// once, the head follows (see `look` in body.js), and the eyes come back as it arrives.
+// eyes: the furthest the eyes themselves turn, in degrees; flick: the tiny restless shifts between changes, and
+// `walking`: the same on her way; blink: a change of view by more than this many degrees comes with a blink.
+const GAZE = { eyes: [13, 8], flick: [1.6, 1.0], walking: [4, 2.5], blink: 14 }
+// What she is taken to be doing when she does not go about by herself: simply standing, at her place before the dais.
+const STANDS = { act: 'idle', at: 'home', n: 0, going: null }
 const HEMI_PARS = /* glsl */ `
 uniform vec3 uSkyLight;
 uniform vec3 uGroundLight;
@@ -155,10 +159,11 @@ export async function createCharacter({ renderer, parent, onProgress, roams = tr
   const contact = new THREE.Group()
   contact.add(patches.left, patches.right, patches.body)
 
-  // She arrives at her place before the dais (PLACES.home), and from there she goes about the room as she likes.
+  // She is found at one of her places, in the middle of something, and from there she goes about the room as she
+  // likes (roam.js puts her there). If she does not go about, she stands at her place before the dais.
   const body = createBody(vrm, figure, { ground: groundAt })
-  body.standAt(PLACES.home.x, PLACES.home.z, PLACES.home.face * DEG)
-  const roam = roams ? createRoam(body, { seed, at: 'home' }) : null
+  const roam = roams ? createRoam(body, { seed }) : null
+  if (!roam) body.standAt(PLACES.home.x, PLACES.home.z, PLACES.home.face * DEG)
 
   // ---------- the frame her hair is worked out in
   const drift = new THREE.Object3D()
@@ -184,11 +189,20 @@ export async function createCharacter({ renderer, parent, onProgress, roams = tr
   // ---------- her face: the eyelids and the eyes
   const between = ([a, b]) => a + Math.random() * (b - a)
   const spread = (a) => (Math.random() * 2 - 1) * a
-  const lids = { wait: between(BLINK.every), t: -1 }
-  const eyes = { wait: 1.5, yaw: 0, pitch: 0, flickYaw: 0, flickPitch: 0, flick: 0.6, nowYaw: 0, nowPitch: 0 }
+  const lids = { wait: between(BLINK.every), t: -1, hold: false, held: 0 }
+  const eyes = { yaw: 0, pitch: 0, flickYaw: 0, flickPitch: 0, flick: 0.6, nowYaw: 0, nowPitch: 0 }
   const blink = () => { if (lids.t < 0) lids.t = 0 }
+  /** Turns her eyes and her head: radians from straight ahead of her body, to her left and downward. */
+  function see(yaw, pitch) {
+    // a real change of view comes with a blink
+    if (Math.abs(yaw - eyes.yaw) > GAZE.blink * DEG) blink()
+    eyes.yaw = yaw; eyes.pitch = pitch
+    body.look(yaw, pitch)
+  }
+  // what she does while she stands: where she looks, how she holds herself, the small things now and then
+  const manner = createManner(body, { seed: roam?.seed, see, shut: (on) => { lids.hold = on } })
   function live(dt, quiet) {
-    // eyelids
+    // eyelids: blinks, and her eyes shut for a while when she is asked to
     lids.wait -= dt
     if (lids.wait <= 0 && lids.t < 0) lids.t = 0
     let shut = 0
@@ -198,24 +212,15 @@ export async function createCharacter({ renderer, parent, onProgress, roams = tr
       shut = shut * shut * (3 - 2 * shut)
       if (lids.t >= BLINK.shut + BLINK.open) { lids.t = -1; lids.wait = Math.random() < BLINK.twice ? 0.09 : between(BLINK.every) }
     }
-    vrm.expressionManager?.setValue('blink', shut)
+    // (kept still in the middle of something she shut her eyes over, she opens them, and does not shut them over
+    // what is left of it when she goes on: she is not left standing blind)
+    if (quiet) lids.hold = false
+    lids.held = Math.min(1, Math.max(0, lids.held + (lids.hold ? dt / BLINK.rest[0] : -dt / BLINK.rest[1])))
+    vrm.expressionManager?.setValue('blink', Math.max(shut, lids.held * lids.held * (3 - 2 * lids.held)))
 
     if (quiet) return   // her eyes stay where they are
-    // where she looks, as angles from straight ahead of her body (radians; to her left and up are positive)
-    eyes.wait -= dt
-    if (body.moving) {
-      // on her way she looks where she is going
-      if (eyes.yaw || eyes.pitch) { eyes.yaw = eyes.pitch = 0; body.look(0, 0) }
-      eyes.wait = Math.max(eyes.wait, 0.8)
-    } else if (eyes.wait <= 0) {
-      eyes.wait = between(GAZE.every)
-      const [side, up] = Math.random() < GAZE.wide ? GAZE.far : GAZE.near
-      const yaw = spread(side) * DEG, pitch = (spread(up) - 1.5) * DEG
-      // a real change of view comes with a blink
-      if (Math.abs(yaw - eyes.yaw) > 14 * DEG) blink()
-      eyes.yaw = yaw; eyes.pitch = pitch
-      body.look(yaw, pitch)
-    }
+    // where she looks is set by what she is doing (`see`); on her way she looks where she is going
+    if (body.moving && (eyes.yaw || eyes.pitch)) { eyes.yaw = eyes.pitch = 0; body.look(0, 0) }
     eyes.flick -= dt
     if (eyes.flick <= 0) {
       eyes.flick = 0.35 + Math.random() * 1.6
@@ -272,6 +277,7 @@ export async function createCharacter({ renderer, parent, onProgress, roams = tr
     const quiet = calm && !body.moving
     const step = quiet ? 0 : dt
     roam?.update(step, sight, calm)
+    manner.update(step, roam ? roam.doing : STANDS)
     body.update(step, state)
     carry(step)
     if (dt > 0) live(dt, quiet)
@@ -299,6 +305,7 @@ export async function createCharacter({ renderer, parent, onProgress, roams = tr
     vrm,
     body,
     roam,
+    manner,
     update,
     /** Puts her into the room, or takes her out. */
     show(on) {

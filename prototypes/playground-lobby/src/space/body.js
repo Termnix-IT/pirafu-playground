@@ -50,6 +50,41 @@ export const CARRIAGE = { sink: 0.013, sway: 0.3, twist: 0.2, list: 3.2 * DEG, l
 // in: how far it turns inward; elbow, wrist: bends; curl: how far the fingers close.
 export const REST = { shoulder: 5 * DEG, down: 80 * DEG, fore: 2 * DEG, in: 12 * DEG, elbow: 12 * DEG, wrist: 6 * DEG, curl: 22 * DEG, thumb: 14 * DEG }
 
+// How she holds herself while she stands, beyond the plain stance. What she is doing (manner.js) asks for it
+// with body.hold(); here it comes and goes smoothly, and all of it is let go as she walks.
+//   stand  the leg that carries her, -1 (right) to 1 (left): the hips go over that foot (side, metres) and turn
+//          (twist), the hip of the other leg drops (list), and that leg is eased, its heel a little off the floor
+//   lean   radians her trunk leans forward, to look into something: shared between hips, spine and chest; the hips
+//          go back under her (back, metres per radian) and the head keeps most of its own level (head)
+//   tilt   radians her head is tilted to her left
+//   lift   0 to 1, a deep breath: the chest opens (chest, radians) and the shoulders rise (shoulder)
+//   hands  0 to 1, her hands joined before her; reach: 0 to 1, the joined hands pushed forward and down
+// time: seconds each takes to come about (a little under half of it to be let go for a walk).
+export const POISE = {
+  stand: { side: 0.03, twist: 3.5 * DEG, list: 5 * DEG, drop: 0.004, heel: 7 * DEG },
+  lean: { hips: 0.4, spine: 0.3, chest: 0.3, back: 0.2, head: 0.85 },
+  lift: { chest: 5.5 * DEG, shoulder: 3 * DEG },
+  time: { stand: 1.7, lean: 1.3, tilt: 0.9, lift: 1.5, hands: 1.2, reach: 1.3 },
+}
+// Her hands joined before her, in the frame of her hips: x to the side of the hand in question, y up, z ahead.
+// wrist: where the wrist is (metres); fingers / back: the way the fingers point and the way the back of the hand
+// faces; elbow: the way the elbow is turned out. front: at rest; reach: pushed forward and down. The left hand
+// lies over the right: `over` is how much further from her its wrist is.
+export const HANDS = {
+  front: { wrist: [0.062, -0.02, 0.15], fingers: [-0.75, -0.62, 0.1], back: [0, 0.25, 1], elbow: [1, -0.25, -0.55] },
+  reach: { wrist: [0.035, -0.02, 0.215], fingers: [-0.7, -0.66, 0.2], back: [0, 0.4, 1], elbow: [1, -0.3, -0.4] },
+  over: 0.022,
+}
+
+/** Follows a target without a start or a stop that can be seen (a critically damped spring). s: { x, v }. */
+function follow(s, target, dt, time) {
+  if (dt <= 0) return
+  const w = 2 / time, x = w * dt, e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x)
+  const d = s.x - target, t = (s.v + w * d) * dt
+  s.v = (s.v - w * t) * e
+  s.x = target + (d + t) * e
+}
+
 const FINGERS = ['Index', 'Middle', 'Ring', 'Little']
 const JOINTS = ['Proximal', 'Intermediate', 'Distal']
 
@@ -298,7 +333,9 @@ export function createBody(vrm, figure, { ground: groundAt = () => 0 } = {}) {
         if (foot.pitch < 0) foot.pitch = flat ? 0 : Math.min(0, foot.pitch + dt * GAIT.strike / GAIT.rollOn)
         const hip = hipJoint(side, a3)
         const past = (hip.x - foot.print.x) * Math.sin(foot.print.yaw) + (hip.z - foot.print.z) * Math.cos(foot.print.yaw)
-        const want = flat ? GAIT.heel.lift * smooth(GAIT.heel.from, GAIT.heel.to, past) : foot.pitch
+        // (the leg that does not carry her as she stands at ease has its heel a little off the floor)
+        const eased = POISE.stand.heel * Math.max(0, -poise.stand.x * legs[side].sign)
+        const want = flat ? Math.max(eased, GAIT.heel.lift * smooth(GAIT.heel.from, GAIT.heel.to, past)) : foot.pitch
         if (flat) foot.pitch += (want - foot.pitch) * ease(dt, 22)
         onPrint(foot.print, foot.pitch, pose.pos)
         pose.yaw = foot.print.yaw
@@ -322,6 +359,10 @@ export function createBody(vrm, figure, { ground: groundAt = () => 0 } = {}) {
   // idle life: slow shifts of weight and breath, each from a few sines that never line up
   const drift = (t, a, b, c) => Math.sin(t * a) * 0.5 + Math.sin(t * b + 1.7) * 0.3 + Math.sin(t * c + 4.1) * 0.2
   const idle = { weight: 1, t: Math.random() * 100 }
+  // how she holds herself: what is asked for, and where each has got to (see POISE)
+  const want = { stand: 0, lean: 0, tilt: 0, lift: 0, hands: 0, reach: 0 }
+  const poise = {}
+  for (const key of Object.keys(want)) poise[key] = { x: 0, v: 0 }
 
   function placeHips(dt) {
     const L = feet.left, R = feet.right
@@ -333,19 +374,26 @@ export function createBody(vrm, figure, { ground: groundAt = () => 0 } = {}) {
     const still = 1 - clamp(root.v / 0.25, 0, 1)
     idle.weight += ((move ? 0 : 1) - idle.weight) * ease(dt, 1.4)
     idle.t += dt
+    // how she holds herself comes and goes; on her way she lets it go (her hands stay joined through a turn on
+    // the spot)
+    for (const key of Object.keys(want)) {
+      const kept = !move || (move.total < 0.3 && (key === 'hands' || key === 'tilt'))
+      follow(poise[key], kept ? want[key] : 0, dt, POISE.time[key] * (kept ? 1 : 0.45))
+    }
+    const stand = poise.stand.x, bow = poise.lean.x
     // toward the foot that carries her; at rest she also shifts her weight now and then
     const rest = idle.weight * still
     const lean = drift(idle.t, 0.19, 0.31, 0.47) * 0.016 * rest
-    const side = (fl.x * L.load + fr.x * R.load) / sum * CARRIAGE.sway + lean
-    const twist = -CARRIAGE.twist * (fl.z - fr.z) + drift(idle.t, 0.13, 0.23, 0.41) * 1.2 * DEG * rest
-    const list = CARRIAGE.list * (L.load - R.load) / sum + lean * 1.6
+    const side = (fl.x * L.load + fr.x * R.load) / sum * CARRIAGE.sway + lean + stand * POISE.stand.side
+    const twist = -CARRIAGE.twist * (fl.z - fr.z) + drift(idle.t, 0.13, 0.23, 0.41) * 1.2 * DEG * rest + stand * POISE.stand.twist
+    const list = CARRIAGE.list * (L.load - R.load) / sum + lean * 1.6 + stand * POISE.stand.list
     const pitch = CARRIAGE.lean * clamp(root.v / GAIT.speed, 0, 1)
     const k = hips.ready ? ease(dt, 9) : 1
     hips.side += (side - hips.side) * k
     hips.twist += (twist - hips.twist) * k
     hips.list += (list - hips.list) * (hips.ready ? ease(dt, 7) : 1)
     hips.lean += (pitch - hips.lean) * k
-    hips.quat.setFromEuler(e3.set(hips.lean, root.yaw + hips.twist, hips.list, 'YXZ'))
+    hips.quat.setFromEuler(e3.set(hips.lean + bow * POISE.lean.hips, root.yaw + hips.twist, hips.list, 'YXZ'))
     // The floor she stands on is that of her lower foot. While a foot is in the air, that level goes from what it
     // was to what it will be when the foot is down: over a step she comes down as the foot reaches down, and goes
     // up as the leg on the step straightens, in the time of a step and not at its edge.
@@ -354,9 +402,11 @@ export function createBody(vrm, figure, { ground: groundAt = () => 0 } = {}) {
     if (s) { const u = clamp((clock - s.t0) / (s.t1 - s.t0), 0, 1); level = s.level[0] + (s.level[1] - s.level[0]) * u * u * (3 - 2 * u) }
     hips.ground = hips.ready ? hips.ground + (level - hips.ground) * ease(dt, s ? 18 : 5) : level
     const ground = hips.ground
-    hips.pos.set(root.x + cos * hips.side + sin * rest0.z, 0, root.z - sin * hips.side + cos * rest0.z)
+    // leaning forward, her hips go back under her
+    const fore = rest0.z - Math.sin(bow) * POISE.lean.back
+    hips.pos.set(root.x + cos * hips.side + sin * fore, 0, root.z - sin * hips.side + cos * fore)
     // as high as she stands, less what the legs need: neither may be stretched past its reach
-    let y = ground + rest0.y - CARRIAGE.sink - Math.abs(lean) * 0.25
+    let y = ground + rest0.y - CARRIAGE.sink - Math.abs(lean) * 0.25 - Math.abs(stand) * POISE.stand.drop
     for (const foot of [L, R]) {
       const leg = legs[foot.side]
       const socket = v3.copy(leg.socket).applyQuaternion(hips.quat)
@@ -431,15 +481,18 @@ export function createBody(vrm, figure, { ground: groundAt = () => 0 } = {}) {
     breath.t += dt
     const air = Math.sin(breath.t * (Math.PI * 2 / 4.6))            // one breath in about four and a half seconds
     const sway = idle.weight * drift(idle.t, 0.11, 0.29, 0.37)
-    bones.spine.quaternion.setFromEuler(e3.set(-hips.lean * 0.2 - air * 0.35 * DEG, -hips.twist * 0.55, -hips.list * 0.5 + sway * 0.5 * DEG, 'YXZ'))
-    bones.chest.quaternion.setFromEuler(e3.set(hips.lean * 0.5 - air * 0.5 * DEG, -hips.twist * 0.6, -hips.list * 0.35, 'YXZ'))
-    bones.upperChest?.quaternion.setFromEuler(e3.set(-air * 0.45 * DEG, -hips.twist * 0.35, -hips.list * 0.15, 'YXZ'))
+    const bow = poise.lean.x, open = poise.lift.x * POISE.lift.chest
+    bones.spine.quaternion.setFromEuler(e3.set(-hips.lean * 0.2 - air * 0.35 * DEG + bow * POISE.lean.spine - open * 0.2, -hips.twist * 0.55, -hips.list * 0.5 + sway * 0.5 * DEG, 'YXZ'))
+    bones.chest.quaternion.setFromEuler(e3.set(hips.lean * 0.5 - air * 0.5 * DEG + bow * POISE.lean.chest - open * 0.45, -hips.twist * 0.6, -hips.list * 0.35, 'YXZ'))
+    bones.upperChest?.quaternion.setFromEuler(e3.set(-air * 0.45 * DEG - open * 0.35, -hips.twist * 0.35, -hips.list * 0.15, 'YXZ'))
     // the head stays level and looks where she is going
     gaze.yaw += (gaze.wantYaw - gaze.yaw) * ease(dt, 3.2)
     gaze.pitch += (gaze.wantPitch - gaze.pitch) * ease(dt, 3.2)
-    const nod = air * 0.3 * DEG + idle.weight * drift(idle.t, 0.17, 0.26, 0.43) * 1.2 * DEG
-    bones.neck.quaternion.setFromEuler(e3.set(-hips.lean * 0.2 + gaze.pitch * 0.4 + nod * 0.5, hips.twist * 0.25 + gaze.yaw * 0.4, 0, 'YXZ'))
-    bones.head.quaternion.setFromEuler(e3.set(-hips.lean * 0.1 + gaze.pitch * 0.6 + nod * 0.5, hips.twist * 0.25 + gaze.yaw * 0.6, hips.list * 0.0, 'YXZ'))
+    // (leaning forward or breathing in deeply, the head keeps most of its own level: it looks at what it looked at)
+    const nod = air * 0.3 * DEG + idle.weight * drift(idle.t, 0.17, 0.26, 0.43) * 1.2 * DEG - bow * POISE.lean.head + open * 0.8
+    const tilt = -poise.tilt.x
+    bones.neck.quaternion.setFromEuler(e3.set(-hips.lean * 0.2 + gaze.pitch * 0.4 + nod * 0.5, hips.twist * 0.25 + gaze.yaw * 0.4, tilt * 0.4, 'YXZ'))
+    bones.head.quaternion.setFromEuler(e3.set(-hips.lean * 0.1 + gaze.pitch * 0.6 + nod * 0.5, hips.twist * 0.25 + gaze.yaw * 0.6, tilt * 0.6, 'YXZ'))
 
     // ---- the arms: hanging, swinging against the legs
     const cos = Math.cos(root.yaw), sin = Math.sin(root.yaw)
@@ -450,17 +503,76 @@ export function createBody(vrm, figure, { ground: groundAt = () => 0 } = {}) {
       const want = CARRIAGE.arm * stride * s                              // the left arm goes back when the left foot leads
       arm[side] += (want - arm[side]) * ease(dt, 8)
       const swing = arm[side]                                             // + back, - forward
-      const lift = air * 0.25 * DEG
+      const lift = air * 0.25 * DEG + poise.lift.x * POISE.lift.shoulder
       bones[side + 'Shoulder']?.quaternion.setFromEuler(e3.set(0, 0, -s * (REST.shoulder - lift), 'XYZ'))
       // down from the T-pose, then swung about the line through the shoulders, then turned in
       qa.setFromAxisAngle(Z, -s * (REST.down - REST.shoulder))
-      qb.setFromAxisAngle(X, swing * 0.9 - REST.fore)
+      // (as she leans forward they go on hanging straight down)
+      qb.setFromAxisAngle(X, swing * 0.9 - REST.fore - bow)
       qc.setFromAxisAngle(Y, -s * REST.in)
       bones[side + 'UpperArm'].quaternion.copy(qb).multiply(qc).multiply(qa)
       const bend = REST.elbow + Math.max(0, -swing) * CARRIAGE.elbow + Math.max(0, swing) * 0.12
       bones[side + 'LowerArm'].quaternion.setFromAxisAngle(Y, -s * bend)
       bones[side + 'Hand'].quaternion.setFromAxisAngle(Z, -s * REST.wrist)
+      if (poise.hands.x > 0.002) joinHand(side, smooth(0, 1, poise.hands.x))
     }
+  }
+
+  // ---- the hands joined before her: each arm is solved from the shoulder to where its wrist is to be
+  const reaches = {}
+  for (const side of ['left', 'right']) {
+    const chain = []
+    for (let node = bones[side + 'UpperArm'].parent; node && node !== bones.hips.parent; node = node.parent) chain.unshift(node)
+    reaches[side] = { chain, l1: bones[side + 'LowerArm'].position.length(), l2: bones[side + 'Hand'].position.length() }
+  }
+  const qTrunk = new THREE.Quaternion(), qUpper = new THREE.Quaternion(), qLower = new THREE.Quaternion(), qHand = new THREE.Quaternion()
+  const shoulder = new THREE.Vector3(), wrist = new THREE.Vector3(), elbow = new THREE.Vector3()
+  const w1 = new THREE.Vector3(), w2 = new THREE.Vector3(), w3 = new THREE.Vector3(), w4 = new THREE.Vector3()
+  const mixed = (a, b, k, s, out) => out.set((a[0] + (b[0] - a[0]) * k) * s, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k)
+  function joinHand(side, weight) {
+    const s = legs[side].sign, arm = reaches[side], k = smooth(0, 1, poise.reach.x)
+    // where the shoulder joint is, in the frame the hips are set in, and how the bone above it is turned
+    qTrunk.identity(); shoulder.set(0, 0, 0)
+    for (const node of arm.chain) { shoulder.add(w1.copy(node.position).applyQuaternion(qTrunk)); qTrunk.multiply(node.quaternion) }
+    shoulder.add(w1.copy(bones[side + 'UpperArm'].position).applyQuaternion(qTrunk))
+    // where the wrist is to be: before her hips, and with them wherever they lean
+    const frame = bones.hips.quaternion
+    mixed(HANDS.front.wrist, HANDS.reach.wrist, k, s, wrist)
+    if (s > 0) wrist.z += HANDS.over * (1 - k)
+    wrist.applyQuaternion(frame).add(bones.hips.position)
+    // the elbow: beside the line from shoulder to wrist, turned out
+    // (an arm without length, or a wrist asked for where the shoulder is, has no answer: the arm stays as it hangs)
+    const to = w1.subVectors(wrist, shoulder), length = to.length()
+    if (length < 1e-4 || arm.l1 < 1e-4 || arm.l2 < 1e-4) return
+    const far = clamp(length, Math.abs(arm.l1 - arm.l2) + 0.01, (arm.l1 + arm.l2) * 0.995)
+    to.normalize()
+    const along = (arm.l1 * arm.l1 - arm.l2 * arm.l2 + far * far) / (2 * far), out = Math.sqrt(Math.max(0, arm.l1 * arm.l1 - along * along))
+    const turned = mixed(HANDS.front.elbow, HANDS.reach.elbow, k, s, w2).applyQuaternion(frame)
+    turned.addScaledVector(to, -turned.dot(to))
+    if (turned.lengthSq() < 1e-8) return
+    turned.normalize()
+    elbow.copy(shoulder).addScaledVector(to, along).addScaledVector(turned, out)
+    wrist.copy(shoulder).addScaledVector(to, far)
+    // the upper arm lies from shoulder to elbow, with the side the elbow bends to (its own +Z) toward the wrist
+    const upper = w3.subVectors(elbow, shoulder).normalize(), fore = w4.subVectors(wrist, elbow).normalize()
+    const bend = Math.acos(clamp(upper.dot(fore), -1, 1))
+    const z = v1.copy(fore).addScaledVector(upper, -fore.dot(upper))
+    if (z.lengthSq() < 1e-8) z.copy(turned).negate().addScaledVector(upper, turned.dot(upper))
+    z.normalize()
+    const x = v2.copy(upper).multiplyScalar(s)
+    qUpper.setFromRotationMatrix(basis.makeBasis(x, v3.crossVectors(z, x), z))
+    qLower.setFromAxisAngle(Y, -s * bend)
+    // the hand: its length along the fingers, its back the way it is to face
+    const fingers = mixed(HANDS.front.fingers, HANDS.reach.fingers, k, s, v1).applyQuaternion(frame).normalize()
+    const back = mixed(HANDS.front.back, HANDS.reach.back, k, 1, v2).applyQuaternion(frame)
+    back.addScaledVector(fingers, -back.dot(fingers)).normalize()
+    fingers.multiplyScalar(s)
+    qHand.setFromRotationMatrix(basis.makeBasis(fingers, back, v3.crossVectors(fingers, back)))
+    // each as a turn from the bone above it, and as much of it as her hands are joined by now
+    qc.copy(qUpper).multiply(qLower)                       // the forearm, in the frame the hips are set in
+    bones[side + 'UpperArm'].quaternion.slerp(qa.copy(qTrunk).invert().multiply(qUpper), weight)
+    bones[side + 'LowerArm'].quaternion.slerp(qLower, weight)
+    bones[side + 'Hand'].quaternion.slerp(qa.copy(qc).invert().multiply(qHand), weight)
   }
 
   // the hands are set once: fingers a little closed, as a hand at rest is
@@ -544,7 +656,7 @@ export function createBody(vrm, figure, { ground: groundAt = () => 0 } = {}) {
   }
 
   const body = {
-    GAIT, CARRIAGE, REST, FOOT, legs,
+    GAIT, CARRIAGE, REST, POISE, HANDS, FOOT, legs,
     ankle: FOOT.ankle,
     groundAt,
     /** Stands her at a place at once, facing `yaw` (0 faces +z, toward the lobby's camera). */
@@ -558,6 +670,7 @@ export function createBody(vrm, figure, { ground: groundAt = () => 0 } = {}) {
         onPrint(foot.print, 0, foot.pose.pos); foot.pose.yaw = foot.print.yaw; foot.pose.pitch = 0; foot.pose.toes = 0
       }
       hips.ready = false
+      for (const key of Object.keys(want)) { want[key] = 0; poise[key].x = poise[key].v = 0 }
       gaze.yaw = gaze.wantYaw = 0
       body.update(0)
       vrm.springBoneManager?.reset()
@@ -588,6 +701,12 @@ export function createBody(vrm, figure, { ground: groundAt = () => 0 } = {}) {
     /** Where her head is turned now, from straight ahead of her body: { yaw, pitch } in radians. */
     get gaze() { return gaze },
     look(yaw, pitch = 0) { gaze.wantYaw = clamp(yaw, -1.1, 1.1); gaze.wantPitch = clamp(pitch, -0.5, 0.6) },
+    /** Asks for a way of holding herself (see POISE): any of stand, lean, tilt, lift, hands, reach. */
+    hold(values) {
+      for (const [key, value] of Object.entries(values)) if (key in want) want[key] = clamp(value, key === 'stand' || key === 'tilt' ? -1 : 0, 1)
+    },
+    /** How she holds herself now: each of POISE's, as far as it has come about. */
+    get poise() { const now = {}; for (const key of Object.keys(want)) now[key] = poise[key].x; return now },
     update(dt) {
       clock += dt
       if (move) {

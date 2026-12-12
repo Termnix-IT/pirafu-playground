@@ -93,9 +93,22 @@ export function clearLine(a, b, pad = PAD) {
 const ring = (angle, r) => ({ x: +(DAIS.x + Math.sin(angle * DEG) * r).toFixed(2), z: +(DAIS.z + Math.cos(angle * DEG) * r).toFixed(2) })
 
 /**
+ * Things in the room she looks at: a point of each (y: metres over the floor). The four terminals are named as in
+ * SOLIDS; floor.mjs holds their points against the screens of the room as it is drawn (`misfits`).
+ */
+export const SIGHTS = {
+  game: { x: -2.2, y: 1.1, z: 3.0 },
+  tool: { x: 1.1, y: 1.5, z: -0.95 },
+  x: { x: 3.75, y: 1.5, z: 2.35 },
+  media: { x: -3.8, y: 1.05, z: -5.05 },
+  tree: { x: -5.9, y: 2.5, z: -2.2 },      // up in its crown, where the oranges are
+}
+
+/**
  * Where she stands. face: the heading she takes there (degrees), which is toward something worth looking at and
- * never simply toward the camera; stay: seconds she stays, drawn from the range (longest where she looks out at
- * the sea, shorter by a terminal); weight: how readily she picks the place. None of them hides a screen or a
+ * never simply toward the camera; acts: what she does there and how readily (see ACTS in roam.js: looking out at
+ * the sea, looking at a terminal, resting, or simply standing; how long each lasts is there too); looks: the
+ * thing of SIGHTS she has come to look at, if any; weight: how readily she picks the place. None of them hides a
  * signpost from the lobby's view, and none is before a terminal, where the camera comes to stand when the
  * terminal is opened (plan.mjs checks both).
  * They are also chosen for being seen: from the lobby's camera much of the floor lies behind the furniture in
@@ -105,29 +118,29 @@ const ring = (angle, r) => ({ x: +(DAIS.x + Math.sin(angle * DEG) * r).toFixed(2
  * weight.
  */
 export const PLACES = {
-  // Before the dais, beside the GAME signpost: where she is when the room opens. Far enough back that the menu
-  // along the bottom of the screen does not cover her feet, on wide screens and on low ones (at z 3.9 it did). She
-  // is turned half away from the lobby's camera, toward the middle of the room: seen full face in the middle of
-  // the picture she read as something to press, which she is not.
-  home: { x: 0.1, z: 2.7, face: 34, stay: [8, 20], weight: 1.2 },
+  // Before the dais, beside the GAME signpost: where she stands if she does not go about by herself. Far enough
+  // back that the menu along the bottom of the screen does not cover her feet, on wide screens and on low ones
+  // (at z 3.9 it did). She is turned half away from the lobby's camera, toward the middle of the room: seen full
+  // face in the middle of the picture she read as something to press, which she is not.
+  home: { x: 0.1, z: 2.7, face: 34, acts: { idle: 1, rest: 0.5 }, weight: 1.2 },
   // at the end of the GAME desk, looking along it (at the left edge of the picture on a wide screen)
-  game: { x: -3.75, z: 2.9, face: 96, stay: [8, 20], weight: 0.6 },
+  game: { x: -3.75, z: 2.9, face: 96, acts: { terminal: 1, idle: 0.4 }, looks: 'game', weight: 0.6 },
   // the open floor on the left, looking out at the sea through the glass
-  seaLeft: { x: -4.4, z: 0.9, face: -78, stay: [15, 40], weight: 1.2 },
+  seaLeft: { x: -4.4, z: 0.9, face: -78, acts: { sea: 1, rest: 0.35 }, weight: 1.2 },
   // by the orange tree, looking up into it
-  tree: { x: -5.0, z: -0.5, face: -152, stay: [10, 24], weight: 0.9 },
+  tree: { x: -5.0, z: -0.5, face: -152, acts: { idle: 1, rest: 0.45 }, looks: 'tree', weight: 0.9 },
   // behind the dais, looking over at the film terminal
-  media: { x: -0.8, z: -4.4, face: -104, stay: [8, 20], weight: 1 },
+  media: { x: -0.8, z: -4.4, face: -104, acts: { terminal: 1, idle: 0.4 }, looks: 'media', weight: 1 },
   // further back, looking down the hall to the far sea
-  farLeft: { x: -0.7, z: -6.3, face: 174, stay: [15, 40], weight: 1 },
+  farLeft: { x: -0.7, z: -6.3, face: 174, acts: { sea: 1, rest: 0.3 }, weight: 1 },
   // behind the dais on the right, looking out at the sea past the end of the curtain
-  right: { x: 3.7, z: -3.6, face: 112, stay: [15, 40], weight: 1.1 },
+  right: { x: 3.7, z: -3.6, face: 112, acts: { sea: 1, rest: 0.35 }, weight: 1.1 },
   // the far right of the room, by the glass (the X terminal hides her legs from the lobby's camera)
-  seaRight: { x: 5.6, z: -5.4, face: 96, stay: [15, 40], weight: 0.6 },
+  seaRight: { x: 5.6, z: -5.4, face: 96, acts: { sea: 1, rest: 0.3 }, weight: 0.6 },
   // on the dais, at the end of the long desk, looking at the TOOL terminal
-  dais: { x: -0.28, z: 0.1, face: 127, stay: [10, 24], weight: 1.1 },
+  dais: { x: -0.28, z: 0.1, face: 127, acts: { terminal: 1, idle: 0.5 }, looks: 'tool', weight: 1.1 },
   // on the dais, to the right of the desk, looking over at the X terminal: she is seen from the front here
-  daisRight: { x: 2.8, z: 0.3, face: 23, stay: [10, 24], weight: 1.1 },
+  daisRight: { x: 2.8, z: 0.3, face: 23, acts: { terminal: 0.8, idle: 0.5, rest: 0.3 }, looks: 'x', weight: 1.1 },
 }
 
 /**

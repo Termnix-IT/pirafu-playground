@@ -1,6 +1,6 @@
 // Pictures of the lobby's own view at moments of the resident's stroll: by turns two and a half seconds into a
-// walk, and three seconds after she has reached a place. Her time is run at many times its pace in between, so a
-// quarter of an hour of her day takes a minute.
+// walk, and three seconds after she has reached a place (what she does there is said with each). Her time is run
+// at many times its pace in between, so a quarter of an hour of her day takes a minute.
 //   node tools/stroll.mjs <name> [--seed n] [--shots n] [--query q] [--size 1280x720] [--open terminal] [--each]
 //   node tools/stroll.mjs stroll --seed 7 --shots 12
 // The pictures are joined into verification/<name>.jpg, four to a row; with --each every picture is also written
@@ -31,7 +31,7 @@ for (let n = 0; n < shots; n += 1) {
     for (let i = 0; i < (want === 'walk' ? 150 : 180); i += 1) c.update(1 / 60, d.S, false, d.sight)
     d.draw(0); d.draw(0)
     const s = c.roam.state
-    return `${s.name} ${s.to ?? s.at} at (${c.body.root.x.toFixed(1)}, ${c.body.root.z.toFixed(1)})`
+    return `${s.name} ${s.to ?? s.at}${s.act ? ': ' + s.act + (c.manner.state.small ? ', ' + c.manner.state.small : '') : ''} at (${c.body.root.x.toFixed(1)}, ${c.body.root.z.toFixed(1)})`
   }, n)
   console.log(`${n}: ${said}`)
   pictures.push(await page.screenshot({ type: 'jpeg', quality: 90 }))
