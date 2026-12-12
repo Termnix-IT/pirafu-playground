@@ -1,6 +1,6 @@
 // Drives the lobby the way a visitor would and reports what holds: loading that never blocks, the topics
 // carousel, routes, keyboard, settings, the music and the seam of its loops, the still-image mode, the terminals of
-// the 3D room (by pointer and by keyboard), the resident of the room, and what a phone downloads.
+// the 3D room (by pointer and by keyboard), the resident of the room and her two settings, and what a phone downloads.
 // Start the dev server first (npm run dev), then:  node scripts/check.mjs [--url http://127.0.0.1:5175/] [--only pc|tablet|phone|intro]
 // Exits with 1 if any check fails. Do not edit sources while it runs.
 import { readFile } from 'node:fs/promises'
@@ -804,7 +804,277 @@ if (!only || only === 'pc') {
   await settled(bare)
   await bare.waitForTimeout(2500)
   check('asked to stay away, the resident is not fetched, and the room is as it was', await space(bare) === 'ready' && await bare.evaluate(() => window.__lobby.debug.character === null) && !bareRequests.some((u) => /\/character|\.vrm|three-vrm/.test(u)), bareRequests.filter((u) => /\/character|\.vrm|three-vrm/.test(u)).slice(0, 2).join(' '))
+  // what the room holds on the graphics card without her (compared below with what is left when she is sent away)
+  const holds = () => { const { memory, programs } = window.__lobby.debug.renderer.info; return { geometries: memory.geometries, textures: memory.textures, programs: programs.length } }
+  const bareHolds = await bare.evaluate(holds)
   await bare.close()
+
+  // ---------------------------------------------------------------- the two settings of the resident
+  // Her strolls turned off, without her body: she keeps to her place and does there what is done there, by turns;
+  // she still steps out of the view of an opened terminal; turned on again, she strolls.
+  {
+    const nobody = () => ({ standAt() {}, on() {}, turn() {}, walk: () => 0, root: { x: 0, z: 0, yaw: 0, v: 0 }, moving: false })
+    const days = []
+    for (let seed = 1; seed <= 40; seed += 1) {
+      const body = nobody(), roam = createRoam(body, { seed }), at = roam.state.at
+      body.root.x = PLACES[at].x; body.root.z = PLACES[at].z
+      roam.linger(true)
+      for (let i = 0; i < 30 * 60 * 10; i += 1) roam.update(0.1, null)
+      const kept = roam.log.every((l) => l.did !== 'walk') && roam.state.name === 'stay' && roam.state.at === at
+      const acts = new Set(roam.log.map((l) => l.act)).size, could = Object.keys(PLACES[at].acts).length
+      // a terminal is opened, and the camera's line to its screen runs through where she stands
+      const line = { on: true, n: 1, ax: body.root.x - 3, az: body.root.z + 3, bx: body.root.x + 3, bz: body.root.z - 3 }
+      const before = roam.log.length
+      for (let i = 0; i < 100; i += 1) roam.update(0.1, line)
+      const aside = roam.log.slice(before).some((l) => l.did === 'walk')
+      // (her walk never ends without a body; another of her, at her place, is let stroll again)
+      const free = createRoam(nobody(), { seed })
+      free.linger(true)
+      for (let i = 0; i < 600; i += 1) free.update(0.1, null)
+      free.linger(false)
+      for (let i = 0; i < 300 * 10; i += 1) free.update(0.1, null)
+      days.push({ seed, at, kept, turns: acts >= Math.min(2, could), aside, again: free.log.some((l) => l.did === 'walk') })
+    }
+    const bad = days.filter((d) => !(d.kept && d.turns && d.aside && d.again))
+    check('with her strolls turned off she keeps to her place and does by turns what is done there, steps out of the view of an opened terminal all the same, and strolls again once they are turned on',
+      bad.length === 0, bad.length ? JSON.stringify(bad.slice(0, 3)) : `${days.length} seeds, at ${new Set(days.map((d) => d.at)).size} places`)
+  }
+  const host = await context.newPage()
+  host.on('pageerror', (e) => errors.push(e.message))
+  host.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+  const models = []
+  host.on('request', (r) => { if (/\.vrm(\?|$)/.test(r.url())) models.push(r.url()) })
+  await host.goto(`${url}?intro=off&t=12.5&scene=sky&seed=11#/`)
+  await clearPrefs(host)
+  await host.reload()
+  await settled(host)
+  const comes = () => host.waitForFunction(() => window.__lobby.debug.character?.shown, null, { timeout: 60000 }).then(() => true, () => false)
+  const inRoom = () => host.evaluate(() => window.__lobby.debug.room.group.getObjectsByProperty('name', 'Character').length)
+  // (the sheet slides in: its controls are used once it has come to rest)
+  const toSettings = async () => { await host.evaluate(() => { location.hash = '#/settings' }); await host.waitForTimeout(900) }
+  if (await comes()) {
+    await host.waitForTimeout(600)
+    const withHer = await host.evaluate(holds)
+    // how often her shadow is drawn again: the whole room is drawn into the shadow map each time
+    const shadows = (ms) => host.evaluate(async (ms) => {
+      const d = window.__lobby.debug, map = d.renderer.shadowMap, render = map.render
+      let n = 0
+      map.render = function (...args) { if (map.needsUpdate) n += 1; return render.apply(this, args) }
+      const frames0 = d.renderer.info.render.frame
+      await new Promise((res) => setTimeout(res, ms))
+      map.render = render
+      return { perSecond: +(n * 1000 / ms).toFixed(1), drawn: +((d.renderer.info.render.frame - frames0) * 1000 / ms).toFixed(1), moving: d.character.body.moving }
+    }, ms)
+    await host.waitForFunction(() => !window.__lobby.debug.character.body.moving, null, { timeout: 20000 }).catch(() => {})
+    const standing = await shadows(3000)
+    check('while the resident stands, her shadow is drawn again about 10 times a second, not in every frame', !standing.moving && standing.perSecond >= 4 && standing.perSecond <= 11.5, JSON.stringify(standing))
+    const off = await host.evaluate(async () => {
+      const c = window.__lobby.debug.character
+      c.roam.state.more = true; c.roam.state.until = c.roam.clock
+      const t0 = performance.now()
+      while (!c.body.moving && performance.now() - t0 < 15000) await new Promise((res) => setTimeout(res, 20))
+      return c.body.moving
+    })
+    const walking = off ? await shadows(1500) : null
+    check('while she walks, her shadow is drawn again about 30 times a second', !!walking && walking.moving && walking.perSecond >= 14 && walking.perSecond <= 33, JSON.stringify(walking))
+    // the ball she is taken to fill holds every bone of hers, standing and walking (a minute of each, lived through at once)
+    const fits = await host.evaluate(() => {
+      const lobby = window.__lobby, d = lobby.debug, c = d.character, v = new d.THREE.Vector3(), mid = new d.THREE.Vector3()
+      const bones = c.vrm.scene.getObjectsByProperty('isBone', true)
+      lobby.stage.pause(true)
+      const meshes = c.object.getObjectsByProperty('isSkinnedMesh', true)
+      let far = 0, skin = 0, walked = 0, vertices = 0
+      for (let i = 0; i < 240 * 60; i += 1) {
+        if (i % 1800 === 0) { c.roam.state.more = true; c.roam.state.until = c.roam.clock }   // she is sent on, every half minute
+        c.update(1 / 60, d.S, false, d.sight)
+        if (c.body.moving) walked += 1
+        if (i % 6) continue
+        c.object.updateWorldMatrix(true, true)
+        c.object.localToWorld(mid.set(0, c.BOUNDS.y, 0))
+        for (const bone of bones) far = Math.max(far, v.setFromMatrixPosition(bone.matrixWorld).distanceTo(mid))
+        // her skin, where her bones have moved it to: one vertex in forty, once a second
+        if (i % 60) continue
+        c.object.updateMatrixWorld(true)   // (a skinned mesh takes its place in the world from this)
+        for (const m of meshes) {
+          const count = m.geometry.getAttribute('position').count
+          for (let k = (i / 60) % 40; k < count; k += 40) { skin = Math.max(skin, m.localToWorld(m.getVertexPosition(k, v)).distanceTo(mid)); vertices += 1 }
+        }
+      }
+      lobby.stage.pause(false)
+      return { far: +far.toFixed(2), skin: +skin.toFixed(2), vertices, r: c.BOUNDS.r, walked: Math.round(walked / 60), bones: bones.length, culled: meshes.length > 0 && meshes.every((m) => m.frustumCulled && m.boundingSphere?.radius === c.BOUNDS.r) }
+    })
+    check('the ball the resident is taken to fill, when it is decided whether she is in the picture, holds all of her, standing and walking',
+      fits.culled && fits.walked > 20 && fits.far + 0.2 < fits.r && fits.vertices > 100000 && fits.skin > 0.5 && fits.skin + 0.1 < fits.r, JSON.stringify(fits))
+    // out of sight (another tab is in front), nothing of her goes on: no frame is drawn, and none of her time passes
+    const unseen = await host.evaluate(async () => {
+      const d = window.__lobby.debug, c = d.character
+      Object.defineProperty(document, 'hidden', { get: () => true, configurable: true })
+      await new Promise((res) => setTimeout(res, 300))
+      const at = [c.roam.clock, d.renderer.info.render.frame]
+      await new Promise((res) => setTimeout(res, 1500))
+      const hidden = [c.roam.clock - at[0], d.renderer.info.render.frame - at[1]]
+      delete document.hidden
+      await new Promise((res) => setTimeout(res, 1000))
+      return { hidden, seen: +(c.roam.clock - at[0]).toFixed(2) }
+    })
+    check('while the page is out of sight, the resident is neither moved nor drawn, and she goes on when it is seen again', unseen.hidden[0] === 0 && unseen.hidden[1] === 0 && unseen.seen > 0.3, JSON.stringify(unseen))
+
+    // what her first frame would stop for is done before she is shown: her textures are on the graphics card, and
+    // the bones of her vertices are handed over as fractions (as whole numbers, her programs are built twice)
+    const ahead = await host.evaluate(() => {
+      const d = window.__lobby.debug, c = d.character
+      const skinned = c.object.getObjectsByProperty('isSkinnedMesh', true)
+      return {
+        meshes: skinned.length,
+        joints: skinned.map((o) => o.geometry.getAttribute('skinIndex').array.constructor.name).filter((name) => name !== 'Float32Array'),
+        textures: c.textures.length,
+        sent: c.textures.filter((t) => d.renderer.properties.get(t).__webglTexture).length,
+      }
+    })
+    check('the resident is made ready before she is shown: her textures are on the graphics card, and her vertices name their bones as fractions',
+      ahead.meshes > 0 && ahead.joints.length === 0 && ahead.textures >= 4 && ahead.sent === ahead.textures, JSON.stringify(ahead))
+
+    // the setting "住人": off, she is gone and all she held is let go of; on, she comes in again
+    await toSettings()
+    await choose(host, 'resident', 'off')
+    await host.waitForTimeout(400)
+    const gone = await host.evaluate(holds)
+    const sent = await host.evaluate(() => ({ character: window.__lobby.debug.character === null, saved: JSON.parse(localStorage.getItem('pirafu-lobby-prefs')).resident, strolls: document.querySelector('[data-field="roam"]').disabled }))
+    check('the setting sends the resident away: she is no longer in the room, and it is remembered', sent.character && await inRoom() === 0 && sent.saved === 'off' && sent.strolls, JSON.stringify(sent))
+    // (two programs stay: those three.js draws the shadow of a skinned figure with, which it keeps for itself and
+    // uses again when she comes back)
+    check('sent away, she leaves nothing behind on the graphics card: the room holds the shapes and the textures it holds without her',
+      gone.geometries === bareHolds.geometries && gone.textures === bareHolds.textures && gone.programs <= bareHolds.programs + 2 && withHer.textures > gone.textures, `with her ${JSON.stringify(withHer)}, sent away ${JSON.stringify(gone)}, never there ${JSON.stringify(bareHolds)}`)
+    const before = models.length
+    await choose(host, 'resident', 'on')
+    const back = await comes()
+    await host.waitForTimeout(600)
+    const again = await host.evaluate(holds)
+    check('the setting brings her back: she is fetched again and comes into the room', back && models.length === before + 1 && await inRoom() === 1 && again.textures === withHer.textures && again.geometries === withHer.geometries, JSON.stringify(again))
+    // in and out many times over, faster than she can be models: one of her at the end, and nothing piled up
+    await host.evaluate(async () => {
+      const stage = window.__lobby.stage
+      for (const ms of [0, 30, 120, 400, 900, 0, 60, 250]) { stage.setResident(false); await new Promise((res) => setTimeout(res, ms)); stage.setResident(true); await new Promise((res) => setTimeout(res, ms)) }
+    })
+    const settledIn = await comes()
+    await host.waitForTimeout(1500)
+    const after = await host.evaluate(holds)
+    check('sent away and asked back many times over, there is one of her at the end, and nothing has piled up',
+      settledIn && await inRoom() === 1 && after.geometries === withHer.geometries && after.textures === withHer.textures && after.programs === withHer.programs, `${JSON.stringify(after)} against ${JSON.stringify(withHer)}`)
+
+    // the setting "住人の散歩": off, she keeps to the place she is at
+    await choose(host, 'roam', 'off')
+    const lingers = await host.evaluate(() => {
+      const lobby = window.__lobby, d = lobby.debug, c = d.character
+      // (on her way somewhere when her strolls were turned off, she walks on to that place first)
+      lobby.stage.pause(true)
+      for (let i = 0; i < 60 * 60 && c.roam.state.name !== 'stay'; i += 1) c.update(1 / 60, d.S, false, d.sight)
+      const at = c.roam.state.at, from = [c.body.root.x, c.body.root.z]
+      for (let i = 0; i < 300 * 60; i += 1) c.update(1 / 60, d.S, false, d.sight)
+      lobby.stage.pause(false)
+      return { lingers: c.roam.lingers, at, still: c.roam.state.at, moved: +Math.hypot(c.body.root.x - from[0], c.body.root.z - from[1]).toFixed(3), saved: JSON.parse(localStorage.getItem('pirafu-lobby-prefs')).roam }
+    })
+    check('with the setting of her strolls off, the resident keeps to the place she is at', lingers.lingers && !!lingers.at && lingers.still === lingers.at && lingers.moved < 0.05 && lingers.saved === 'off', JSON.stringify(lingers))
+    // the settings are kept: opened again, the lobby has her, keeping to her place
+    await host.reload()
+    await settled(host)
+    const kept = await comes() && await host.evaluate(() => window.__lobby.debug.character.roam.lingers)
+    await toSettings()
+    await choose(host, 'roam', 'on')
+    const strolls = await host.evaluate(() => {
+      const lobby = window.__lobby, d = lobby.debug, c = d.character
+      lobby.stage.pause(true)
+      const n = c.roam.log.length
+      for (let i = 0; i < 300 * 60 && !c.roam.log.slice(n).some((l) => l.did === 'walk'); i += 1) c.update(1 / 60, d.S, false, d.sight)
+      lobby.stage.pause(false)
+      return { lingers: c.roam.lingers, walked: c.roam.log.slice(n).some((l) => l.did === 'walk') }
+    })
+    check('the lobby opens with her strolls off as they were left, and turned on again she strolls', kept && !strolls.lingers && strolls.walked, `kept ${kept} ${JSON.stringify(strolls)}`)
+    // left off, she is not models at all when the lobby is opened again
+    await choose(host, 'resident', 'off')
+    const asked = models.length
+    await host.reload()
+    await settled(host)
+    await host.waitForTimeout(2500)
+    const absent = await host.evaluate(() => ({ character: window.__lobby.debug.character === null, space: document.documentElement.dataset.space }))
+    await toSettings()
+    await openTabOf(host, 'input[name="resident"]')
+    const shownOff = await host.evaluate(() => document.querySelector('input[name="resident"][value="off"]').checked && document.querySelector('[data-field="roam"]').disabled)
+    check('left turned off, the resident is not fetched when the lobby is opened again, and the room is there as ever', absent.character && absent.space === 'ready' && models.length === asked && shownOff, JSON.stringify(absent))
+    const why = await host.evaluate(() => document.getElementById('roamNote').textContent)
+    // her strolls turned off while she is on her way in: she comes in keeping to her place
+    await choose(host, 'resident', 'on')
+    const told = await host.evaluate(() => document.getElementById('roamNote').textContent)
+    check('the setting of her strolls says why it cannot be chosen while there is no resident, and what it does once there is', why.includes('選べません') && told.includes('過ごします') && why !== told, `"${why}" / "${told}"`)
+    await choose(host, 'roam', 'off')
+    const early = await host.evaluate(() => window.__lobby.debug.character === null)
+    const late = await comes() && await host.evaluate(() => window.__lobby.debug.character.roam.lingers)
+    check('her strolls turned off while she is on her way in, she comes in keeping to her place', early && late, JSON.stringify({ early, late }))
+    await choose(host, 'roam', 'on')
+    // sent away in the middle of being made ready, she is let go of, and nothing of her is left or comes in later
+    await choose(host, 'resident', 'off')
+    await choose(host, 'resident', 'on')
+    const midway = await host.waitForFunction((bare) => window.__lobby.debug.renderer.info.memory.textures > bare && !window.__lobby.debug.character, bareHolds.textures, { timeout: 30000, polling: 'raf' }).then(() => true, () => false)
+    await choose(host, 'resident', 'off')
+    await host.waitForTimeout(2500)
+    const dropped = { ...(await host.evaluate(holds)), character: await host.evaluate(() => window.__lobby.debug.character === null), inRoom: await inRoom() }
+    check('sent away while she is being made ready, she never comes in, and nothing of her is left on the graphics card',
+      midway && dropped.character && dropped.inRoom === 0 && dropped.geometries === bareHolds.geometries && dropped.textures === bareHolds.textures && dropped.programs <= bareHolds.programs + 2, JSON.stringify({ midway, ...dropped }))
+    // a frame that cannot be drawn with her in it: she is let go of, the room is drawn without her, and she comes
+    // back when she is asked for anew
+    await choose(host, 'resident', 'on')
+    if (await comes()) {
+      const spoiled = await host.evaluate(async () => {
+        const d = window.__lobby.debug
+        const hers = new Set(d.character.textures)
+        d.character.object.traverse((o) => { if (o.isMesh) o.onBeforeRender = () => { throw new Error('thrown by the check') } })
+        window.__lobby.stage.wake(2000)
+        await new Promise((res) => setTimeout(res, 600))
+        const frame = d.renderer.info.render.frame
+        await new Promise((res) => setTimeout(res, 600))
+        const floor = d.room.group.getObjectByName('Floor') ?? null
+        return { character: d.character === null, frames: d.renderer.info.render.frame - frame, space: document.documentElement.dataset.space, floor: floor ? floor.visible : null,
+          hers: hers.size, live: [...hers].filter((t) => d.renderer.properties.get(t).__webglTexture).length }
+      })
+      const left = { ...(await host.evaluate(holds)), inRoom: await inRoom() }
+      await choose(host, 'resident', 'off')
+      await choose(host, 'resident', 'on')
+      const again = await comes()
+      // (after a frame that failed, three.js itself holds one texture and one program more than before, once: it
+      // is left one level deep in its own book-keeping, and draws into a picture of its own from then on. None of
+      // them is hers: her shapes are gone, and so is each of her textures.)
+      check('when a frame cannot be drawn with the resident in it, she is let go of and the room goes on being drawn; asked for anew, she comes back',
+        spoiled.character && spoiled.frames > 5 && spoiled.space === 'ready' && spoiled.floor !== false && spoiled.hers >= 4 && spoiled.live === 0
+          && left.inRoom === 0 && left.geometries === bareHolds.geometries && left.textures <= bareHolds.textures + 1 && left.programs <= bareHolds.programs + 3 && again, JSON.stringify({ ...spoiled, ...left, again }))
+    } else check('the resident comes back for the check of a frame that fails', false)
+    await clearPrefs(host)
+  } else check('the resident arrives for the checks of her settings', false)
+  // opened with ?character=off the setting is left alone, and says why it cannot be changed
+  await host.evaluate(() => localStorage.setItem('pirafu-lobby-prefs', JSON.stringify({ resident: 'on', roam: 'off' })))
+  await host.goto(`${url}?intro=off&character=off&t=12.5&scene=sky#/settings`)
+  await settled(host)
+  await openTabOf(host, 'input[name="resident"]')
+  await choose(host, 'opaque', 'on')      // (another setting is saved meanwhile)
+  await choose(host, 'opaque', 'off')
+  await openTabOf(host, 'input[name="resident"]')
+  const fixed = await host.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('pirafu-lobby-prefs') ?? '{}')
+    return { disabled: document.querySelector('[data-field="resident"]').disabled && document.querySelector('[data-field="roam"]').disabled, note: document.getElementById('residentNote').textContent, saved: [saved.resident ?? null, saved.roam ?? null, 'opaque' in saved] }
+  })
+  check('opened with ?character=off, the setting of the resident cannot be changed and is not overwritten', fixed.disabled && fixed.note.length > 0 && fixed.saved.join() === 'on,off,true', JSON.stringify(fixed))
+  await clearPrefs(host)
+  // where no room is drawn, the setting says that she is only ever in the room
+  await host.goto(`${url}?intro=off&t=12.5&scene=sky#/settings`)
+  await settled(host)
+  await choose(host, 'view', 'sky')
+  await host.waitForTimeout(300)
+  const noRoom = await host.evaluate(() => document.getElementById('residentNote').textContent)
+  await choose(host, 'view', 'auto')
+  await host.waitForTimeout(300)
+  const withRoom = await host.evaluate(() => document.getElementById('residentNote').textContent)
+  check('where the room is not drawn, the setting says that the resident is only ever in the room', noRoom.length > 0 && withRoom === '', `"${noRoom}" / "${withRoom}"`)
+  await clearPrefs(host)
+  await host.close()
 
   // she goes about the room by herself: the same strolls every time (seed), lived through at many times her pace
   const walker = await context.newPage()
@@ -1086,7 +1356,7 @@ if (!only || only === 'pc') {
     const before = await walker.evaluate(() => window.__lobby.debug.renderer.info.render.frame)
     await walker.mouse.move(900, 500)
     await walker.waitForTimeout(700)
-    const gone = await walker.evaluate(() => ({ shown: window.__lobby.debug.character.shown, frame: window.__lobby.debug.renderer.info.render.frame }))
+    const gone = await walker.evaluate(() => ({ shown: !!window.__lobby.debug.character, frame: window.__lobby.debug.renderer.info.render.frame }))
     await walker.locator('#dock-games').click()
     const opens = await walker.waitForFunction(() => location.hash === '#/games', null, { timeout: 4000 }).then(() => true, () => false)
     check('when her part of a frame fails she is taken out of the room, and the lobby is drawn and used as before', !gone.shown && gone.frame > before && opens, JSON.stringify({ ...gone, before, opens }))
