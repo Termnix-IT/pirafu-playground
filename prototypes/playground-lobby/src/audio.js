@@ -33,6 +33,7 @@ export function createAudio() {
   let away = document.hidden   // it has stopped for that reason (a page opened in a tab behind begins so)
   let resting = 0, leaving = 0
   let asked = 0            // every time something needs the context takes the next number
+  let ran = false          // the context has run at some time: the browser lets this page sound
 
   const tell = (what, value) => { for (const fn of heard[what]) { try { fn(value) } catch (err) { console.error(err) } } }
   // the ear takes equal steps of a slider as equal steps of loudness
@@ -58,7 +59,7 @@ export function createAudio() {
       session()
       // the device may stop the sound of the page (a call, another app) and give it back later
       // (a context that runs with nothing to do, as one made for a way in that was cut short, comes to rest)
-      ctx.addEventListener('statechange', () => { if (ctx.state === 'running') rest(); tell('run', ctx.state === 'running') })
+      ctx.addEventListener('statechange', () => { if (ctx.state === 'running') { ran = true; rest() } tell('run', ctx.state === 'running') })
       // (made while the page is out of sight: it stands still until the page is back)
       if (away) ctx.suspend().catch(() => {})
       else rest()
@@ -123,6 +124,9 @@ export function createAudio() {
     context() { graph(); return ctx || null },
     // where a kind of sound is sent: 'bgm', 'sfx' or 'air'
     bus(name) { graph(); return ctx ? buses[name] : null },
+    // whether the context has run at some time. Before it has, the browser may be keeping this page silent until
+    // the visitor does something; once it has, a context that stands still can be set going again without them.
+    ran: () => ran || (ran = running()),
     running,
     wake,
     away: () => away,

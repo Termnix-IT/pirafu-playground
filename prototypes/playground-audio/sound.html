@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>操作の音・起動の音・環境の音の聴き比べ（開発用）</title>
+  <title>操作の音・起動の音・環境の音・足音の聴き比べ（開発用）</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./audition/audition.css">
   <link rel="stylesheet" href="./sound/sound.css">
@@ -35,7 +35,7 @@
 
   <aside class="panel" aria-label="聴き比べ">
     <div class="panel-top">
-      <h1>操作の音・起動の音・環境の音の聴き比べ</h1>
+      <h1>操作の音・起動の音・環境の音・足音の聴き比べ</h1>
       <section class="player" aria-label="全体">
         <p class="now" id="now">ボタンを押すと、音が鳴ります。</p>
         <div class="row">
@@ -88,6 +88,19 @@
           <label><input type="checkbox" id="ambFollow" checked>時間帯と景色に合わせて変える</label>
         </div>
         <p class="note" id="ambNote"></p>
+      </section>
+
+      <section aria-label="足音">
+        <h2>足音</h2>
+        <div class="row">
+          <label class="grow">大きさ（dB）<input type="range" id="stepDb" min="-12" max="12" step="1"><output for="stepDb" class="time"></output></label>
+        </div>
+        <div class="choices" id="steps"></div>
+        <div class="row">
+          <button type="button" class="action listen" id="stepNear">近くを歩く（7 m）</button>
+          <button type="button" class="action listen" id="stepFar">遠くを歩く（15 m）</button>
+        </div>
+        <p class="note">候補を押すと、その候補で6歩ぶん鳴ります。左のロビーで住人が歩くと、足が床に着くたびに、選んだ候補が鳴ります。音量は、操作の音と同じスライダーで変わります。「大きさ」では、そこからさらに足音の音量だけを上げ下げできます。</p>
       </section>
 
       <section aria-label="選んだ内容">

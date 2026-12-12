@@ -1,7 +1,8 @@
-"""Makes the candidate sounds of the lobby: the sounds of its controls, of the way in, and of the air around it.
+"""Makes the candidate sounds of the lobby: the sounds of its controls, of the way in, of the air around it, and
+of the steps of its resident.
 
     python tools/sound.py            everything
-    python tools/sound.py ui boot    only those kinds (ui, boot, ambient)
+    python tools/sound.py ui boot    only those kinds (ui, boot, ambient, step)
 
 Everything is computed here from sines and noise (numpy alone), so a sound can be made again, changed and
 compared, and nothing is owed to anybody. The files go to sound/candidates/ (kept out of Git) with a list of
@@ -435,6 +436,59 @@ AMBIENT = {
 AMBIENT_LEVEL = -24.0
 
 
+# ---------------------------------------------------------------- the steps of the resident
+# Somebody light, in soft shoes, on the glazed ceramic floor of a large quiet room, heard from some metres away.
+# A step is the heel coming down (a short low knock, and a breath of the sole against the glaze) and, a moment
+# later, the rest of the foot (softer and duller). No two steps of a walk are the same: a set is several steps,
+# each made with its own numbers, drawn around those of the set. The lobby plays them in no fixed order, a little
+# faster or slower each time, and quieter the further away she walks (its src/footsteps.js).
+def footfall(r, low, knock, sole, decay, roll, heel_db=0.0, sole_db=-8.0, roll_db=-7.0, attack=0.002, tick=None):
+    """One step. r: the numbers of this step.  low: the pitch the heel's knock settles on (Hz, a range);
+    knock: how long it rings (s);  sole: the band of the sole's breath (Hz), decay: how long it lasts (s);
+    roll: when the rest of the foot comes down (s, a range), and how loud beside the heel (dB);
+    attack: how fast the breath comes up (s);  tick: a short dry note of the hard floor (Hz, a range), if any."""
+    x = tt(0.34)
+    lo, hi = sole[0] * r.uniform(0.85, 1.15), sole[1] * r.uniform(0.85, 1.15)
+
+    def breath(seconds, start=0.0):
+        n = band(r.standard_normal(len(x)), lo, hi)
+        t = np.maximum(x - start, 0)
+        return n / np.sqrt(np.mean(n ** 2)) / 3 * np.where(x >= start, (1 - np.exp(-t / attack)) * np.exp(-t / seconds), 0)
+
+    f = r.uniform(*low)
+    phase = 2 * np.pi * np.cumsum(f * (1 + 0.6 * np.exp(-x / 0.012))) / SR
+    y = 10 ** ((heel_db + r.uniform(-1.5, 1.5)) / 20) * np.sin(phase) * np.exp(-x / (knock * r.uniform(0.85, 1.2)))
+    y += 10 ** (sole_db / 20) * breath(decay * r.uniform(0.8, 1.25))
+    if tick:
+        y += 10 ** (heel_db / 20) * np.sin(2 * np.pi * r.uniform(*tick) * x) * np.exp(-x / 0.004)
+    y += 10 ** ((sole_db + roll_db + r.uniform(-2, 2)) / 20) * breath(decay * 1.6, r.uniform(*roll))
+    return edge(y, 0.001, 0.02)
+
+
+def step_soft(r, i):
+    y = footfall(r, low=(120, 170), knock=0.020, sole=(220, 1400), decay=0.016, roll=(0.07, 0.11), heel_db=-6, sole_db=4, roll_db=-6)
+    return room(lp(y, 1800), rt=0.40, wet=-19, low=250, high=3000, seed=200 + i)
+
+
+def step_tap(r, i):
+    y = footfall(r, low=(150, 210), knock=0.012, sole=(450, 3200), decay=0.009, roll=(0.06, 0.10), heel_db=-8, sole_db=5, roll_db=-9, attack=0.001, tick=(900, 1500))
+    return room(lp(y, 4500), rt=0.45, wet=-17, low=300, high=5000, seed=220 + i)
+
+
+def step_hush(r, i):
+    y = footfall(r, low=(110, 150), knock=0.016, sole=(300, 1100), decay=0.018, roll=(0.07, 0.11), heel_db=-14, sole_db=2, roll_db=-3, attack=0.006)
+    return room(lp(y, 1400), rt=0.45, wet=-16, low=250, high=2500, seed=240 + i)
+
+
+STEPS = {
+    'soft': ('A Soft Sole', 'やわらかい靴底が床に触れる、低くて丸い音', step_soft),
+    'tap': ('B Light Tap', '床の硬さが少し聞こえる、軽くて乾いた音', step_tap),
+    'hush': ('C Hush', '靴底が床をなでる、ごく小さくてこもった音', step_hush),
+}
+STEP_COUNT = 5       # the steps of a set: a, b, c ...
+STEP_LEVEL = -24.0   # the loudest 50 ms of a step at full level (the lobby turns it down with her distance)
+
+
 # ---------------------------------------------------------------- making the files
 def main(kinds):
     OUT.mkdir(parents=True, exist_ok=True)
@@ -473,9 +527,23 @@ def main(kinds):
             made[name] = {'title': title, 'about': about, 'file': f'ambient/{name}.wav', 'loudnessDb': round(float(loudness(y)), 1), 'seamStepOfUsual': round(seam / usual, 2), **facts(y)}
             print(f"ambient {name:5s} {made[name]}")
         manifest['ambient'] = made
+    if 'step' in kinds:
+        made = {}
+        for n, (name, (title, about, build)) in enumerate(STEPS.items()):
+            # (numbers of their own, so that the other kinds stay what they were, whichever kinds are asked for)
+            r = np.random.default_rng(7600 + n)
+            made[name] = {'title': title, 'about': about, 'sounds': {}}
+            for i in range(STEP_COUNT):
+                key = 'abcdefgh'[i]
+                y = level(trim(build(r, i)), STEP_LEVEL)
+                write(OUT / 'step' / name / f'{key}.wav', y)
+                made[name]['sounds'][key] = {'file': f'step/{name}/{key}.wav', **facts(y)}
+                print(f"step  {name:5s} {key} {made[name]['sounds'][key]}")
+        manifest['step'] = {'sets': made}
     listed.write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding='utf-8')
 
 
+KINDS = ('ui', 'boot', 'ambient', 'step')
 if __name__ == '__main__':
-    asked = [a for a in sys.argv[1:] if a in ('ui', 'boot', 'ambient')]
-    main(asked or ['ui', 'boot', 'ambient'])
+    asked = [a for a in sys.argv[1:] if a in KINDS]
+    main(asked or list(KINDS))

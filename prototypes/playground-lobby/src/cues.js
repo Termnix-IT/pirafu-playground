@@ -12,6 +12,8 @@
 //   hover  camera    the pointer of a mouse comes over an entry of the dock; the camera sets off
 //   boot-power  boot-ring  boot-name  boot-icons  boot-open  boot-expand  boot-land  boot-skip
 //                    the way in (intro/system.js says when each comes)
+//   step             a foot of the resident comes down on the floor of the room (stage.js says how far away and to
+//                    which side; footsteps.js makes it heard)
 //   bgm  sky         not moments but news: the state of the music and its track; the hour and the view outside
 const heard = new Set()
 
