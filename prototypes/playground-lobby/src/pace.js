@@ -18,6 +18,8 @@ export const PACE = {
   bound: 35,      // ms a frame: neither count is waited for longer than its frames would take at this pace
   most: 400,      // ms that one frame counts for at the most
   share: 0.6,     // the share of late frames past which the level goes down
+  early: 3,       // ms a frame may come before its time and still be drawn (putsOff)
+  beats: 8,       // times the beat of the display is taken from (createBeat)
 }
 
 export function createPace() {
@@ -39,4 +41,61 @@ export function createPace() {
     /** The level was changed: the judging begins anew, after a moment to settle. */
     reset() { left = 0; leftFor = 0; frames = 0; time = 0; late = 0 },
   }
+}
+
+// The beat of the display: the time from one callback of the browser to the next, where the browser was not kept
+// waiting. That is so after a callback at which nothing was drawn (`rest`): the page has nothing to do then, and
+// the next callback comes when the display is drawn anew. After a frame was drawn it need not be so: the next
+// callback may come two or three beats later, and a fast display would be taken for a slow one. But it never comes
+// sooner than the display is drawn anew; so a time after a frame is taken too where it is shorter (by half a
+// millisecond) than the beat is taken for: the window is on a faster display now, or the beat is uneven.
+//
+// The beat is the second shortest of the last eight such times (at least two), so that it is known soon, follows
+// the window to another display, and is neither lengthened by a callback that came late for once nor shortened by
+// one that came out of step. Times that no display has (under 2 ms, over 50 ms) are passed over. It is not
+// forgotten with time: while every callback is drawn there is nothing new to take it from.
+//
+// It may be taken for longer than it is where the browser itself is slow to call after a callback passed over
+// (most of eight times): the lobby then draws as for a display of that beat (putsOff), which is what the browser
+// gives it, until callbacks are passed over again.
+export function createBeat() {
+  const seen = []
+  let last = null, rested = false, beat = 0
+  return {
+    /** The browser called, at `now`. Gives the beat in ms, or 0 while it is not known. */
+    at(now) {
+      const gone = now - last
+      if (last !== null && gone >= 2 && gone <= 50 && (rested || (beat > 0 && gone < beat - 0.5))) {
+        seen.push(gone)
+        if (seen.length > PACE.beats) seen.shift()
+        beat = seen.length >= 2 ? [...seen].sort((a, b) => a - b)[1] : 0
+      }
+      last = now
+      rested = false
+      return beat
+    },
+    /** Nothing is drawn at this callback, and nothing else keeps the browser waiting. */
+    rest() { rested = true },
+  }
+}
+
+/**
+ * Whether a callback of the browser is passed over, `since` ms after the frame before, where `target` frames a
+ * second are wanted: it is while the frame would come too early (by more than PACE.early).
+ *
+ * At the full rate there is one case more. On a display whose beat is a little shorter than the time wanted (75 Hz:
+ * 13.3 ms against 16.7), every callback would come too early, and every other one would be drawn, 26.7 ms apart:
+ * each frame late (pace: over 24 ms), by the lobby's own doing, and the level of quality would go down on a machine
+ * that keeps up. So a callback is not passed over where the next one would come late, or within a millisecond of
+ * it (times may be rounded to the millisecond): `beat` is the time to the next one (createBeat). Such a display, of
+ * 73 to 83 Hz, is drawn at its own rate (one of 84 to 86 Hz too, where times are not rounded: passed over, its
+ * frames are 23 to 24 ms apart, and not late either).
+ *
+ * This holds only where a whole beat has gone by since the frame before (but for the rounding); where less has,
+ * the beat is not what it was taken for, and the callback is passed over as ever. So frames drawn in this way are
+ * 10.75 ms apart at the least, whatever the beat is taken for: 93 a second at the most.
+ */
+export function putsOff(since, target, beat = 0) {
+  if (since >= 1000 / target - PACE.early) return false
+  return !(target >= 60 && beat > 0 && since > beat - 1.5 && since + beat > PACE.late - 1)
 }

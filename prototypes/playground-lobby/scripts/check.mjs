@@ -12,7 +12,7 @@ import { measureFloor, sights, stroll, misfits, judgeStroll } from './floor.mjs'
 import { PLACES, DAIS } from '../src/space/places.js'
 import { ACTS, createRoam } from '../src/space/roam.js'
 import { STEP, voiceOf, createFootsteps } from '../src/footsteps.js'
-import { createPace } from '../src/pace.js'
+import { createBeat, createPace, putsOff } from '../src/pace.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const require = createRequire(path.join(here, '..', '..', '..', 'package.json'))
@@ -298,6 +298,72 @@ if (!only || only === 'pc') {
     // (what is not a time between two frames is passed over: the frames around it are judged as without it)
     const odd = downs([...steady(33.4, 70), NaN, 0, -40, ...steady(33.4, 30)])
     check('quality: a time that is none (nothing, less than nothing, not a number) is passed over', odd.length === 1 && odd[0][0] === 103, JSON.stringify(odd))
+
+    // A display of another beat, made up: the browser calls once a beat (`at`: at other times), and passes over
+    // the beats at which the page is still busy with a frame (`cost` ms each; `round`: with times rounded to 1 ms,
+    // as some browsers give them). The loop is gone through as stage.js goes through it at the full rate: the beat
+    // is taken from the callbacks, a callback is passed over or a frame drawn, and a frame drawn is judged. `old`:
+    // as it was before, by the time since the frame before alone. `from`: the frames are counted from then on.
+    const shown = (hz, { cost = 0, round = false, old = false, seconds = 10, at = null, from = 0 } = {}) => {
+      const beat = 1000 / hz, beatOf = createBeat(), judge = createPace()
+      let drawn = 0, late = 0, went = 0, lastDraw = -1000, busy = 0
+      for (let n = 1; ; n++) {
+        const real = at ? at(n) : n * beat
+        if (real >= seconds * 1000) break
+        if (real < busy) continue
+        const now = round ? Math.floor(real) : real
+        const known = old ? 0 : beatOf.at(now), since = now - lastDraw
+        if (putsOff(since, 60, known)) { beatOf.rest(); continue }
+        lastDraw = now; busy = real + cost
+        if (real >= from) { drawn += 1; if (since > 24) late += 1 }
+        if (judge.frame(since)) went += 1
+      }
+      return { perSecond: Math.round(drawn * 1000 / (seconds * 1000 - from)), late: Math.round(late * 100 / drawn), went }
+    }
+    const at75 = shown(75), was75 = shown(75, { old: true })
+    check('pacing: on a display of 75 Hz every callback is drawn, none of the frames is late, and the level is kept; as it was, every other one was drawn, each of them late, and the level went down',
+      at75.perSecond === 75 && at75.late === 0 && at75.went === 0 && was75.perSecond < 40 && was75.late === 100 && was75.went > 0, JSON.stringify({ at75, was75 }))
+    const own = [74, 75, 80, 83, 85, 86].map((hz) => [hz, shown(hz)])
+    const alike = [50, 60, 72, 88, 90, 100, 120, 144, 165, 240, 360].map((hz) => [hz, shown(hz), shown(hz, { old: true })])
+    check('pacing: displays of 74 to 86 Hz are drawn at their own rate, and all others as often as they were; on none of them is a frame late',
+      own.every(([hz, now]) => now.perSecond === hz && now.late === 0 && now.went === 0) && alike.every(([, now, was]) => now.perSecond === was.perSecond && now.late === 0 && now.went === 0),
+      JSON.stringify({ own: own.map(([hz, now]) => [hz, now.perSecond]), same: alike.map(([hz, now, was]) => [hz, now.perSecond, was.perSecond]) }))
+    // (times rounded to 1 ms: 13.3 ms is given as 13 or 14, 12.5 ms as 12 or 13. Passed over there, the frames of
+    // a display of 84 to 86 Hz are 23 to 24 ms apart: drawn at either rate, none is late.)
+    const rounded = [72, 75, 80, 83].map((hz) => [hz, shown(hz, { round: true })])
+    const roundedNear = [84, 85, 86].map((hz) => shown(hz, { round: true }))
+    const roundedAlike = [60, 90, 120, 144, 165, 240].map((hz) => [hz, shown(hz, { round: true }), shown(hz, { round: true, old: true })])
+    check('pacing: with times rounded to 1 ms, displays of 72 to 83 Hz are drawn at their own rate too, no frame is late on one of 84 to 86 Hz, and faster ones are drawn as often as they were',
+      rounded.every(([hz, now]) => now.perSecond === hz && now.late === 0 && now.went === 0) && roundedNear.every((now) => now.late === 0 && now.went === 0)
+        && roundedAlike.every(([, now, was]) => now.perSecond === was.perSecond && now.went === 0),
+      JSON.stringify({ rounded: rounded.map(([hz, now]) => [hz, now.perSecond]), near: roundedNear.map((now) => now.perSecond), same: roundedAlike.map(([hz, now, was]) => [hz, now.perSecond, was.perSecond]) }))
+    // (a frame is late by the time since the frame before alone, as ever: no machine is let off that was not)
+    const weak = [[75, 20], [240, 30], [165, 19], [120, 26]].map(([hz, cost]) => [shown(hz, { cost }), shown(hz, { cost, old: true })])
+    check('pacing: a machine that takes too long over a frame goes down a level all the same, as soon as it did, on displays of 75, 240, 165 and 120 Hz',
+      weak.every(([now, was]) => now.late === 100 && now.went > 0 && now.went === was.went), JSON.stringify(weak.map(([now]) => now)))
+    // The window is moved from a display of 80 Hz to one of 90 Hz after three seconds, every callback being drawn
+    // till then: the beat is found anew from the callbacks after a frame, which come sooner than it was taken for.
+    const moved = shown(80, { at: (n) => (n <= 240 ? n * 12.5 : 3000 + (n - 240) * 1000 / 90), from: 4000 })
+    // A display of 75 Hz whose callbacks come unevenly, 12.1 and 14.6 ms apart by turns.
+    const uneven = shown(75, { at: (n) => n * 1000 / 75 - (n % 2 ? 1.233 : 0), from: 1000 })
+    check('pacing: moved to a display of 90 Hz from one of 80 Hz, the room is drawn 45 times a second as on that display ever; and on a display of 75 Hz whose callbacks come unevenly every one is drawn, none late',
+      moved.perSecond === 45 && moved.late === 0 && uneven.perSecond === 75 && uneven.late === 0 && uneven.went === 0, JSON.stringify({ moved, uneven }))
+    // the beat of the display: [ms since the callback before, whether nothing is drawn at this one]
+    const beatFrom = (steps) => { const of = createBeat(); let t = 1000, beat = 0; for (const [gone, rest] of steps) { t += gone; beat = of.at(t); if (rest) of.rest() } return Math.round(beat * 100) / 100 }
+    const run = (gone, rest, n) => Array.from({ length: n }, () => [gone, rest])
+    const beatsSeen = {
+      first: [beatFrom(run(16.7, true, 2)), beatFrom(run(16.7, true, 3))],
+      drawn: beatFrom([...run(4.17, true, 10), ...run(12.5, false, 200)]),
+      lateOnce: beatFrom([...run(16.7, true, 8), [33.4, true], ...run(16.7, true, 3)]),
+      rounded: beatFrom(Array.from({ length: 30 }, (_, i) => [Math.floor((i + 1) * 13.333) - Math.floor(i * 13.333), true])),
+      outOfStep: [beatFrom([...run(13.33, true, 8), [8.33, true], ...run(13.33, true, 3)]), beatFrom([...run(13.33, true, 8), ...run(13.33, false, 5), [8.33, false], ...run(13.33, false, 5)])],
+      slower: [beatFrom([...run(4.17, true, 20), ...run(13.33, true, 6)]), beatFrom([...run(4.17, true, 20), ...run(13.33, true, 7)])],
+      faster: [beatFrom([...run(13.33, true, 20), ...run(4.17, true, 2)]), beatFrom([...run(12.5, true, 8), [11.11, false]]), beatFrom([...run(12.5, true, 8), ...run(11.11, false, 2)]), beatFrom([...run(12.5, true, 8), ...run(12.2, false, 9)])],
+    }
+    check('pacing: the beat of the display is taken from the callbacks at which nothing was drawn, and from those after a frame that come sooner than it: it is known after two of them, not lengthened by frames drawn or by a callback that is late for once, not shortened by one out of step, given to the ms where times are rounded, and follows the window to a slower display within eight of them and to a faster one in two',
+      JSON.stringify(beatsSeen) === JSON.stringify({ first: [0, 16.7], drawn: 4.17, lateOnce: 16.7, rounded: 13, outOfStep: [13.33, 13.33], slower: [4.17, 13.33], faster: [4.17, 12.5, 11.11, 12.5] }), JSON.stringify(beatsSeen))
+    check('pacing: where the beat is taken for longer than it is, no frame is drawn before its time; and a callback is passed over as ever at rest, and while the beat is not known',
+      putsOff(8.33, 60, 16.67) && putsOff(12.5, 60, 16.67) && !putsOff(16.67, 60, 16.67) && !putsOff(13.33, 60, 13.33) && !putsOff(12, 60, 12) && putsOff(13.33, 60, 0) && putsOff(11.36, 60, 11.36) && putsOff(10.7, 60, 12.2) && putsOff(20, 30, 13.33) && !putsOff(0.1, 1000, 0))
   }
   await choose(page, 'motion', 'reduce')
   check('motion can be reduced', await page.evaluate(() => document.documentElement.dataset.motion) === 'reduce')
@@ -1581,6 +1647,45 @@ if (!only || only === 'pc') {
   await slowed.waitForTimeout(800)
   check('quality: at the lightest level the room is still drawn, and the level is remembered for this visit', await space(slowed) === 'ready' && await slowed.evaluate(() => sessionStorage.getItem('pirafu-lobby-level')) === 'low')
   await weak.close()
+
+  // A display of 75 Hz, made up: the page's requestAnimationFrame is replaced by one that calls back on the beat of
+  // such a display, and passes a beat over while the page is busy, as a browser does. What is drawn is drawn for
+  // real. (Before, the lobby drew every other callback here, 26.7 ms apart, took every frame for late, and went
+  // down to the lightest level within six seconds.)
+  const paced = await browser.newContext({ viewport: { width: 1366, height: 768 } })
+  await paced.addInitScript((hz) => {
+    const beat = 1000 / hz, origin = performance.now(), channel = new MessageChannel()
+    let waiting = [], id = 0, due = origin + beat
+    channel.port1.onmessage = () => {
+      const now = performance.now()
+      if (now >= due) {
+        const at = origin + Math.floor((now - origin) / beat) * beat
+        due = at + beat
+        const calls = waiting
+        waiting = []
+        for (const [, call] of calls) call(at)
+      }
+      channel.port2.postMessage(0)
+    }
+    channel.port2.postMessage(0)
+    window.requestAnimationFrame = (call) => { waiting.push([++id, call]); return id }
+    window.cancelAnimationFrame = (n) => { waiting = waiting.filter(([m]) => m !== n) }
+  }, 75)
+  const pacedPage = await paced.newPage()
+  await pacedPage.goto(`${url}?intro=off&sound=off&character=off&t=12.5&scene=sky#/`)
+  await pacedPage.waitForFunction(() => document.documentElement.dataset.space === 'ready', null, { timeout: 120000 })
+  const on75 = await pacedPage.evaluate(async () => {
+    const { stage } = window.__lobby, wait = (ms) => new Promise((next) => setTimeout(next, ms))
+    await wait(1500)
+    stage.setQuality('auto')
+    // something moves all the while, as when the camera is turned
+    const began = performance.now()
+    while (performance.now() - began < 6500) { stage.wake(300); await wait(100) }
+    return { perSecond: stage.debug.drawnPerSecond, level: stage.level }
+  })
+  check('pacing: on a display of 75 Hz (its callbacks made up) the room is drawn 75 times a second while something moves, and the automatic level stays at the best',
+    on75.perSecond >= 70 && on75.perSecond <= 78 && on75.level === 'high', JSON.stringify(on75))
+  await paced.close()
 }
 
 // ------------------------------------------------------------------ tablet
