@@ -16,6 +16,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { U, P, applyTime, createDome, setScene as setSkyScene } from './space/sky.js'
 import { roomFov } from './view.js'
+import { PACE, createPace } from './pace.js'
 
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 
@@ -37,6 +38,9 @@ const LEVELS = {
   low: { pixels: 1.1e6, samples: 0, bloom: false, fps: [30, 24] },
 }
 const STEP_DOWN = { high: 'standard', standard: 'low' }
+// Frames drawn at the full rate where the automatic level is to be judged at once: as many as one judging takes
+// at the most (pace.js). Only the frames that are judged count (tick).
+const JUDGING = PACE.settle + PACE.judged
 // How often the resident's shadow is redrawn, per quality level: the seconds that pass at the least between two
 // redrawings, on her way and standing. Her shadow is the sun's shadow map, and redrawing it draws every shadow of
 // the room again, which is the dearest part of having her there. Its edge is soft and some 12 cm wide: at a
@@ -188,7 +192,8 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
       aim(true)
       roomLive = true
       shown = false
-      wake(3000)                    // long enough for the automatic quality check to see how this machine draws
+      wake(3000)
+      judge()                       // the automatic quality check sees how this machine draws
       return r
     }).catch((err) => { console.error(err); failed = true; roomPromise = null; shown = false; wake(); report() })
     return roomPromise
@@ -209,13 +214,30 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
   // in the room, waiting to be made ready, or being made ready (`preparing`). A model that is still on its way in
   // is let go of when it arrives (`away`).
   let preparing = null
+  // the frame drawn next is not one to judge the machine by (tick): nothing was drawn for a while, or what went
+  // before it was her being made ready, or let go of
+  let held = false
+  // Frames still to be drawn at the full rate so that the automatic level is judged at once, whether or not
+  // anything moves: asked for where the room has just come on screen, she has just come in or gone, the level has
+  // just been set, or has just gone down a step. They are counted in frames, not in time, so that a machine that
+  // takes a second over a frame is judged as well; and they run out by themselves, as the judging takes them.
+  // Only frames that are handed to the judging count (tick): what is owed is kept over the sky alone, over her
+  // being made ready and over frames that say nothing of the machine, and drawn after.
+  let owed = 0
+  // (her being made ready is under way: counted, for one may be given up while it still waits for her programs,
+  // and another begun)
+  let admitting = 0
+  function judge() { owed = S.auto && !shoot && !uncapped && STEP_DOWN[S.level] ? JUDGING : 0 }
   function dismiss() {
     away += 1
     characterPromise = null
     for (const one of new Set([arriving, preparing, character])) {
       try { one?.dispose() } catch (err) { console.warn('character: not let go of cleanly', err) }
     }
+    // (the room is another one without her: frames drawn with her in it do not count against it)
+    if (character) { pace.reset(); judge() }
     arriving = preparing = character = null
+    held = true
     shadowQuiet = false
     renderer.shadowMap.needsUpdate = true   // (her shadow goes with her)
   }
@@ -258,9 +280,10 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
     const made = arriving, turn = away, context = contexts
     arriving = null
     preparing = made
+    admitting += 1
     const group = new THREE.Group()
     group.add(made.object, made.contact)
-    const leave = () => { group.remove(made.object, made.contact); if (preparing === made) preparing = null }
+    const leave = () => { group.remove(made.object, made.contact); if (preparing === made) preparing = null; held = true }
     const goesOn = () => {
       if (turn === away && !lost && context === contexts && !paused && showsRoom()) return true
       leave()
@@ -310,6 +333,8 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
       if (onFeet) character.body.on(feet)
       onCharacter?.(character)
       wake()
+      pace.reset()   // (the room is another one with her in it: the automatic level is judged anew)
+      judge()
     } catch (err) {
       console.warn('character: not shown', err)
       leave()
@@ -317,6 +342,9 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
       try { made.dispose() } catch (failed) { console.warn('character: not let go of cleanly', failed) }
       renderer.shadowMap.needsUpdate = true
       if (turn === away) missed()
+    } finally {
+      admitting -= 1
+      held = true
     }
   }
 
@@ -445,24 +473,33 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
   const tagWidth = new Map()
   const tagSizes = new ResizeObserver((entries) => { for (const { target } of entries) tagWidth.set(target, target.offsetWidth) })
   for (const k of order) if (tags[k]) tagSizes.observe(tags[k])
-  let frame = 0, last = performance.now(), lastDraw = 0, activeUntil = 0
+  let frame = 0, last = performance.now(), lastDraw = 0, activeUntil = 0, full = false
   const perf = { drawn: 0, since: performance.now(), perSecond: 0 }
   // the automatic choice: a slow run of frames while the lobby is asking for 60 a second steps the level down once
-  const probe = { n: 0, slow: 0, settle: 0 }
+  const pace = createPace()
   /** Asks for full-rate drawing for a moment: something on screen is about to change. */
   function wake(ms = 1200) { activeUntil = Math.max(activeUntil, performance.now() + ms) }
+  // (while the tab is hidden the browser does not ask for frames at all: the first one after says nothing of the machine)
+  document.addEventListener('visibilitychange', () => { held = true })
 
   function tick(now) {
     requestAnimationFrame(tick)
-    if (paused || !drawable() || document.hidden) { last = now; return }
+    if (paused || !drawable() || document.hidden) { last = now; held = true; return }
     const level = LEVELS[S.level]
-    const moving = pt < 1 || !!fogAnim || now < activeUntil
+    const judging = owed > 0 && !admitting && showsRoom()
+    const moving = pt < 1 || !!fogAnim || now < activeUntil || judging
     const target = shoot || uncapped ? 1000 : level.fps[moving ? 0 : 1]
-    if (now - lastDraw < 1000 / target - 3) return
+    // (a frame put off for the rate at rest: the next one drawn is late by that, not by the machine)
+    if (now - lastDraw < 1000 / target - 3) { if (target < 60) held = true; return }
     const dt = Math.min(Math.max(0, (now - last) / 1000), 0.1)
     last = now
     const sinceDraw = now - lastDraw
     lastDraw = now
+    // Whether this frame's time says how the machine draws. It does not after a while without drawing (the tab was
+    // hidden, the stage paused, a frame put off at rest), after the room and the sky alone changed places, after
+    // the resident was made ready or let go of, nor where the frame before was not one asked for at the full rate.
+    const unpaced = held || !full
+    held = false; full = target >= 60
     U.uTime.value += dt; frame++
     applyTime(hour())
     renderer.toneMappingExposure = P.exp
@@ -520,15 +557,15 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
       // the floor's reflection is redrawn every frame while something moves, every other frame at rest
       if (moving || frame % 2 === 0) draws(() => room.renderReflection(cur.look))
       // Automatic quality: only while 60 frames a second are being asked for, and not in the first moments
-      // after a change. A second of mostly slow frames steps down one level. It never steps back up by itself,
-      // so the level cannot flicker between two settings.
-      if (S.auto && !shoot && !uncapped && moving && STEP_DOWN[S.level]) {
-        if (probe.settle < 40) probe.settle++
-        else { probe.n++; if (sinceDraw > 24) probe.slow++ }
-        if (probe.n >= 60) {
-          if (probe.slow > 36) { S.level = STEP_DOWN[S.level]; applyLevel(); onLevel?.(S.level); probe.settle = 0 }
-          probe.n = 0; probe.slow = 0
-        }
+      // after a change. A run of mostly late frames steps down one level (pace.js: 60 frames, or as many as come
+      // in two seconds, so that a slow machine is found out soon too). It never steps back up by itself, so the
+      // level cannot flicker between two settings. While the resident is made ready the frames are not judged:
+      // what holds them up then is over once she is there.
+      // Gone down a step, the next level is judged at once, without waiting for something to move again.
+      // (`held` anew: she was taken out of the room in this very frame)
+      if (S.auto && !shoot && !uncapped && moving && !unpaced && !held && !admitting && STEP_DOWN[S.level]) {
+        if (owed > 0) owed -= 1
+        if (pace.frame(sinceDraw)) { S.level = STEP_DOWN[S.level]; applyLevel(); onLevel?.(S.level); judge() }
       }
     }
     draws(() => composer.render(dt))
@@ -543,7 +580,7 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
   const stage = {
     /** Shows the room (downloading it on first use) or the sky alone. */
     setRoom(want) {
-      if (want !== S.wantRoom) shown = false
+      if (want !== S.wantRoom) { shown = false; held = true }
       S.wantRoom = want
       if (room) room.group.visible = want
       if (want && !failed) ensureRoom()
@@ -565,9 +602,10 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
     setQuality(level, start = null) {
       S.auto = level === 'auto'
       S.level = S.auto ? (LEVELS[start] ? start : 'high') : level
-      probe.n = probe.slow = probe.settle = 0
+      pace.reset()
       applyLevel()
       wake(3000)
+      judge()
       onLevel?.(S.level)
     },
     /**
@@ -586,14 +624,14 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
     /** The resident strolls from place to place, or keeps to the place she is at. */
     setStrolls(on) { strolls = !!on; character?.linger(!strolls); arriving?.linger(!strolls) },
     /** Stops drawing altogether (the still-image mode), or resumes it. The loaded space is kept, so coming back is immediate. */
-    pause(on) { paused = on; if (!on) wake() },
+    pause(on) { paused = on; held = true; if (!on) wake() },
     /** Terminals react to the pointer only in the lobby view. */
     setPicking(on) { S.picking = on; if (!on) hover(null) },
     /** Lights a terminal up as the pointer does, for the keyboard: the key of the terminal whose sign has the focus, or null. */
     mark(key) { marked = key; light() },
     wake,
     get level() { return S.level },
-    debug: { THREE, renderer, scene, camera, S, U, P, sight, get room() { return room }, get character() { return character }, get drawnPerSecond() { return perf.perSecond },
+    debug: { THREE, renderer, scene, camera, S, U, P, sight, get room() { return room }, get character() { return character }, get drawnPerSecond() { return perf.perSecond }, get owed() { return owed },
       /** Puts the camera somewhere else, to look at a part of the room closely (scripts only). */
       view(pos, look) { go(new THREE.Vector3(...pos), new THREE.Vector3(...look), true); wake() },
       /** Draws one frame `dt` seconds on, whatever the clock says: with the stage paused, a script can walk through a motion frame by frame. */

@@ -12,6 +12,7 @@ import { measureFloor, sights, stroll, misfits, judgeStroll } from './floor.mjs'
 import { PLACES, DAIS } from '../src/space/places.js'
 import { ACTS, createRoam } from '../src/space/roam.js'
 import { STEP, voiceOf, createFootsteps } from '../src/footsteps.js'
+import { createPace } from '../src/pace.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const require = createRequire(path.join(here, '..', '..', '..', 'package.json'))
@@ -246,6 +247,58 @@ if (!only || only === 'pc') {
   await choose(page, 'quality', 'auto')
   await page.waitForTimeout(1500)
   check('quality: back to 3D without loading it again', await space(page) === 'ready')
+  // The automatic level leaves out 40 frames, then looks at 60 together, and waits for neither longer than they
+  // would take at just under 30 a second (src/pace.js): tried here on frames that are made up, each given as the
+  // milliseconds since the one before.
+  {
+    // the frames at which the level went down, counted from 1, and the milliseconds gone by then
+    const downs = (frames, judge = createPace()) => { const at = []; let ms = 0; frames.forEach((took, i) => { ms += took; if (judge.frame(took)) at.push([i + 1, Math.round(ms)]) }); return at }
+    const steady = (took, n) => Array.from({ length: n }, () => took)
+    // the way it was judged before, by frames alone
+    const byFrames = () => {
+      let n = 0, slow = 0, settle = 0
+      return { frame(took) {
+        if (settle < 40) { settle += 1; return false }
+        n += 1; if (took > 24) slow += 1
+        if (n < 60) return false
+        const down = slow > 36; n = 0; slow = 0; if (down) settle = 0
+        return down
+      } }
+    }
+    const quick = downs(steady(16.7, 1200)), half = downs(steady(33.4, 199))
+    check('quality: the automatic level stays at a steady 60 frames a second, and at 30 a second it goes down after a hundred frames, as it always did',
+      quick.length === 0 && half.length === 1 && half[0][0] === 100, JSON.stringify({ quick, half }))
+    // frames of a machine between 30 and 60 a second, none longer than 35 ms but a halt now and then: on time or
+    // late by turns of chance, late ones a third to two thirds of all, alone or in runs
+    let seed = 20261213
+    const chance = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296 }
+    const runs = []
+    for (const p of [0.34, 0.4, 0.45, 0.5, 0.55, 0.6, 0.66]) for (const stay of [p, 0.85]) {
+      let was = false
+      const turn = p * (1 - stay) / (1 - p)
+      runs.push(Array.from({ length: 3600 }, (_, i) => { was = chance() < (was ? stay : turn); return i % 900 === 899 ? 180 : was ? 31 + chance() * 3 : 15.5 + chance() * 2.4 }))
+    }
+    const same = runs.every((frames) => JSON.stringify(downs(frames)) === JSON.stringify(downs(frames, byFrames())))
+    const stepped = runs.filter((frames) => downs(frames).length).length
+    check('quality: a machine whose frames take 35 ms or less each (30 a second or more) is judged on the very frames it was before', same && stepped > 3 && stepped < runs.length, `${runs.length} runs of a minute or so, the level went down in ${stepped}`)
+    // (what the bound in time costs: two seconds of slow frames are enough, where 60 frames were waited for)
+    const spell = [...steady(16.7, 40), ...steady(60, 35), ...steady(16.7, 25)]
+    check('quality: two seconds of slow frames among quick ones take the level down, which by frames alone they did not', JSON.stringify(downs(spell).map(([n]) => n)) === '[75]' && downs(spell, byFrames()).length === 0, JSON.stringify(downs(spell)))
+    const slow = downs(steady(79, 100)), slower = downs(steady(200, 20)), crawl = downs(steady(2400, 10)), short = downs(steady(2400, 9))
+    check('quality: a slower machine is found out within four seconds, whether it draws 13 frames a second or 5, where it used to take a hundred frames; a second step takes as long again',
+      slow.length === 2 && slow[0][1] > 2500 && slow[0][1] < 4000 && slow[1][1] - slow[0][1] > 2500 && slow[1][1] - slow[0][1] < 4000 && slower.length === 1 && slower[0][1] > 2500 && slower[0][1] <= 4000 && downs(steady(79, 99), byFrames()).length === 0,
+      JSON.stringify({ slow, slower }))
+    check('quality: frames that take seconds each take the level down after ten of them, not after a hundred', crawl.length === 1 && crawl[0][0] === 10 && short.length === 0, JSON.stringify({ crawl, short }))
+    const halt = downs([...steady(16.7, 100), 1500, ...steady(16.7, 200)])
+    const halts = downs([...steady(16.7, 60), 450, 450, 450, ...steady(16.7, 200)])
+    const mixed = downs(Array.from({ length: 600 }, (_, i) => (i % 2 ? 33.4 : 16.7)))
+    const mostly = downs(Array.from({ length: 600 }, (_, i) => (i % 3 ? 33.4 : 16.7)))
+    check('quality: one long halt among frames that come in time does not take the level down, nor do three in a row, nor late frames that are half of all; two late frames in three do',
+      halt.length === 0 && halts.length === 0 && mixed.length === 0 && mostly.length > 0 && mostly[0][0] === 100, JSON.stringify({ halt, halts, mixed, mostly: mostly.slice(0, 2) }))
+    // (what is not a time between two frames is passed over: the frames around it are judged as without it)
+    const odd = downs([...steady(33.4, 70), NaN, 0, -40, ...steady(33.4, 30)])
+    check('quality: a time that is none (nothing, less than nothing, not a number) is passed over', odd.length === 1 && odd[0][0] === 103, JSON.stringify(odd))
+  }
   await choose(page, 'motion', 'reduce')
   check('motion can be reduced', await page.evaluate(() => document.documentElement.dataset.motion) === 'reduce')
   await choose(page, 'view', 'sky')
@@ -952,6 +1005,20 @@ if (!only || only === 'pc') {
     await host.waitForTimeout(600)
     const again = await host.evaluate(holds)
     check('the setting brings her back: she is fetched again and comes into the room', back && models.length === before + 1 && await inRoom() === 1 && again.textures === withHer.textures && again.geometries === withHer.geometries, JSON.stringify(again))
+    // sent away, the room is another one: the automatic level is judged anew, on frames drawn without her
+    const anew = await host.evaluate(async () => {
+      const { stage } = window.__lobby, began = performance.now()
+      while (stage.debug.owed > 0 && performance.now() - began < 10000) await new Promise((res) => setTimeout(res, 100))
+      const before = stage.debug.owed
+      stage.setResident(false)
+      const after = stage.debug.owed
+      stage.setResident(true)
+      return { before, after, auto: stage.debug.S.auto, level: stage.level }
+    })
+    check('quality: once she has come in the judging runs out by itself, and sent away, the room without her is judged anew',
+      anew.before === 0 && anew.after === (anew.auto && anew.level !== 'low' ? 100 : 0), JSON.stringify(anew))
+    await comes()
+    await host.waitForTimeout(600)
     // in and out many times over, faster than she can be models: one of her at the end, and nothing piled up
     await host.evaluate(async () => {
       const stage = window.__lobby.stage
@@ -1468,6 +1535,52 @@ if (!only || only === 'pc') {
   await noGl.waitForTimeout(400)
   check('without WebGL: there is no room, and no sign of a terminal can take the focus', !(await signsReachable(noGl)) && await signsNamed(noGl) === 0)
   await plain.close()
+
+  // On a machine that cannot keep up, the automatic level goes down by itself, and soon: the page's scripts are
+  // made twenty times slower (which this machine's graphics card is not: a frame takes half a second or so), and
+  // the automatic level is begun anew from the best. Nothing is moved after that: the frames a judging takes are
+  // drawn whether anything moves or not, and a step down asks for the next level to be judged at once.
+  const weak = await browser.newContext({ viewport: { width: 1366, height: 768 } })
+  const slowed = await weak.newPage()
+  await slowed.goto(`${url}?intro=off&sound=off&character=off&t=12.5&scene=sky#/`)
+  await slowed.waitForFunction(() => document.documentElement.dataset.space === 'ready', null, { timeout: 120000 })
+  await slowed.waitForTimeout(5000)
+  const levelBefore = await slowed.evaluate(() => window.__lobby.stage.level)
+  check('quality: left as it is, this machine keeps the best level through the judging at the start', levelBefore === 'high', levelBefore)
+  // What is owed to the judging is drawn in the room: over the sky alone it is kept (and the sky is not drawn at
+  // the full rate for it), and it is drawn once the room is back.
+  const kept = await slowed.evaluate(async () => {
+    const { stage } = window.__lobby, wait = (ms) => new Promise((next) => setTimeout(next, ms))
+    const start = stage.debug.owed
+    stage.setRoom(false)
+    stage.setQuality('auto')
+    await wait(4500)
+    const sky = { owed: stage.debug.owed, perSecond: stage.debug.drawnPerSecond }
+    stage.setRoom(true)
+    const began = performance.now()
+    while (stage.debug.owed > 0 && performance.now() - began < 8000) await wait(100)
+    return { start, sky, room: { owed: stage.debug.owed, level: stage.level, ms: Math.round(performance.now() - began) } }
+  })
+  check('quality: the frames owed to the judging are kept over the sky alone, which is not drawn at the full rate for them, and are drawn once the room is back',
+    kept.start === 0 && kept.sky.owed === 100 && kept.sky.perSecond <= 36 && kept.room.owed === 0 && kept.room.level === 'high', JSON.stringify(kept))
+  const throttle = await weak.newCDPSession(slowed)
+  await throttle.send('Emulation.setCPUThrottlingRate', { rate: 20 })
+  // (the time is taken in the page: asking from outside takes long itself while the page is this slow)
+  const fell = await slowed.evaluate(async () => {
+    const { stage } = window.__lobby, began = performance.now(), steps = []
+    stage.setQuality('auto')
+    let level = stage.level
+    while (stage.level !== 'low' && performance.now() - began < 50000) {
+      await new Promise((next) => setTimeout(next, 100))
+      if (stage.level !== level) { level = stage.level; steps.push([level, Math.round(performance.now() - began)]) }
+    }
+    return { from: steps.length ? 'high' : level, level: stage.level, steps, ms: Math.round(performance.now() - began), perSecond: stage.debug.drawnPerSecond }
+  })
+  await throttle.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+  check('quality: on a machine made slow, the automatic level goes all the way down to the lightest in half a minute, with nothing moved meanwhile', fell.level === 'low' && fell.ms < 30000, JSON.stringify(fell))
+  await slowed.waitForTimeout(800)
+  check('quality: at the lightest level the room is still drawn, and the level is remembered for this visit', await space(slowed) === 'ready' && await slowed.evaluate(() => sessionStorage.getItem('pirafu-lobby-level')) === 'low')
+  await weak.close()
 }
 
 // ------------------------------------------------------------------ tablet
