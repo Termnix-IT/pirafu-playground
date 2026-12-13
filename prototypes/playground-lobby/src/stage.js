@@ -16,7 +16,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { U, P, applyTime, createDome, setScene as setSkyScene } from './space/sky.js'
 import { roomFov } from './view.js'
-import { PACE, createPace } from './pace.js'
+import { PACE, createBeat, createPace, putsOff } from './pace.js'
 
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 
@@ -477,6 +477,8 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
   const perf = { drawn: 0, since: performance.now(), perSecond: 0 }
   // the automatic choice: a slow run of frames while the lobby is asking for 60 a second steps the level down once
   const pace = createPace()
+  // the beat of the display, taken from the callbacks of the browser (tick)
+  const beatOf = createBeat()
   /** Asks for full-rate drawing for a moment: something on screen is about to change. */
   function wake(ms = 1200) { activeUntil = Math.max(activeUntil, performance.now() + ms) }
   // (while the tab is hidden the browser does not ask for frames at all: the first one after says nothing of the machine)
@@ -484,13 +486,15 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
 
   function tick(now) {
     requestAnimationFrame(tick)
+    const beat = beatOf.at(now)
     if (paused || !drawable() || document.hidden) { last = now; held = true; return }
     const level = LEVELS[S.level]
     const judging = owed > 0 && !admitting && showsRoom()
     const moving = pt < 1 || !!fogAnim || now < activeUntil || judging
     const target = shoot || uncapped ? 1000 : level.fps[moving ? 0 : 1]
     // (a frame put off for the rate at rest: the next one drawn is late by that, not by the machine)
-    if (now - lastDraw < 1000 / target - 3) { if (target < 60) held = true; return }
+    // (while she is made ready the browser is kept waiting by that, and the next callback tells nothing of the beat)
+    if (putsOff(now - lastDraw, target, beat)) { if (!admitting) beatOf.rest(); if (target < 60) held = true; return }
     const dt = Math.min(Math.max(0, (now - last) / 1000), 0.1)
     last = now
     const sinceDraw = now - lastDraw

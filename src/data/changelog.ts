@@ -13,6 +13,7 @@ export type ChangelogEntry =
   | { date: string; kind: 'launch' }
 
 export const changelog: ChangelogEntry[] = [
+  { date: '2026-12-14', kind: 'site', area: 'システム', text: '75 Hzのディスプレイでロビーの画質が下がる問題を修正' },
   { date: '2026-12-13', kind: 'site', area: 'システム', text: 'ロビーの画質の自動調整を、遅い端末で早く効くように変更' },
   { date: '2026-12-12', kind: 'site', area: 'ページ', text: 'ロビーに住人の若葉ひよりを追加' },
   { date: '2026-12-11', kind: 'site', area: 'ページ', text: 'ロビーにBGM、効果音、環境音を追加' },
