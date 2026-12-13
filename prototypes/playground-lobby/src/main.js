@@ -186,6 +186,7 @@ function applyAir() {
 }
 let settled = false   // the lobby is on screen and at rest: the sounds of the controls may be fetched
 let resident = false  // the resident has come into the room: her steps may be fetched
+let residentLost = false  // she could not be fetched, or was taken out of the room after a failure: the settings say so
 function applySound() {
   audio.set({
     master: prefs.mute === 'on' ? 0 : prefs.volMaster / 100, sfx: prefs.volSfx / 100, air: prefs.volAir / 100,
@@ -592,7 +593,8 @@ function settingsStatus(previewQuality) {
   $('qualityDesc').innerHTML = `<b>${q.label}</b>${esc(q.about)}`
   // the resident is only ever in the 3D room
   $('residentNote').textContent = unpeopled ? '確認用のURLで住人を外しているため、ここでは変えられません。'
-    : prefs.resident === 'on' && spaceMode() !== 'room' ? 'いまは3D空間を表示していないので、住人は現れません。' : ''
+    : prefs.resident === 'on' && spaceMode() !== 'room' ? 'いまは3D空間を表示していないので、住人は現れません。'
+    : prefs.resident === 'on' && residentLost ? '住人を表示できませんでした。オフにしてからオンに戻すと、もう一度読み込みます。' : ''
   $('settings').querySelector('[data-field="roam"]').disabled = !peopled()
   $('roamNote').textContent = peopled() ? 'オフにすると、住人はいまいる場所で過ごします。' : '住人がいないときは選べません。'
   $('qualityDesc').classList.toggle('is-preview', !!previewQuality && previewQuality !== prefs.quality)
@@ -613,7 +615,7 @@ function applyPrefs(changed) {
   if (!changed || changed === 'scene') { stage?.setScene(SCENES.findIndex((s) => s.key === prefs.scene), !changed); syncBackdrop() }
   if (!changed || changed === 'view' || changed === 'quality') applySpace()
   if (changed === 'time') stage?.wake()
-  if (changed === 'resident') stage?.setResident(peopled())
+  if (changed === 'resident') { residentLost = false; stage?.setResident(peopled()) }
   if (changed === 'roam') stage?.setStrolls(prefs.roam === 'on')
   if (changed === 'track' || changed in SOUND) applyBgm(true)
 }
@@ -768,7 +770,7 @@ function ensureStage() {
         if (arrived) { syncStage(); applyAir() }   // the room is there now: show the open work on its terminal
       },
       onLevel(level) { levelInUse = level; if (prefs.quality === 'auto') store('sessionStorage', 'pirafu-lobby-level', level); showLevel() },
-      onCharacter() { resident = true; steps.warm() },
+      onCharacter(she) { resident = !!she; residentLost = !she; if (she) steps.warm(); settingsStatus() },
       // her steps are heard once the lobby is on screen, not under the way in
       onFeet(what, heard) { if (!settled) return; if (what === 'walk') steps.ahead(); else cue('step', heard) },
     })

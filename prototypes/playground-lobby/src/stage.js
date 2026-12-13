@@ -65,7 +65,8 @@ const SHADOW_EVERY = { high: [1 / 30, 1 / 10], standard: [1 / 30, 1 / 10], low: 
  * @param {boolean} [o.strolls] whether the resident strolls from place to place at first; `setStrolls` changes it
  * @param {boolean} [o.roams] whether the resident goes about the room by herself at all (not for the tools that move her)
  * @param {number} [o.seed] the same seed gives the same strolls again
- * @param {(character: object) => void} [o.onCharacter] the resident of the room has arrived
+ * @param {(character: object | null) => void} [o.onCharacter] the resident of the room has arrived; or, with null,
+ *   she cannot be had: she could not be fetched or made ready, or was taken out of the room after a failure
  * @param {(what: 'walk' | 'step', heard?: object) => void} [o.onFeet] the resident sets off ('walk'), or a foot of
  *   hers comes down ('step'): { side: 'left' | 'right', stride: the length of the step against a full one,
  *   far: metres from the camera, aside: -1 (straight to the left of the camera) to 1 (straight to its right) }
@@ -199,8 +200,10 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
     characterPromise = import('./space/character.js')
       .then((m) => (turn === away ? m.createCharacter({ renderer, parent: room.group, roams, lingers: !strolls, seed }) : null))
       .then((made) => { if (!made) return; if (turn !== away) { made.dispose(); return } arriving = made; wake() })
-      .catch((err) => { console.warn('character: not shown', err) })
+      .catch((err) => { console.warn('character: not shown', err); if (turn === away) missed() })
   }
+  // (whoever is told may fail at it: the lobby goes on all the same)
+  function missed() { try { onCharacter?.(null) } catch (err) { console.warn('character: her absence was not told', err) } }
 
   // She is sent away: what is loaded of her, and what it holds on the graphics card, is let go of, whether she is
   // in the room, waiting to be made ready, or being made ready (`preparing`). A model that is still on its way in
@@ -223,6 +226,7 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
     console.warn(`character: taken out of the room (${what})`, err)
     wantCharacter = false
     dismiss()
+    missed()
   }
 
   // The programs her shadow is drawn with are not those of her materials: three.js draws a shadow with a depth
@@ -312,6 +316,7 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
       if (character === made) character = null
       try { made.dispose() } catch (failed) { console.warn('character: not let go of cleanly', failed) }
       renderer.shadowMap.needsUpdate = true
+      if (turn === away) missed()
     }
   }
 

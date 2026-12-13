@@ -85,6 +85,13 @@ export async function createCharacter({ renderer, parent, onProgress, roams = tr
   const gltf = await loader.loadAsync(ASSETS + 'hiyori.vrm', (e) => onProgress?.(e.loaded, e.lengthComputable ? e.total : 0))
   const vrm = gltf.userData.vrm
   if (!vrm) throw new Error('character: the file is not a VRM')
+  // A picture of hers that could not be read is left out by the loader, and she would be drawn without it: her
+  // hair or her face in plain white. She is not shown so; what was read of her is let go of.
+  const pictures = await gltf.parser.getDependencies('texture')
+  if (pictures.some((picture) => !picture?.image)) {
+    for (const picture of pictures) { picture?.image?.close?.(); picture?.dispose() }
+    throw new Error('character: one of her textures could not be read')
+  }
   VRMUtils.removeUnnecessaryVertices(gltf.scene)
   VRMUtils.combineSkeletons(gltf.scene)
 
