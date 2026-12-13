@@ -1,6 +1,7 @@
 // Drives the lobby the way a visitor would and reports what holds: loading that never blocks, the topics
 // carousel, routes, keyboard, settings, the music and the seam of its loops, the still-image mode, the terminals of
-// the 3D room (by pointer and by keyboard), the resident of the room and her two settings, and what a phone downloads.
+// the 3D room (by pointer and by keyboard), the resident of the room, her two settings and what becomes of the lobby
+// when she cannot be fetched, and what a phone downloads.
 // Start the dev server first (npm run dev), then:  node scripts/check.mjs [--url http://127.0.0.1:5175/] [--only pc|tablet|phone|intro]
 // Exits with 1 if any check fails. Do not edit sources while it runs.
 import { readFile } from 'node:fs/promises'
@@ -1074,7 +1075,85 @@ if (!only || only === 'pc') {
   const withRoom = await host.evaluate(() => document.getElementById('residentNote').textContent)
   check('where the room is not drawn, the setting says that the resident is only ever in the room', noRoom.length > 0 && withRoom === '', `"${noRoom}" / "${withRoom}"`)
   await clearPrefs(host)
+  // Whatever else is changed in the settings, she stays the one she was: the still-image mode, every level of
+  // quality, the sky alone and every scene neither fetch her again nor make another of her.
+  await host.goto(`${url}?intro=off&t=12.5&scene=sky&seed=11#/settings`)
+  await settled(host)
+  if (await comes()) {
+    await host.waitForTimeout(600)
+    const fetched = models.length
+    await host.evaluate(() => { window.__her = window.__lobby.debug.character })
+    const start = await host.evaluate(holds)
+    for (const level of ['still', 'low', 'standard', 'high', 'auto']) { await choose(host, 'quality', level); await host.waitForTimeout(700) }
+    for (const view of ['sky', 'room', 'auto']) { await choose(host, 'view', view); await host.waitForTimeout(900) }
+    for (const scene of ['cloud', 'water', 'sky']) { await choose(host, 'scene', scene); await host.waitForTimeout(600) }
+    await host.waitForTimeout(1200)
+    const still = await host.evaluate(() => { const d = window.__lobby.debug, c = d.character; return { same: c === window.__her, shown: !!c?.shown, inRoom: c?.object.parent === d.room.group, space: document.documentElement.dataset.space } })
+    const end = await host.evaluate(holds)
+    check('through the still-image mode, every level of quality, the sky alone and every scene, the resident stays the one she was, and is not fetched again',
+      still.same && still.shown && still.inRoom && still.space === 'ready' && models.length === fetched && end.geometries === start.geometries, JSON.stringify({ ...still, fetched: models.length - fetched, geometries: [start.geometries, end.geometries] }))
+  } else check('the resident arrives for the check of the other settings', false)
+  await clearPrefs(host)
   await host.close()
+
+  // ---------------------------------------------------------------- when she cannot be fetched
+  // Whatever of hers does not arrive, the lobby is what it is without her, and the settings say that she could not
+  // be shown. (The browser itself writes a refused request to the console: these pages are not listened to for it.)
+  const noted = (of) => of.waitForFunction(() => document.getElementById('residentNote')?.textContent.length > 0, null, { timeout: 60000 }).then(() => true, () => false)
+  const toDraw = async (of) => { await of.evaluate(() => { location.hash = '#/settings' }); await of.waitForTimeout(900); await openTabOf(of, 'input[name="resident"]') }
+  {
+    const lone = await context.newPage()
+    const thrown = []
+    lone.on('pageerror', (e) => thrown.push(e.message))
+    await lone.route(/hiyori\.vrm/, (route) => route.abort())
+    await lone.goto(`${url}?intro=off&t=12.5&scene=sky&seed=11#/`)
+    await settled(lone)
+    await toDraw(lone)
+    const said = await noted(lone)
+    const without = { ...(await lone.evaluate(holds)), character: await lone.evaluate(() => window.__lobby.debug.character === null), space: await space(lone), note: await lone.locator('#residentNote').textContent() }
+    await lone.evaluate(() => { location.hash = '#/' })
+    await lone.waitForTimeout(600)
+    await lone.click('#dock-games')
+    const used = await lone.waitForSelector('#sheet.is-in .work-title', { timeout: 5000 }).then(() => true, () => false) && await lone.locator('.sheet-foot .btn.primary').isVisible()
+    await lone.keyboard.press('Escape')
+    check('when her model cannot be fetched, the room is as it is without her, the works are within reach, and the settings say that she could not be shown',
+      said && without.character && without.space === 'ready' && without.geometries === bareHolds.geometries && without.textures === bareHolds.textures && used && thrown.length === 0, JSON.stringify({ ...without, bare: bareHolds, used, thrown: thrown.slice(0, 2) }))
+    // the line mended, and the setting turned off and on: she is asked for anew
+    await lone.unroute(/hiyori\.vrm/)
+    await toDraw(lone)
+    await choose(lone, 'resident', 'off')
+    await choose(lone, 'resident', 'on')
+    const came = await lone.waitForFunction(() => window.__lobby.debug.character?.shown, null, { timeout: 60000 }).then(() => true, () => false)
+    check('asked for anew once she can be fetched, she comes into the room, and the settings no longer say that she could not be shown', came && await lone.locator('#residentNote').textContent() === '', `came ${came}`)
+    await clearPrefs(lone)
+    await lone.close()
+
+    // one of her pictures missing: she is not shown without it, and nothing of her is left behind
+    const torn = await context.newPage()
+    await torn.route(/hiyori-head\.webp/, (route) => route.abort())
+    await torn.goto(`${url}?intro=off&t=12.5&scene=sky&seed=11#/`)
+    await settled(torn)
+    await toDraw(torn)
+    const tornSaid = await noted(torn)
+    await torn.waitForTimeout(600)
+    const tornLeft = { ...(await torn.evaluate(holds)), character: await torn.evaluate(() => window.__lobby.debug.character === null), inRoom: await torn.evaluate(() => { let n = 0; window.__lobby.debug.scene.traverse((o) => { if (o.name === 'Character') n += 1 }); return n }) }
+    check('when one of her textures cannot be read, she is not shown without it: the room holds nothing of her, and the settings say that she could not be shown',
+      tornSaid && tornLeft.character && tornLeft.inRoom === 0 && tornLeft.geometries === bareHolds.geometries && tornLeft.textures === bareHolds.textures && tornLeft.programs <= bareHolds.programs, JSON.stringify({ ...tornLeft, bare: bareHolds }))
+    await torn.close()
+
+    // her model on its way for a long time: the lobby is used meanwhile, and she comes in when it is there
+    const slow = await context.newPage()
+    await slow.route(/hiyori\.vrm/, async (route) => { await new Promise((next) => setTimeout(next, 5000)); await route.continue().catch(() => {}) })
+    await slow.goto(`${url}?intro=off&t=12.5&scene=sky&seed=11#/`)
+    await settled(slow)
+    const yet = await slow.evaluate(() => window.__lobby.debug.character === null)
+    await slow.click('#dock-games')
+    const meanwhile = await slow.waitForSelector('#sheet.is-in .work-title', { timeout: 5000 }).then(() => true, () => false) && await slow.locator('.sheet-foot .btn.primary').isVisible()
+    await slow.keyboard.press('Escape')
+    const arrives = await slow.waitForFunction(() => window.__lobby.debug.character?.shown, null, { timeout: 60000 }).then(() => true, () => false)
+    check('while her model is slow to arrive, the room is drawn and a work is opened without her; she comes in when it is there', yet && meanwhile && arrives, JSON.stringify({ yet, meanwhile, arrives }))
+    await slow.close()
+  }
 
   // she goes about the room by herself: the same strolls every time (seed), lived through at many times her pace
   const walker = await context.newPage()
@@ -1461,6 +1540,20 @@ if (!only || only === 'phone') {
   check('phone: the hidden UI can be brought back by touch', await page.locator('#restore').isVisible())
   await page.tap('#restore')
   check('phone: the UI is back', await page.evaluate(() => !document.getElementById('ui').inert))
+  // A visitor with a phone may choose the 3D room in the settings: it is fetched and drawn then, the resident comes
+  // in, and the lobby is used by touch as before.
+  await page.evaluate(() => { location.hash = '#/settings' })
+  await page.waitForTimeout(700)
+  await choose(page, 'view', 'room')
+  const roomOnPhone = await page.waitForFunction(() => document.documentElement.dataset.space === 'ready', null, { timeout: 180000 }).then(() => true, () => false)
+  const herOnPhone = roomOnPhone && await page.waitForFunction(() => window.__lobby.debug.character?.shown, null, { timeout: 60000 }).then(() => true, () => false)
+  await page.evaluate(() => { location.hash = '#/' })
+  await page.waitForTimeout(700)
+  await page.tap('#dock-games')
+  await page.waitForTimeout(900)
+  const footInRoom = await page.locator('.sheet-foot .btn.primary').boundingBox()
+  check('phone: with the 3D room chosen in the settings, the room is drawn, the resident comes in, and a work is opened by touch as before',
+    roomOnPhone && herOnPhone && !!footInRoom && footInRoom.y + footInRoom.height <= 844 && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), JSON.stringify({ roomOnPhone, herOnPhone, footInRoom }))
   await clearPrefs(page)
   await context.close()
 
