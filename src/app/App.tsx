@@ -46,7 +46,12 @@ function RouteAccessibility({ catalog }: { catalog: Catalog }) {
       if (!focused.hasAttribute('tabindex')) focused.tabIndex = -1
       focused.focus({ preventScroll: true })
       target.scrollIntoView()
-    } else if (changedPage) document.querySelector<HTMLElement>('main h1')?.focus()
+      // On a reload the browser also puts the page back where it was, before the fonts have settled the layout, and the
+      // heading ends up under the header. At an address with a hash the place is ours to choose.
+      history.scrollRestoration = 'manual'
+      return () => { history.scrollRestoration = 'auto' }
+    }
+    if (changedPage) document.querySelector<HTMLElement>('main h1')?.focus()
     // (`key`: the same address chosen again scrolls again)
   }, [pathname, hash, key])
   return null
