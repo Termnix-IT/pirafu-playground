@@ -50,11 +50,18 @@ function create() {
   if (short) el.dataset.short = ''
   document.body.appendChild(el)
 
-  let tl = null, over = false, showUi = () => {}, shown = false, watchdog = 0, size = null
+  let tl = null, over = false, showUi = () => { root.dataset.ready = '' }, shown = false, size = null
+  // Nothing may leave the visitor behind the veil. Until the way in begins (`run`), a page that stops on an error,
+  // or takes far too long, shows what there is of the lobby; after that the watchdog knows how long it may take.
+  let watchdog = setTimeout(skip, 30000)
+  addEventListener('error', skip)
+  addEventListener('unhandledrejection', skip)
   // once the lobby is shown it can be used: the layer no longer takes the pointer (a click then both reaches the
   // lobby and cuts the rest of the intro short)
   const show = () => { if (!shown) { shown = true; showUi(); el.style.pointerEvents = 'none' } }
   function end() {
+    removeEventListener('error', skip)
+    removeEventListener('unhandledrejection', skip)
     removeEventListener('pointerdown', skip, true)
     removeEventListener('keydown', onKey, true)
     removeEventListener('focusin', skip, true)
@@ -91,12 +98,17 @@ function create() {
   document.addEventListener('visibilitychange', onHide)
 
   return {
+    /** Takes the layer away at once: there is no lobby to show behind it. */
+    leave() { over = true; end() },
     /**
      * Plays it. `sceneReady` resolves once there is something of the room to show; the porthole waits for it, but
      * not for long. `view` says what the lobby shows ('room', 'still' or 'sky'), `sky` names the hour and the view.
      */
     async run({ sceneReady, reduced, showUi: showLobby, view, sky }) {
       showUi = showLobby
+      clearTimeout(watchdog)
+      removeEventListener('error', skip)
+      removeEventListener('unhandledrejection', skip)
       // cut short before the lobby could be shown (a key pressed while the page was still starting): it is shown now
       if (over) { showLobby(); return }
       // (a tab opened in the background plays nothing either: the lobby is simply there when it is looked at)

@@ -6,6 +6,7 @@ import sharp from 'sharp';
 import { afterEach, describe, expect, it } from 'vitest';
 // The shared runtime contract is JavaScript so future Python consumers do not depend on TypeScript.
 import { assertSafeUrl, generateCatalog, validateCatalog, validateManifest, validateRecord } from '../scripts/catalog.mjs';
+import { SITE, sitemapOf } from '../scripts/sitemap.mjs';
 
 const fixtureDirectory = new URL('../contracts/fixtures/', import.meta.url);
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(name, fixtureDirectory), 'utf8'));
@@ -133,7 +134,11 @@ describe('source validation and publication transformation', () => {
     expect(result.catalog.projects[0].launch).toEqual({ type: 'external' });
     expect(result.catalog.projects[1].visibility).toBe('unlisted');
     expect(result.catalog.projects[1].launch.url).toBe(unlisted.launch.url);
-    expect(result.media.size).toBe(1);
+    // the image itself and its WebP copy (it is narrower than every other width of the copies)
+    expect(result.media.size).toBe(2);
+    expect(result.catalog.projects[0].thumbnail!.sources).toEqual([{ src: expect.stringMatching(/^\/generated\/media\/sample-game\/[a-f0-9]{64}\.webp$/), width: 24 }]);
+    const sitemap = sitemapOf(result.catalog);
+    expect(sitemap.match(/<loc>[^<]+<\/loc>/gu)).toEqual(['/', '/about', '/projects/sample-game'].map((path) => `<loc>${SITE}${path}</loc>`));
     const serialized = await fs.readFile(path.join(root, 'src/data/generated/catalog.json'), 'utf8');
     expect(serialized).not.toContain('hidden-game');
     expect(serialized).not.toContain('publication');

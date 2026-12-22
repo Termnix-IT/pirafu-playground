@@ -25,27 +25,30 @@ npm run catalog:check  # 作品レコードと画像だけを検査
 - `src/data/changelog.ts`：「このサイトについて」に出す更新履歴。新しい順に手書きする。
 - `catalog/`：作品レコード（`projects/<id>.json`）と元画像（`media/<id>/`）。`contracts/v1/`のJSON Schemaで検証する。
 - `prototypes/playground-lobby/`：3Dのロビー。`npm run build`は`scripts/build-lobby.mjs`でロビーを`dist/lobby/`へ出力する。本番では`/lobby/`で公開する。Portalとは別のページで、Portalのヘッダーにある「ロビー」から`<a>`でリンクしている。公開する3D空間と静止画には、Gitで管理している`space/`の写しを使う。3D空間を作り直したら、`node scripts/publish-space.mjs`で`space/`へ写してcommitする。ロビーのBGMには、Gitで管理している`bgm/`のMP3と、曲の一覧（`tracks.json`）を使う。`tracks.json`には、曲を切れ目なくくり返すためのループの場所（`loops`）も書く。元のWAVはGitに入れず、`node scripts/bgm.mjs`で、ループに合わせて切ったMP3に変換してcommitする。`loops`を書き換えたら、MP3も作り直す。作り直さないと、配信物の検査で落ちる。ロビーの効果音と環境音には、Gitで管理している`sound/`のMP3と、音の一覧（`sounds.json`）を使う。元のWAVはGitに入れず、`node scripts/sound.mjs`でMP3に変換してcommitする。`sound/`に置く音のファイルは、一覧にあるものだけにする。BGMも効果音も環境音も、`src/audio.js`の1つの出力を通して鳴らすので、音を足すときに別の出力を作らない。ロビーの部屋の住人（VRMのキャラクター）には、Gitで管理している`character/`のWeb用モデルを使う。元のVRMはGitに入れず、`node prototypes/playground-character/tools/build-web.mjs`でWeb用モデルに変換したものをcommitする。手順は`prototypes/playground-lobby/運用手順.md`にある。
+- `src/assets/`：トップにあるロビーへの案内に使う、部屋の写真を置く。`node prototypes/playground-lobby/scripts/render-room.mjs`（ロビーの開発サーバーが必要）で撮る。部屋や住人の見た目を変えたら撮り直す。
+- `scripts/sitemap.mjs`：`sitemap.xml`の内容を作る。載せるのは、トップ、「このサイトについて」、一覧に掲載している作品のページだけにする。ビルド時に`vite.config.ts`が書き出し、`verify-dist.mjs`が照合する。
 - `scripts/verify-dist.mjs`：配信物を許可リストで検査する。非掲載作品の文字列や停止中のURLが配信物に紛れ込んでいないかも確かめる。
-- `public/`：`_headers`（CSPなど）、ファビコン、ホーム画面用アイコン、OGP画像、テーマの初期化スクリプト（`theme.js`）だけを置く固定ファイル。
+- `public/`：固定ファイルとして、`_headers`（CSPなど）、ファビコン、ホーム画面用アイコン、OGP画像、`robots.txt`、テーマの初期化スクリプト（`theme.js`）だけを置く。
 
 ## 作品の掲載と更新
 
 - 実作品のレコードは`catalog/projects/`を直接編集しない。作品側の`pirafu.yaml`を原本として、`/pirafu-publisher` Skill（pirafu CLIの`register --update`）で登録・更新PRを作る。直接編集すると、作品側の原本とPortalの内容がずれる。
 - CLIの登録ブランチ（`pirafu/register/<作品ID>`）は、CLI以外の方法で更新しない。`gh pr update-branch`などでCLI以外のコミットが入ると、CLIは次の登録更新を終了コード7で止める。登録PRがBEHINDにならないよう、登録PRはほかのPRより先にmergeされる順番にする。止まった場合は、そのブランチに未mergeの登録が残っていないことを確かめ、利用者の承認を得てリモートブランチを削除してから、CLIで計画し直す。
 - 構成サンプル（`sample-*`）は一覧に出さない。Webアプリとツールのサンプルはhidden、showcase表示を確かめる`sample-unlisted`は一覧外（unlisted）にしている。e2eテストは実作品DOPASWEEPERと`sample-unlisted`を使うので、これらの掲載状態を変えたらe2eも直す。
-- 作品の掲載・更新やサイトの目に見える変更をしたら、`src/data/changelog.ts`に1件足す。サイトの変更は`area`（ページ・文章・画像・システム）と、見る人が気づく変化を書いた`text`（「3Dのロビーを公開」のように、名詞で終える短い文）を指定する。作品は`projectId`と`action`（追加・更新）だけを指定すると、表示が「DOPASWEEPERを追加」の形に自動でそろう。同じ日・同じ対象の項目がすでにあれば、足さない。日付順、作品IDの実在、同じ日の重複はテストが検査する。
+- 作品の掲載・更新やサイトの目に見える変更をしたら、`src/data/changelog.ts`に1件足す。サイトの変更は`area`（ページ・文章・画像・システム）と、見る人が気づく変化を書いた`text`（「3Dのロビーを公開」のように、名詞で終える短い文）を指定する。`area`が「システム」の項目は、トップとロビーの最新の更新には出ない（全件の履歴には出る）。作品は`projectId`と`action`（追加・更新）だけを指定すると、表示が「DOPASWEEPERを追加」の形に自動でそろう。同じ日・同じ対象の項目がすでにあれば、足さない。日付順、作品IDの実在、同じ日の重複はテストが検査する。
 - サイトの文章は、個人のサイトらしい素直なです・ます調で書く。「制作拠点」「紹介します」「一新しました」のような硬い言い回し、「つくったものが、あそび場に。」のようなキャッチコピー風の標語、「01 / PLAY」のような飾りの番号、「アンロック！」のような大げさな言葉、見る人に関係ない仕組みの説明は入れない。
 
 ## 画面の約束事
 
 - アクセシビリティ：本物のリンクとボタンを使い、クリック可能なdivを作らない。開発状況などの状態は、色だけでなく記号や文字でも示す。ホバーだけで成り立つ操作を作らない。
 - ヘッダーのメニューとカテゴリーのチップは、選択状態で文字の太さを変えない。太さが変わると幅が変わり、切り替えのたびに文字がずれる。
-- トップは作品が主役なので、作品の行より上に遊びや飾りの要素を足さない。パズルは404ページのおまけだけにしている。検索欄は外してあり、検索の純粋関数とURLの`q`・`status`による絞り込みだけを残している。
+- トップは作品が主役なので、作品の行より上に遊びや飾りの要素を足さない。ロビーへの案内も作品の行より下に置く。パズルは404ページのおまけだけにしている。検索欄は外してあり、検索の純粋関数とURLの`q`・`status`による絞り込みだけを残している。
 - 演出はReact 19の`<ViewTransition>`で付けている。これは`BrowserRouter`がURL更新を`startTransition`で反映することを前提にしているので、`useTransitions={false}`を指定しない。`prefers-reduced-motion`ではCSSで動きを止める。
 - CSPは`script-src`・`style-src`・`img-src`とも`'self'`だけを許可している。外部CDN・外部画像・外部のWebフォント配信は使わない。フォントはFontsourceのnpmパッケージで同梱している（`src/main.tsx`）。日本語フォントの`@font-face`は大きいので`src/styles/fonts-ja.ts`に分けて動的importし、初回描画を止めないようにしている。フォントは`.woff2`だけを配信し、小さな素材も`data:`URLに埋め込まない（`vite.config.ts`）。CSSの`data:`画像もCSPで止まる。Reactの`style`プロップ（CSSOM経由）は使えるが、HTMLの`style`属性は使えない。
 - 配色はライト・ダークの2テーマで、`<html data-theme>`と`base.css`冒頭のテーマ別CSS変数で切り替える。色は変数で書き、固定の色を直接書かない。どちらのテーマでも文字のコントラストを確かめる。色は作品の画面写真に任せ、サイト側の塗りは起動ボタンの`--accent`（文字は`--on-accent`）と、選択中のチップなどの`--inverse`（文字は`--on-inverse`）だけにする。強調文字には`--accent-text`、フォーカスの輪には`--focus`を使う。面は細い線（`--line`）で区切り、影は付けない。カテゴリーは色分けせず文字で示す。テーマの初期化は`public/theme.js`（描画前に実行）と`src/app/theme.ts`が同じキー`pirafu-theme`を使う。
 - `public/`へファイルを足すときは、`scripts/verify-dist.mjs`の許可リストも更新する。更新しないとビルドの検査で落ちる。
-- OGPはサイト全体で共通にしている。`og:url`と`og:image`は本番の絶対URLなので、ドメインを変えるときは`index.html`も直す。
+- OGPはPortalの中で共通にし、ロビーだけ専用にしている。`og:url`と`og:image`は本番の絶対URLなので、ドメインを変えるときは、`index.html`、`prototypes/playground-lobby/index.html`、`public/robots.txt`、`scripts/sitemap.mjs`も直す。
+- 作品の画像は`WorkImage`で表示する。`<img>`に元のPNGを直接指定すると、幅に合わせた軽いWebPが使われない。
 
 ## Git・PR
 

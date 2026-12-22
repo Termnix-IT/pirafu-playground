@@ -26,6 +26,9 @@ const categoryValidator = ajv.compile({
 const reservedIds = /^(?:con|prn|aux|nul|com[0-9]|lpt[0-9]|conin|conout)$/i;
 const maxJsonBytes = 256 * 1024;
 const maxImageBytes = 2 * 1024 * 1024;
+// Widths of the lighter WebP copies made of every published image, as far as they are narrower than the image.
+// The full width is made as well. The page offers them all, and the browser picks one (srcset).
+const copyWidths = [320, 640, 960, 1280];
 
 export class CatalogError extends Error {
   constructor(message) {
@@ -195,11 +198,24 @@ async function readImage(root, id, image) {
     const format = metadata.format === 'jpeg' ? 'jpg' : metadata.format;
     const hash = createHash('sha256').update(data).digest('hex');
     const outputPath = `media/${id}/${hash}.${format}`;
-    return { image: { src: `/generated/${outputPath}`, alt: image.alt, width: info.width, height: info.height }, outputPath, data };
+    /** @type {{ src: string, alt: string, width: number, height: number, sources?: { src: string, width: number }[] }} */
+    const published = { src: `/generated/${outputPath}`, alt: image.alt, width: info.width, height: info.height };
+    return { image: published, outputPath, data };
   } catch (error) {
     if (error instanceof CatalogError) throw error;
     throw new CatalogError(`${relative}: image cannot be decoded safely`);
   }
+}
+
+/** The WebP copies of a decoded image: smaller to send, with the same content. An image that is WebP already is its own full-width copy. */
+async function lighterCopies(id, { image, outputPath, data }) {
+  const copies = [];
+  for (const width of [...copyWidths.filter((candidate) => candidate < image.width), image.width]) {
+    if (width === image.width && outputPath.endsWith('.webp')) { copies.push({ outputPath, data, width }); continue; }
+    const bytes = await sharp(data).resize({ width }).webp({ quality: 84, smartSubsample: true, effort: 5 }).toBuffer();
+    copies.push({ outputPath: `media/${id}/${createHash('sha256').update(bytes).digest('hex')}.webp`, data: bytes, width });
+  }
+  return copies;
 }
 
 /** Validate all source records, including hidden records. No files or network are changed. */
@@ -227,7 +243,12 @@ export async function validateCatalog(root = process.cwd()) {
     const screenshots = [];
     for (const image of record.catalog.screenshots ?? []) screenshots.push(await readImage(root, project.id, image));
     if (publication.visibility === 'hidden') { hiddenCount += 1; continue; }
-    for (const item of [thumbnail, ...screenshots].filter(Boolean)) media.set(item.outputPath, item.data);
+    for (const item of [thumbnail, ...screenshots].filter(Boolean)) {
+      media.set(item.outputPath, item.data);
+      const copies = await lighterCopies(project.id, item);
+      for (const copy of copies) media.set(copy.outputPath, copy.data);
+      item.image.sources = copies.map(({ outputPath, width }) => ({ src: `/generated/${outputPath}`, width }));
+    }
     /** @type {{type: 'external' | 'showcase', url?: string}} */
     const launch = { type: record.launch.type };
     if (publication.launchEnabled && launch.type === 'external') launch.url = record.launch.url;

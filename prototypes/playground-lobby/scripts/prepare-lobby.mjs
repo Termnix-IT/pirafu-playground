@@ -26,7 +26,7 @@ const space = path.resolve(here, '..', '..', 'playground-3d', 'public', 'assets'
 const require = createRequire(path.join(repoRoot, 'package.json'))
 const sharp = require('sharp')
 const { validateCatalog } = await import(pathToFileURL(path.join(repoRoot, 'scripts', 'catalog.mjs')))
-const { changelog, changelogText } = await import(pathToFileURL(path.join(repoRoot, 'src', 'data', 'changelog.ts')))
+const { changelog, changelogText, latestUpdates } = await import(pathToFileURL(path.join(repoRoot, 'src', 'data', 'changelog.ts')))
 const { KIND_LABEL, loadTopics, stateAt, topicsDir } = await import('./topics-lib.mjs')
 
 // Which lobby area shows each category of the data contract (contracts/v1: apps, games, tools, other).
@@ -106,13 +106,15 @@ for (const project of listed) {
   let image = null
   let color = '#7fb4ff'
   if (project.thumbnail) {
-    const relative = project.thumbnail.src.replace('/generated/', '')
+    // the full-width WebP copy: the terminal of the room draws it large, and it is a fraction of the original's size
+    const relative = project.thumbnail.sources.at(-1).src.replace('/generated/', '')
     const bytes = media.get(relative)
     const target = path.join(assets, relative)
     await mkdir(path.dirname(target), { recursive: true })
     await writeFile(target, bytes)
     image = { src: `assets/${relative}`, alt: project.thumbnail.alt, width: project.thumbnail.width, height: project.thumbnail.height }
-    color = await accentOf(bytes)
+    // (from the original: the copy's compression is enough to tip the balance between two hues)
+    color = await accentOf(media.get(project.thumbnail.src.replace('/generated/', '')))
   }
   const launchable = project.launch.type === 'external' && project.launchEnabled && Boolean(project.launch.url)
   const [mark, status] = STATUS[project.status] ?? ['', '']
@@ -140,12 +142,14 @@ for (const project of listed) {
 for (const id of Object.keys(worksCopy)) if (!works.some((w) => w.id === id)) console.warn(`works-copy.json: no listed work is called "${id}"`)
 
 const areaOf = Object.fromEntries(works.map(({ id, area }) => [id, area]))
-const updates = changelog.map((entry) => ({
+const updateOf = (entry) => ({
   date: entry.date,
   text: changelogText(entry, catalog.projects),
   kind: entry.kind === 'project' ? 'project' : 'site',
   ...(entry.kind === 'project' && areaOf[entry.projectId] ? { workId: entry.projectId, area: areaOf[entry.projectId] } : {}),
-}))
+})
+const updates = changelog.map(updateOf)
+const latest = latestUpdates(1, catalog.projects).map(updateOf)[0] ?? null
 
 const counts = catalog.categories
   .map(({ id, label }) => ({ label, count: listed.filter((project) => project.category === id).length }))
@@ -185,8 +189,9 @@ for (const topic of topicRecords) {
 // Stills of the room (scripts/render-stills.mjs). The lobby is told which exist, so it never asks for a missing one.
 const stills = (await readdir(path.join(assets, 'stills')).catch(() => [])).filter((name) => /^[a-z]+-[a-z]+\.webp$/.test(name)).map((name) => name.replace('.webp', ''))
 
-await writeFile(path.join(assets, 'lobby.json'), `${JSON.stringify({ works, topics, updates, counts, stills }, null, 2)}\n`)
+await writeFile(path.join(assets, 'lobby.json'), `${JSON.stringify({ works, topics, updates, latest, counts, stills }, null, 2)}\n`)
 await copyFile(path.join(repoRoot, 'public', 'favicon.svg'), path.join(assets, 'favicon.svg'))
+await copyFile(path.join(here, '..', 'og-image.jpg'), path.join(assets, 'og-image.jpg'))   // for share previews (index.html); scripts/render-room.mjs
 console.log(`lobby.json: ${works.length} works, ${topics.length} topics, ${updates.length} updates, ${stills.length} stills`)
 
 // The 3D space is built in prototypes/playground-3d (see its 制作手順.md). Without it the lobby shows a still or the sky only.

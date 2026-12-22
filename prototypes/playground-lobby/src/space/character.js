@@ -29,7 +29,11 @@ const DEG = Math.PI / 180
 // `lamp`, the colour of the room's warm lamps; power: how thin the lit edge is; low: the sine of the sun's
 // height between which the sun's rim fades out (it is gone by midday, when white clothes are bright enough).
 // The rim takes the colour of the surface it falls on, so hair stays mint and nothing is pushed to white.
-const LIGHT = { sky: 0.62, ground: 0.5, sun: 0.86, night: 0.82, tint: 0.5, side: 0.16, rim: { sun: 1.9, glow: 0.9, lamp: '#ffdcb0', power: 2.6, low: [0.3, 0.72] } }
+// fill: a soft light from the side she is looked at from. In the evening the sun stands behind her and at night
+// there is none, and her face sank into the shade. It comes up as the lamps do (`from` and `full`: the lamps'
+// strength, P.glow, at which it begins and is all there), so that by day nothing of it is left.
+// dusk / dark: its colour and strength in the evening and at night.
+const LIGHT = { sky: 0.62, ground: 0.5, sun: 0.86, night: 0.82, tint: 0.5, side: 0.16, rim: { sun: 1.9, glow: 0.9, lamp: '#ffdcb0', power: 2.6, low: [0.3, 0.72] }, fill: { from: 0.28, full: 0.58, dusk: ['#ffe3d2', 0.42], dark: ['#ffe2cc', 0.3] } }
 // The soft dark patches under her on the floor, in the colour of the room's baked contact shading.
 // foot / body: [radius in metres, depth]; a foot's patch fades as the foot leaves the floor (within `lift` metres).
 const CONTACT = { foot: [0.18, 0.74], body: [0.52, 0.3], lift: 0.09, colour: [0.12, 0.13, 0.3] }
@@ -66,6 +70,7 @@ uniform vec3 uRimSunDir;
 uniform vec3 uRimGlow;
 uniform vec3 uRimGlowDir;
 uniform float uRimPower;
+uniform vec3 uFill;
 vec3 lobbyTint( vec3 c ) { return mix( vec3( dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ) ), c, uLightTint ); }
 `
 
@@ -108,6 +113,7 @@ export async function createCharacter({ renderer, parent, onProgress, roams = tr
   const uRimSun = { value: new THREE.Color(0, 0, 0) }, uRimSunDir = { value: new THREE.Vector3(0, 1, 0) }
   const uRimGlow = { value: new THREE.Color(0, 0, 0) }, uRimGlowDir = { value: new THREE.Vector3(0, 0, -1) }
   const uRimPower = { value: LIGHT.rim.power }
+  const uFill = { value: new THREE.Color(0, 0, 0) }
   const maxAniso = renderer.capabilities.getMaxAnisotropy()
   const materials = new Set()
   figure.updateWorldMatrix(true, true)
@@ -141,7 +147,7 @@ export async function createCharacter({ renderer, parent, onProgress, roams = tr
     m.uniforms.uGroundLight = uGround
     m.uniforms.uDirectGain = uGain
     m.uniforms.uLightTint = uTint
-    Object.assign(m.uniforms, { uSunSide: uSide, uRimSun, uRimSunDir, uRimGlow, uRimGlowDir, uRimPower })
+    Object.assign(m.uniforms, { uSunSide: uSide, uRimSun, uRimSunDir, uRimGlow, uRimGlowDir, uRimPower, uFill })
     const own = m.onBeforeCompile
     const key = m.customProgramCacheKey
     m.customProgramCacheKey = () => key.call(m) + ',lobby-light'
@@ -151,10 +157,11 @@ export async function createCharacter({ renderer, parent, onProgress, roams = tr
       const changes = [
         ['#include <lights_pars_begin>', '#include <lights_pars_begin>\n' + HEMI_PARS],
         // the sky's fill: from above and from the floor, by the way the surface faces in the world, and less of it
-        // on the side turned away from the sun
+        // on the side turned away from the sun; and the soft light from where she is looked at (a little from above)
         ['vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );', `vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );
     { vec3 lobbyN = inverseTransformDirection( normal, viewMatrix ); float up = lobbyN.y * 0.5 + 0.5;
-      irradiance += lobbyTint( mix( uGroundLight, uSkyLight, up ) ) * ( 1.0 + min( 0.0, dot( lobbyN, uSunSide ) ) ); }`],
+      irradiance += lobbyTint( mix( uGroundLight, uSkyLight, up ) ) * ( 1.0 + min( 0.0, dot( lobbyN, uSunSide ) ) );
+      irradiance += uFill * smoothstep( -0.35, 0.9, dot( normal, vec3( 0.0, 0.26, 0.966 ) ) ); }`],
         ['reflectedLight.directDiffuse += getDiffuse( material, shading, directLight.color );', 'reflectedLight.directDiffuse += getDiffuse( material, shading, lobbyTint( directLight.color ) ) * uDirectGain;'],
         // the rim: on the edges that are turned to the low sun, or to the glow of the dais
         ['col += rimMix * rim;', `col += rimMix * rim;
@@ -268,7 +275,7 @@ export async function createCharacter({ renderer, parent, onProgress, roams = tr
     if (vrm.lookAt) { vrm.lookAt.yaw = eyes.nowYaw / DEG; vrm.lookAt.pitch = eyes.nowPitch / DEG }
   }
 
-  const sky = new THREE.Color(), ground = new THREE.Color(), tmp = new THREE.Color(), lamp = new THREE.Color(LIGHT.rim.lamp)
+  const sky = new THREE.Color(), ground = new THREE.Color(), tmp = new THREE.Color(), lamp = new THREE.Color(LIGHT.rim.lamp), dark = new THREE.Color()
   function light() {
     // What the room's surfaces get from the sky is the sky's own picture; here it is its two ends. From above:
     // the zenith and the horizon. From below: the pale floor, lit by the sun and the sky (uBounce in the room).
@@ -292,6 +299,8 @@ export async function createCharacter({ renderer, parent, onProgress, roams = tr
     const at = body.hips(v)
     uRimGlowDir.value.set(DAIS.x - at.x, 0, DAIS.z - at.z).normalize().setY(-0.35).normalize()
     uRimGlow.value.copy(lamp).multiplyScalar(LIGHT.rim.glow * Math.max(0, (P.glow - 0.38) / 0.62) * hold)
+    const { from, full, dusk, dark: late } = LIGHT.fill
+    uFill.value.set(dusk[0]).lerp(dark.set(late[0]), P.night).multiplyScalar(Math.PI * (dusk[1] + (late[1] - dusk[1]) * P.night) * Math.min(1, Math.max(0, (P.glow - from) / (full - from))) * hold)
     for (const p of Object.values(patches)) p.material.uniforms.uColour.value.copy(tmp.setRGB(...CONTACT.colour)).lerp(P.fs, 0.25)
   }
 

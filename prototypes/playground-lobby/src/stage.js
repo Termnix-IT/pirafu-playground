@@ -14,6 +14,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
+import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js'
 import { U, P, applyTime, createDome, setScene as setSkyScene } from './space/sky.js'
 import { roomFov } from './view.js'
 import { PACE, createBeat, createPace, putsOff } from './pace.js'
@@ -30,12 +31,13 @@ const BASE = {
   skyTall: { pos: new THREE.Vector3(0, 1.7, 0), look: new THREE.Vector3(0, -0.5, -10) },
 }
 
-// Per quality level: how many pixels may be shaded, multisampling, the glow of lamps, and frames per second
+// Per quality level: how many pixels may be shaded, multisampling (or `smooth`: edges are smoothed in the finished
+// picture instead, which costs a fraction of it), the glow of lamps, and frames per second
 // while something moves and at rest. What the room itself draws at each level is in space/room.js (QUALITY).
 const LEVELS = {
   high: { pixels: 2.6e6, samples: 4, bloom: true, fps: [60, 30] },
   standard: { pixels: 1.8e6, samples: 4, bloom: true, fps: [60, 30] },
-  low: { pixels: 1.1e6, samples: 0, bloom: false, fps: [30, 24] },
+  low: { pixels: 1.1e6, samples: 0, smooth: true, bloom: false, fps: [30, 24] },
 }
 const STEP_DOWN = { high: 'standard', standard: 'low' }
 // Frames drawn at the full rate where the automatic level is to be judged at once: as many as one judging takes
@@ -92,10 +94,14 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
   const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.11, 0.42, 0.97)   // lamps, screens and the sun only; the web UI never glows
   composer.addPass(bloom)
   composer.addPass(new OutputPass())
+  const smooth = new FXAAPass()
+  smooth.enabled = false
+  composer.addPass(smooth)
 
   // S.hover and S.sel are read by room.update() to brighten a terminal; S.scene and S.envDirty drive its sky light.
-  // S.hover is the terminal under the pointer, or else the one the keyboard is on (stage.mark).
-  const S = { scene: 0, fog: 0, wantRoom: false, sel: null, hover: null, px: 0, py: 0, tx: 0, ty: 0, level: 'high', auto: true, envDirty: false, sheet: 0, picking: true }
+  // S.hover is the terminal under the pointer, or else the one the keyboard is on (stage.mark). S.greet: seconds into
+  // the terminals lighting up one after the other in the order S.greets (stage.greet), or null. S.calm: motion is reduced.
+  const S = { scene: 0, fog: 0, wantRoom: false, sel: null, hover: null, px: 0, py: 0, tx: 0, ty: 0, level: 'high', auto: true, envDirty: false, sheet: 0, picking: true, greet: null, greets: order, calm: false }
   let room = null, roomPromise = null
   // The resident of the room. She is fetched only once the room is on screen and never holds anything up:
   // without her (not wanted, not loaded yet, or failed to load) the lobby is the quiet room it was.
@@ -179,7 +185,8 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
       // how far to the right of the middle each terminal stands in the lobby view
       const ahead = BASE.room.look.clone().sub(BASE.room.pos).normalize(), aside = new THREE.Vector3().crossVectors(ahead, UP)
       const across = (k) => { const v = r.terms[k].center.clone().sub(BASE.room.pos); return v.dot(aside) / v.dot(ahead) }
-      onOrder?.([...order].sort((a, b) => across(a) - across(b)))
+      S.greets = [...order].sort((a, b) => across(a) - across(b))
+      onOrder?.(S.greets)
       progress = { step: 'build', loaded: 0, total: 0 }
       report()
       room.group.visible = true
@@ -414,6 +421,7 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
     const level = LEVELS[S.level]
     const on = showsRoom()
     bloom.enabled = on && level.bloom
+    smooth.enabled = on && !!level.smooth
     const samples = on ? level.samples : 0
     for (const rt of [composer.renderTarget1, composer.renderTarget2]) { if (rt.samples !== samples) { rt.samples = samples; rt.dispose() } }
     if (room) room.setQuality(S.level)
@@ -461,9 +469,16 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
   // ---------------------------------------------------------------- losing the graphics context
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; contexts += 1; shown = false; report() })
   canvas.addEventListener('webglcontextrestored', () => {
-    // three.js rebuilds its own state; the programs are compiled again before drawing resumes
+    // three.js rebuilds its own state and sends the textures again. What was drawn on the graphics card itself is
+    // gone, though, and is made anew here before drawing resumes: the light of the sky (without it the room is
+    // almost black) and the shadows; then the programs are compiled again. The reflection of the floor is drawn
+    // anew with every frame. The first frames after it say nothing of how the machine draws.
     lost = false
-    warm().then(() => wake())
+    held = true
+    pace.reset()
+    room?.forceEnv()
+    renderer.shadowMap.needsUpdate = true
+    warm().then(() => { renderer.shadowMap.needsUpdate = true; wake(); judge() })
     report()
   })
 
@@ -530,9 +545,9 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
     U.uCamY.value = camera.position.y + 0.3
     renderer.info.reset()
     if (showsRoom()) {
+      const calm = S.calm = reduced()
       room.update(dt, S)
       S.envDirty = false
-      const calm = reduced()
       if (character?.shown && moveCharacter(dt, calm, true)) {
         // her shadow moves with her, and is redrawn as often as the level asks (SHADOW_EVERY; the 4 ms allow for
         // frames that come a little early). With motion reduced she stands still: her shadow is drawn once more,
@@ -605,7 +620,7 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
     /** 'auto' starts at the best level (or at start, the level it settled on earlier in this session) and steps down if this machine cannot keep up; any other level is kept as chosen. */
     setQuality(level, start = null) {
       S.auto = level === 'auto'
-      S.level = S.auto ? (LEVELS[start] ? start : 'high') : level
+      S.level = S.auto ? (Object.hasOwn(LEVELS, start ?? '') ? start : 'high') : level
       pace.reset()
       applyLevel()
       wake(3000)
@@ -633,6 +648,8 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
     setPicking(on) { S.picking = on; if (!on) hover(null) },
     /** Lights a terminal up as the pointer does, for the keyboard: the key of the terminal whose sign has the focus, or null. */
     mark(key) { marked = key; light() },
+    /** Lights the terminals up one after the other, from left to right, once: they are there to be chosen. */
+    greet() { if (!showsRoom() || S.sel) return; S.greet = 0; wake(3000) },
     wake,
     get level() { return S.level },
     debug: { THREE, renderer, scene, camera, S, U, P, sight, get room() { return room }, get character() { return character }, get drawnPerSecond() { return perf.perSecond }, get owed() { return owed },

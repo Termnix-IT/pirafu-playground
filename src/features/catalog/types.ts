@@ -2,7 +2,8 @@ export type DevelopmentStatus = 'planned' | 'in-development' | 'stable' | 'maint
 export type Visibility = 'public' | 'unlisted'
 
 export interface Category { id: string; label: string }
-export interface ProjectMedia { src: string; alt: string; width: number; height: number }
+// `sources`: lighter WebP copies of the same image in several widths, the full one included (scripts/catalog.mjs).
+export interface ProjectMedia { src: string; alt: string; width: number; height: number; sources?: { src: string; width: number }[] }
 export interface CatalogProject {
   id: string
   title: string

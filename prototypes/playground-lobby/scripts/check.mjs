@@ -2,7 +2,7 @@
 // carousel, routes, keyboard, settings, the music and the seam of its loops, the still-image mode, the terminals of
 // the 3D room (by pointer and by keyboard), the resident of the room, her two settings and what becomes of the lobby
 // when she cannot be fetched, and what a phone downloads.
-// Start the dev server first (npm run dev), then:  node scripts/check.mjs [--url http://127.0.0.1:5175/] [--only pc|tablet|phone|intro]
+// Start the dev server first (npm run dev), then:  node scripts/check.mjs [--url http://127.0.0.1:5175/] [--only pc|tablet|context|phone|intro]
 // Exits with 1 if any check fails. Do not edit sources while it runs.
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -1718,6 +1718,36 @@ if (!only || only === 'tablet') {
   const narrow = await signsWhole()
   check('narrow tablet: the signs at the sides move in, whole inside the screen, each with its stem under it', narrow.whole, narrow.whole ? '' : JSON.stringify(narrow.reached))
   await page.close()
+}
+
+// ------------------------------------------------------------------ the graphics context is lost, and comes back
+// (as after sleep, or when the driver is renewed): the room comes back as bright as it was, at every level of quality
+if (!only || only === 'context') {
+  const sharp = require('sharp')
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+  // the middle of the room, clear of the topics, which turn by themselves
+  const light = async (page) => { const { channels } = await sharp(await page.screenshot({ clip: { x: 0, y: 300, width: 1280, height: 380 } })).removeAlpha().stats(); return channels.map((c) => Math.round(c.mean)) }
+  for (const level of ['high', 'standard', 'low', 'sky']) {
+    const page = await context.newPage()
+    if (level === 'sky') await page.addInitScript(() => localStorage.setItem('pirafu-lobby-prefs', JSON.stringify({ view: 'sky' })))
+    await page.goto(`${url}?intro=off&t=12.5&scene=sky&debug&seed=7&roam=off${level === 'sky' ? '' : `&quality=${level}`}#/`)
+    await settled(page)
+    // (not the still picture, which stands in for a room that failed and looks the same before and after)
+    const live = () => page.evaluate((space) => document.documentElement.dataset.space === space, level === 'sky' ? 'sky' : 'ready')
+    const drawn = await live()
+    await page.waitForTimeout(3000)
+    const was = await light(page)
+    await page.evaluate(() => { window.__lose = document.getElementById('gl').getContext('webgl2').getExtension('WEBGL_lose_context'); window.__lose.loseContext() })
+    await page.waitForFunction(() => document.documentElement.dataset.space === 'lost')
+    await page.waitForTimeout(300)
+    await page.evaluate(() => window.__lose.restoreContext())
+    await settled(page)
+    await page.waitForTimeout(1800)
+    const now = await light(page)
+    check(`context (${level}): lost and back, the lobby is drawn again, as bright as before`, drawn && await live() && was.every((v, i) => Math.abs(v - now[i]) <= 4), `${was} -> ${now}`)
+    await page.close()
+  }
+  await context.close()
 }
 
 // ------------------------------------------------------------------ phone

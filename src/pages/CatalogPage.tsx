@@ -1,7 +1,7 @@
-import { useEffect, useRef } from 'react'
-import { Link, useLocation, useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
+import { LobbyDoor } from '../components/LobbyDoor'
 import { ProjectList } from '../components/ProjectList'
-import { changelog, changelogText } from '../data/changelog'
+import { changelogText, latestUpdates } from '../data/changelog'
 import { readFilters, selectProjects, writeFilters } from '../features/catalog/selectors'
 import { statusLabels } from '../features/catalog/types'
 import type { Catalog, CatalogFilters } from '../features/catalog/types'
@@ -14,11 +14,11 @@ const toSearch = (filters: CatalogFilters) => {
 
 export function CatalogPage({ catalog }: { catalog: Catalog }) {
   const [params] = useSearchParams()
-  const location = useLocation()
-  const filters = readFilters(params)
+  // A category the site does not have (an old link, a slip of the pen) is passed over: every work is shown.
+  const asked = readFilters(params)
+  const filters = catalog.categories.some(({ id }) => id === asked.category) ? asked : { ...asked, category: '' }
   const projects = selectProjects(catalog.projects, filters)
   const listed = selectProjects(catalog.projects, noFilters)
-  const worksRef = useRef<HTMLElement>(null)
 
   // The page offers the category chips only. A search word or a development status can still arrive in the URL
   // (an old bookmark, a hand-written link); the note under the chips says so and offers the way out.
@@ -29,17 +29,13 @@ export function CatalogPage({ catalog }: { catalog: Catalog }) {
     .map((category) => ({ ...category, count: listed.filter((project) => project.category === category.id).length }))
     .filter((category) => category.count > 0 || category.id === filters.category)
 
-  useEffect(() => {
-    if (location.hash === '#works') worksRef.current?.scrollIntoView({ block: 'start' })
-  }, [location.key, location.hash])
-
   return <div className="container home">
     <section className="intro" aria-labelledby="home-title">
       <h1 id="home-title" tabIndex={-1}>作ったゲームとツール</h1>
       <p>Pirafu2411が個人で作ったものを置いています。ブラウザでそのまま開けるものもあります。</p>
     </section>
 
-    <section id="works" ref={worksRef} className="works" aria-labelledby="works-title">
+    <section id="works" className="works" aria-labelledby="works-title">
       <h2 id="works-title" className="visually-hidden">すべての作品</h2>
       <nav aria-label="カテゴリー" className="category-nav">
         <ul>
@@ -61,10 +57,12 @@ export function CatalogPage({ catalog }: { catalog: Catalog }) {
       <ProjectList projects={projects} categories={catalog.categories} />
     </section>
 
+    <LobbyDoor />
+
     <section className="updates-strip" aria-labelledby="updates-title">
       <h2 id="updates-title">更新履歴</h2>
       <ol>
-        {changelog.slice(0, 3).map((entry) => {
+        {latestUpdates(3, catalog.projects).map((entry) => {
           const text = changelogText(entry, catalog.projects)
           return <li key={`${entry.date}-${text}`}>
             <time dateTime={entry.date}>{entry.date.slice(5).replace('-', '.')}</time>

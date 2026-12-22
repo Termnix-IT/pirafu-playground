@@ -11,6 +11,9 @@ function Icon({ size = 20, filled = false, children }: { size?: number; filled?:
 type IconProps = { size?: number }
 
 export const ArrowLeftIcon = ({ size }: IconProps) => <Icon size={size}><path d="M19 12H5M11 6l-6 6 6 6" /></Icon>
+export const ArrowRightIcon = ({ size }: IconProps) => <Icon size={size}><path d="M5 12h14M13 6l6 6-6 6" /></Icon>
+export const CloseIcon = ({ size }: IconProps) => <Icon size={size}><path d="M6 6l12 12M18 6L6 18" /></Icon>
+export const ExpandIcon = ({ size }: IconProps) => <Icon size={size}><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" /></Icon>
 export const ExternalIcon = ({ size }: IconProps) => <Icon size={size}><path d="M14 4h6v6M20 4l-8.5 8.5M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></Icon>
 export const CodeIcon = ({ size }: IconProps) => <Icon size={size}><path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5" /></Icon>
 export const BanIcon = ({ size }: IconProps) => <Icon size={size}><circle cx="12" cy="12" r="8" /><path d="M6.5 6.5l11 11" /></Icon>

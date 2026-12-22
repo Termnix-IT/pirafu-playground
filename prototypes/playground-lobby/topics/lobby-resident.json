@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "lobby-resident",
+  "kind": "notice",
+  "title": "ロビーに住人が来ました",
+  "banner": {
+    "path": "banners/lobby-resident.webp",
+    "alt": "夕方の部屋に立つ、薄緑の長い髪の住人。「お知らせ」「ロビーに住人が来ました」「若葉ひよりが、部屋の中を歩いています。」の文字"
+  },
+  "link": {
+    "route": "updates"
+  },
+  "order": 40
+}

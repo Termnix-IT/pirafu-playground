@@ -178,7 +178,9 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 /* as wide as what it says: a line that names the change is longer than a label, up to a width that leaves the banner alone */
 .updates { position: absolute; right: 0; top: 30px; width: max-content; min-width: clamp(292px, 18vw, 360px); max-width: min(40vw, 520px); display: flex; flex-direction: column; gap: 8px }
 .upd-head { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 0 max(16px, env(safe-area-inset-right, 0px)) 0 22px; color: var(--on-room) }
-.upd-slab { position: relative; isolation: isolate; --surface: var(--soft); --cut: 11px; box-sizing: border-box; width: 100%; padding: 6px max(16px, env(safe-area-inset-right, 0px)) 6px 22px }
+/* at night the white words can stand before the curtain and the arches, which are pale as well */
+:root[data-phase="night"] :is(.topics > .eyebrow, .upd-head) { text-shadow: 0 0 2px rgb(8 18 46 / .55), 0 0 8px rgb(8 18 46 / .8), 0 0 14px rgb(8 18 46 / .5) }
+.upd-slab { position: relative; isolation: isolate; --surface: var(--base); --cut: 11px; box-sizing: border-box; width: 100%; padding: 6px max(16px, env(safe-area-inset-right, 0px)) 6px 22px }
 .upd-latest { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 12px }
 .upd-latest time, .upd-list time { font: 500 var(--t-2xs)/1 var(--font-display); letter-spacing: var(--ls-fig); color: var(--ink-3); font-variant-numeric: tabular-nums }
 .upd-latest span { font-size: var(--t-md); font-weight: 700; line-height: 1.5 }
@@ -348,8 +350,8 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 .go:hover .icon { transform: translate(2px, -2px) }
 .sheet-foot .btn.quiet { flex: none; align-self: stretch }
 @container (max-width: 470px) { .go-host { display: none } .go .icon { margin-left: auto } }
-/* the row of pictures already shows the work on show: the sheet does not repeat it underneath */
-.pick ~ .sheet-body .work-visual { display: none }
+/* the row of pictures already shows the work on show, and its state: the sheet does not repeat them underneath */
+.pick ~ .sheet-body :is(.work-visual, .work-state) { display: none }
 /* on a wide screen with the room on, the terminal beside the sheet shows the key visual; the sheet does not repeat it */
 @media (min-width: 701px) { :root[data-space="ready"][data-mode="room"] .work-visual { display: none } }
 
@@ -526,6 +528,12 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 .restore { position: fixed; right: max(14px, env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); min-height: 44px; padding: 0 16px; background: var(--deep); border: 1px solid var(--edge); font-size: var(--t-sm); opacity: .62; transition: opacity .2s }
 .restore:hover, .restore:focus-visible { opacity: 1 }
 .noscript { position: fixed; inset: auto 0 0; margin: 0; padding: 14px; background: rgb(34 58 98); text-align: center }
+/* the lobby could not be read (main.js: showBroken): what happened, and the two ways on */
+.broken { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 14px; padding: 24px; overflow: auto; background: rgb(var(--ui-deep)); text-align: center; text-wrap: balance; word-break: auto-phrase }
+.broken h1 { font-size: var(--t-2xl); line-height: 1.4 }
+.broken h1:focus-visible { outline: none; box-shadow: none }
+.broken p { max-width: 34em; color: var(--ink-2) }
+.broken-do { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 8px }
 
 /* ---------------------------------------------------------------- slabs slide out of their edges, and back in */
 .bar, .dock, .topics, .updates { transition: transform .65s var(--ease) }
@@ -558,15 +566,9 @@ h1, h2, h3, p, dl, dd { margin: 0 }
   .bar-bgm::before { inset: 7px 5px }
   .bar-bgm > span { display: none }
   .vol { height: 44px }
-  .lobby { bottom: calc(var(--dock-h) + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; padding-bottom: 16px }
+  .lobby { bottom: calc(var(--dock-h) + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; padding-bottom: 24px }
   .topics, .updates { position: relative; top: auto }
   .topics { left: 0; box-sizing: border-box; width: 100%; padding: 0 max(14px, env(safe-area-inset-right, 0px)) 0 max(14px, env(safe-area-inset-left, 0px)) }
-  /* With the sky alone behind a phone's lobby, the horizon runs just under the topics' heading: the heading is on
-     the bright sky, everything below it on the sea, which is dark at every hour. (The sea of clouds is bright.) */
-  :root[data-space="sky"]:not([data-scene="cloud"]) :is(.tp-bar, .upd-head) { --on-room: var(--ink) }
-  .tp-view { --cut: 20px }
-  .tp-bar { height: 40px }
-  .tp-dots button, .tp-pause, .tp-step { height: 40px }
   .tp-pause, .tp-step { width: 38px }
   .updates { align-self: flex-end; width: calc(100% - 84px); min-width: 0; max-width: none }
   .more { margin: -15px 0; padding: 15px 0 }
@@ -575,8 +577,10 @@ h1, h2, h3, p, dl, dd { margin: 0 }
   .seg span { min-height: 44px }
   /* the dock spans the screen: a band with no slanted ends */
   .dock { width: 100%; --cut: 0px }
-  .dock-list { padding: 0 6px }
-  .dock-list a { padding-bottom: 6px; font-size: var(--t-2xs); letter-spacing: 0 }
+  /* each entry is as wide as its name asks, so that the names can be read (six equal shares would leave the longest too little) */
+  .dock-list { display: flex; padding: 0 6px }
+  .dock-list li { flex: 1 1 auto; min-width: 44px }
+  .dock-list a { padding-bottom: 6px; font-size: var(--t-xs); letter-spacing: 0 }
   .dk-art { --s: 46px }
   /* the sheet stands free here, closed all round, clear of the title bar and of the picture that stands tallest */
   .sheet { --shape: soft; left: max(8px, env(safe-area-inset-left, 0px)); right: max(8px, env(safe-area-inset-right, 0px)); width: auto; top: auto; bottom: calc(var(--dock-h) + var(--rise) + 20px + env(safe-area-inset-bottom, 0px)); max-height: calc(100% - var(--bar-h) - var(--dock-h) - var(--rise) - 30px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); --round: 16px; transform: translateY(calc(100% + var(--dock-h) + var(--rise) + 40px)) }
@@ -603,8 +607,9 @@ h1, h2, h3, p, dl, dd { margin: 0 }
   .space-note { bottom: auto; top: calc(var(--bar-h) + env(safe-area-inset-top, 0px) + 12px) }
 }
 @media (hover: none) { .close-x { width: 46px; min-height: 44px; padding: 0; justify-content: center } .close-x kbd { display: none } }
-@media (max-width: 430px) { .dock-list a { font-size: 10px } }
-@media (max-width: 379px) { .bar-phase { display: none } .dock-list a { font-size: 9.5px; letter-spacing: -.02em } .tabs button { padding: 0 2px; letter-spacing: 0 } }
+/* the window's picture says the hour itself: on a phone its name gives way to the name of the place */
+@media (max-width: 399px) { .bar-phase { display: none } }
+@media (max-width: 379px) { .dock-list { padding: 0 3px } .dock-list a { font-size: var(--t-2xs); letter-spacing: -.02em } .tabs button { padding: 0 2px; letter-spacing: 0 } }
 /* on the narrowest phones the bar closes up, so that the name still stands whole beside the switch of the music */
 @media (max-width: 359px) {
   .bar { gap: 6px; padding-left: max(10px, env(safe-area-inset-left, 0px)); padding-right: max(10px, env(safe-area-inset-right, 0px)) }
@@ -619,14 +624,83 @@ h1, h2, h3, p, dl, dd { margin: 0 }
    moves aside by half of it, so that name and arrow sit in the middle of their entry together */
 @media (max-width: 700px) {
   .dock-list a[data-out] > span[data-label] { translate: -5px 0 }
+  /* the two long names stand next to each other: they take their air from the short ones */
+  .dock-list :is(#dock-youtube, #dock-profile) { padding-inline: 5px }
   .dock-list a[data-out] > span[data-label] > .icon { width: 9px; height: 9px; margin: -4px 0 0 1px; stroke-width: 3 }
 }
 /* laptops: less air round the row of pictures, so that more of the text is in view */
 @media (min-width: 701px) and (max-height: 820px) { .sheet-head { padding-bottom: 10px } .pick ul { padding-top: 12px; padding-bottom: 16px } .pick li { width: clamp(120px, calc((100cqi - 68px) / 2), 150px) } }
-/* short, wide screens (a phone on its side): keep the topics, drop the update */
-@media (min-width: 701px) and (max-height: 460px) { .updates { display: none } .topics { top: 14px; width: 300px } }
-/* and with so little height the works are chosen by name, so that the text and the main action stay in view */
-@media (max-height: 460px) { .pick .pk-thumb, .pick .pk-meta { display: none } .sheet-body { padding-top: 12px; padding-bottom: 12px } .pick .pk-text { padding-top: 0 } .pick ul { padding-top: 8px; padding-bottom: 14px } .pick li { width: auto; max-width: 196px } .pick a[aria-current] .pk-title { text-decoration: underline; text-underline-offset: 4px } .sheet-head { padding-top: 10px; padding-bottom: 8px } }
+/* On a phone the picture behind can be anything at the height of the headings: a bright cloud, a dark sea, glitter. So
+   nothing is written on it: the heading of the topics is a tab on their banner, their controls close it below, and
+   the heading of the update closes its slab above, all on the tone of the small labels. */
+@media (max-width: 700px), (max-height: 460px) and (orientation: landscape) {
+  .topics, .updates { --on-room: var(--ink); gap: 0 }
+  .topics > .eyebrow { padding: 10px 20px 9px 14px; background: var(--deep); clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%); font-size: var(--t-lg) }
+  .tp-view { --cut: 0px }
+  .tp-bar { height: 40px; margin-top: 0; padding: 0 8px 0 14px; background: var(--deep); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%) }
+  .tp-dots button, .tp-pause, .tp-step { height: 40px }
+  .upd-head { padding-block: 10px; background: var(--deep); clip-path: polygon(14px 0, 100% 0, 100% 100%, 0 100%, 0 14px) }
+  .upd-head .eyebrow { font-size: var(--t-lg) }
+  .upd-slab { --cut: 0px }
+}
+/* A phone on its side: wide, and too low to stack anything (main.js: `low`). The dock closes up to one line, with each
+   name beside its picture. A sheet stands free and lies in two columns: on the left what it is, which one and the way
+   in, on the right what is read, over the whole height. The works are chosen by name. The topics stay, with their
+   controls on a slab of their own; the update is left to its page. */
+@media (max-height: 460px) and (orientation: landscape) {
+  :root { --bar-h: 38px; --dock-h: 46px; --rise: 0px }
+  .dock { width: 100%; --cut: 0px }
+  .dock-list { padding: 0 max(8px, env(safe-area-inset-right, 0px)) 0 max(8px, env(safe-area-inset-left, 0px)) }
+  .dock-list a { flex-direction: row; justify-content: center; gap: 5px; padding-bottom: 0; font-size: var(--t-xs); letter-spacing: 0 }
+  .dock-list a::before { inset: 0 }
+  .dk-art { --s: 30px; margin: 0 }
+  .dock-list a[aria-current] .dk-art, .dock-list a:hover .dk-art { transform: none }
+  .updates { display: none }
+  .lobby { display: block; padding: 0 }
+  .topics { position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); top: 12px; width: min(44vw, 380px); padding: 0 }
+  .sheet { --shape: soft; --round: 14px; --inset: 8px; display: grid; grid-template: auto minmax(0, 1fr) auto / clamp(180px, 31%, 220px) minmax(0, 1fr); left: auto; right: max(8px, env(safe-area-inset-right, 0px)); width: min(660px, calc(100% - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+    top: calc(var(--bar-h) + env(safe-area-inset-top, 0px) + 8px); bottom: calc(var(--dock-h) + env(safe-area-inset-bottom, 0px) + 8px); max-height: none; padding-block: 0; transform: translateX(calc(100% + 20px)) }
+  .sheet[data-area="settings"] { min-height: 0 }
+  .sheet-head { grid-area: 1 / 1; gap: 6px; padding: 6px 4px 6px 14px }
+  .sheet-head h2 { gap: 7px; font-size: var(--t-xl); letter-spacing: var(--ls-ui) }
+  .sheet-head h2 .art { width: 30px; height: 30px; margin: 0 0 0 -5px }
+  /* (the way back from a page under another one: its mark alone, as the closing of the others) */
+  .sheet-head .close:not(.close-x) { min-height: 44px; padding: 0 10px; border-color: transparent }
+  .sheet-body, :is(.pick, .tabs) ~ .sheet-body { grid-area: 1 / 2 / -1 / 3; margin: var(--inset) var(--inset) var(--inset) 0; border-radius: 10px; padding: 14px 16px 18px }
+  .sheet-foot { grid-area: 3 / 1; flex-direction: column; align-items: stretch; gap: 8px; padding: 8px 12px 10px }
+  .sheet-foot .btn { flex: none; min-height: 40px }
+  .sheet-foot .btn.go { min-height: 46px; padding: 0 14px 0 18px }
+  .go-label { font-size: var(--t-lg) }
+  .pick { grid-area: 2 / 1; margin: 0; background: none; border-radius: 0; overflow: hidden auto; scroll-snap-type: none }
+  .pick ul { flex-direction: column; gap: 2px; width: auto; min-width: 0; padding: 2px 10px }
+  .pick li { width: auto; max-width: none }
+  .pick a { display: flex; align-items: center; min-height: 40px; padding: 0 12px }
+  .pick a:hover { transform: none; background: var(--wash) }
+  /* (not the ivory of the button that opens the work, which stands right under it) */
+  .pick a[aria-current], .pick a[aria-current]:hover { outline: 1.5px solid var(--paper); outline-offset: -1.5px; background: var(--wash-2); color: var(--ink) }
+  .pick a[aria-current]::after, .pick .pk-thumb, .pick .pk-meta { display: none }
+  .pick a:focus-visible, .pick a[aria-current]:focus-visible { outline: 2px solid var(--focus); outline-offset: -4px; box-shadow: inset 0 0 0 2px var(--focus-halo), inset 0 0 0 6px var(--focus-halo) }
+  .pick .pk-text { min-width: 0; padding: 0 }
+  .tabs { grid-area: 2 / 1; flex-direction: column; gap: 2px; margin: 0; padding: 2px 10px; overflow: hidden auto; background: none; border-radius: 0 }
+  .tabs button { flex: none; min-height: 42px; padding: 0 12px; border-radius: 9px; text-align: left }
+  .work-title { font-size: 24px }
+  .work-lead { margin-top: 10px; line-height: 1.75 }
+  /* the words first: a picture of the work comes under them. (The list beside them has names only, so the state and the
+     picture stand here also where there are several works, and where the room is on: the sheet covers its terminal.) */
+  .work-visual { order: 1; margin: 14px 0 0 }
+  .sheet .sheet-body .work-visual.work-visual { display: block }
+  .pick ~ .sheet-body .work-state.work-state { display: flex; margin-top: 4px }
+}
+/* the smallest of them: every work and both buttons still stand in the left column at once */
+@media (max-height: 340px) and (orientation: landscape) {
+  .sheet-head { padding-block: 2px }
+  .pick a { min-height: 34px }
+  .tabs button { min-height: 36px }
+  .sheet-foot { gap: 6px; padding-bottom: 8px }
+  .sheet-foot .btn { min-height: 34px }
+  .sheet-foot .btn.go { min-height: 40px }
+}
+@media (max-width: 700px) and (max-height: 460px) and (orientation: landscape) { .dock-list a { gap: 3px; font-size: var(--t-2xs) } .dk-art { --s: 24px } }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important } }
 :root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before, :root[data-motion="reduce"] *::after { transition: none !important; animation: none !important }

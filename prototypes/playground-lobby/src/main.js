@@ -32,6 +32,7 @@ import { icon, MARK } from './icons.js'
 import { intro } from './intro.js'
 import { createSfx } from './sfx.js'
 import { createFootsteps } from './footsteps.js'
+import { readPrefs } from './prefs.js'
 import { createTopics } from './topics.js'
 import { STILL, stillSize } from './view.js'
 
@@ -43,7 +44,25 @@ const pad = (n) => String(n).padStart(2, '0')
 // (the storage is named, not handed over: where it is blocked, even reaching for it throws)
 const store = (area, key, value) => { try { if (value === undefined) return window[area].getItem(key); window[area].setItem(key, value) } catch { /* storage may be unavailable */ } return null }
 
-const DATA = await fetch(BASE_URL + 'assets/lobby.json').then((r) => r.json())
+// The portal: the list of works, and the page of each work with its whole description, pictures and tags.
+// Published under /lobby/ it is the top of the same site; served on its own it is the public one.
+const PORTAL = BASE_URL === '/lobby/' ? '/' : 'https://pirafu2411.pages.dev/'
+
+// The works, the topics and the history. Without them there is no lobby to show: the page then says so, and offers
+// to try again or to go to the list of works, which does not need them.
+const DATA = await fetch(BASE_URL + 'assets/lobby.json', { signal: AbortSignal.timeout(20000) })
+  .then((r) => { if (!r.ok) throw new Error(`lobby.json: ${r.status}`); return r.json() })
+  .then((data) => { if (![data?.works, data?.topics, data?.updates].every(Array.isArray)) throw new Error('lobby.json: not the data of the lobby'); return data })
+  .catch((err) => { showBroken(); throw err })
+function showBroken() {
+  intro?.leave()
+  root.dataset.ready = ''
+  $('ui').innerHTML = `<main class="broken"><h1 id="brokenTitle" tabindex="-1">ロビーを読み込めませんでした</h1>
+    <p>通信の状態を確かめてから、もう一度読み込んでください。作品は一覧からも開けます。</p>
+    <p class="broken-do"><button class="btn primary big" type="button" id="reload">もう一度読み込む</button><a class="btn big" href="${PORTAL}">作品の一覧</a></p></main>`
+  $('reload').addEventListener('click', () => location.reload())
+  $('brokenTitle').focus()
+}
 const WORKS = DATA.works
 
 // The pictures of the dock's entries: drawn for the lobby, kept in art/nav-icons and made ready for the web by
@@ -85,6 +104,8 @@ const QUALITIES = [
   { key: 'low', label: '軽量', about: '映り込みを粗くし、屈折と光のにじみを省きます。' },
   { key: 'still', label: '静止画', about: '3Dを動かさず、同じ構図の画像を背景にします。' },
 ]
+const VIEWS = [{ key: 'auto', label: '自動' }, { key: 'room', label: '3D空間' }, { key: 'sky', label: '空だけ' }]
+const MOTIONS = [{ key: 'system', label: '端末の設定に合わせる' }, { key: 'reduce', label: '減らす' }]
 // The music. bgm/tracks.json names the tracks in the groups the settings show them in (two takes of each of five
 // pieces) and the loop of each: the moments its playing goes back from and to. Their files are made by
 // scripts/bgm.mjs, which cuts each for its loop, and bundled from bgm/.
@@ -93,9 +114,6 @@ const TRACKS = BGM.groups.flatMap((g) => g.tracks.map((id, i) => ({ id, title: `
 // The short sounds and the air. sound/sounds.json names them; their files are made by scripts/sound.mjs and
 // bundled from sound/.
 const NOISES = import.meta.glob('../sound/*.mp3', { eager: true, query: '?url', import: 'default' })
-// The portal: the list of works, and the page of each work with its whole description, pictures and tags.
-// Published under /lobby/ it is the top of the same site; served on its own it is the public one.
-const PORTAL = BASE_URL === '/lobby/' ? '/' : 'https://pirafu2411.pages.dev/'
 const LINKS = [
   { label: '作品の一覧', href: PORTAL },
   { label: '更新履歴', href: '#/updates' },
@@ -110,14 +128,11 @@ const SOUND = { bgm: 'off', sfx: 'on', air: 'off', mute: 'off', away: 'stop', vo
 const LEVELS = ['volMaster', 'volume', 'volSfx', 'volAir']
 // The resident of the room: whether she is there, and whether she strolls from place to place.
 const RESIDENT = { resident: 'on', roam: 'on' }
-const prefs = { scene: 'sky', time: 'auto', view: 'auto', quality: 'auto', opaque: false, motion: 'system', track: BGM.default, ...RESIDENT, ...SOUND }
-try { Object.assign(prefs, JSON.parse(localStorage.getItem(STORE) ?? '{}')) } catch { /* storage may be unavailable */ }
-if (!QUALITIES.some((q) => q.key === prefs.quality)) prefs.quality = 'auto'
-if (!TRACKS.some((t) => t.id === prefs.track)) prefs.track = BGM.default
-for (const key of LEVELS) prefs[key] = typeof prefs[key] === 'number' && Number.isFinite(prefs[key]) ? Math.min(100, Math.max(0, prefs[key])) : SOUND[key]
-for (const key of ['sfx', 'air', 'mute']) if (!['on', 'off'].includes(prefs[key])) prefs[key] = SOUND[key]
-for (const key in RESIDENT) if (!['on', 'off'].includes(prefs[key])) prefs[key] = RESIDENT[key]
-if (!['stop', 'keep'].includes(prefs.away)) prefs.away = SOUND.away
+const keysOf = (options) => options.map((o) => o.key), ONOFF = ['on', 'off']
+const prefs = readPrefs(store('localStorage', STORE), { scene: 'sky', time: 'auto', view: 'auto', quality: 'auto', opaque: false, motion: 'system', track: BGM.default, ...RESIDENT, ...SOUND }, {
+  scene: keysOf(SCENES), time: keysOf(TIMES), view: keysOf(VIEWS), quality: keysOf(QUALITIES), motion: keysOf(MOTIONS), track: TRACKS.map((t) => t.id),
+  resident: ONOFF, roam: ONOFF, bgm: ONOFF, sfx: ONOFF, air: ONOFF, mute: ONOFF, away: ['stop', 'keep'],
+})
 const query = new URLSearchParams(location.search)
 const shoot = query.has('shoot')
 let fixedHour = query.has('t') && Number.isFinite(+query.get('t')) ? +query.get('t') : null
@@ -135,6 +150,11 @@ function save() { store('localStorage', STORE, JSON.stringify(prefs)) }
 const systemReduced = matchMedia('(prefers-reduced-motion: reduce)')
 const reduced = () => prefs.motion === 'reduce' || systemReduced.matches
 const narrow = matchMedia('(max-width: 700px)')
+// a screen too low for a sheet that stacks everything: a phone on its side (the same query as in style.css)
+const low = matchMedia('(max-height: 460px) and (orientation: landscape)')
+// A phone, whichever way it is held: narrow, or worked by a finger and low. (A phone that was only turned on its side
+// used to be taken for a desktop, and fetched the whole room: 12 MB. A tablet and a laptop with a touch screen are taller.)
+const phone = matchMedia('(max-width: 700px), (pointer: coarse) and (max-height: 500px)')
 const nowHour = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600 }
 const hour = () => fixedHour ?? TIMES.find((t) => t.key === prefs.time)?.hour ?? nowHour()
 function phaseOf(h) {
@@ -144,7 +164,7 @@ function phaseOf(h) {
   return { key: 'evening', label: '夕方' }
 }
 // 'room' the 3D room, 'sky' the live sky alone (the light view of phones), 'still' no real-time 3D at all
-const spaceMode = () => (prefs.quality === 'still' ? 'still' : prefs.view === 'room' || (prefs.view === 'auto' && !narrow.matches) ? 'room' : 'sky')
+const spaceMode = () => (prefs.quality === 'still' ? 'still' : prefs.view === 'room' || (prefs.view === 'auto' && !phone.matches) ? 'room' : 'sky')
 
 // ------------------------------------------------------------------ title bar
 $('mark').innerHTML = MARK
@@ -253,8 +273,8 @@ function updateRow(u) {
   return `<li><time datetime="${u.date}">${+u.date.slice(8)}日</time><span>${text}</span></li>`
 }
 function renderUpdates() {
-  // The lobby says only what changed last; everything before that is on the history page.
-  const u = DATA.updates[0]
+  // The lobby says only what changed last (fixes and tuning aside, see latestUpdates in the portal's changelog.ts); everything before that is on the history page.
+  const u = DATA.latest
   $('updates').hidden = !u
   if (!u) return
   $('updates').innerHTML = `<div class="upd-head">
@@ -303,8 +323,9 @@ function sheetHead(page) {
   const up = (page.under ? { href: `#/${page.under}`, label: PAGE[page.under].label + 'へ戻る' } : null)
   const close = up
     ? `<a class="close" href="${up.href}" id="sheetClose">${icon('prev', 18)}<span>${up.label}</span></a>`
-    // the mark alone, with its name for assistive technology and the key that does the same beside it
-    : `<a class="close close-x" href="#/" id="sheetClose" aria-label="閉じる" title="閉じる">${icon('close', 20)}<kbd aria-hidden="true">Esc</kbd></a>`
+    // the mark alone, with its name for assistive technology and the key that does the same beside it (the key is
+    // part of the name where it shows, so that who speaks to the page can say what they see)
+    : `<a class="close close-x" href="#/" id="sheetClose" title="閉じる">${icon('close', 20)}<span class="sr">閉じる</span><kbd>Esc</kbd></a>`
   return `<header class="sheet-head"><h2 id="sheetTitle" tabindex="-1">${page.under ? icon('updates', 22) : art(page.key, 68)}<span>${page.label}</span></h2>${close}</header>`
 }
 const thumb = (w) => (w.image ? `<img class="pk-thumb" src="${esc(BASE_URL + w.image.src)}" alt="" width="${w.image.width}" height="${w.image.height}" loading="lazy" decoding="async">` : '<span class="pk-thumb pk-none"></span>')
@@ -319,13 +340,13 @@ const hostOf = (url) => { try { return new URL(url).host } catch { return '' } }
 // What a work says here: its name, a sentence or two to meet it by, and what a visitor has to know before opening
 // it. Its kind is the sheet's own title, the usual state goes without saying, and the tags, the full description
 // and the technical notes stay with the record: the portal's page of the work and its README carry them.
-// `alone`: no row of pictures stands above, so the state is named here instead.
-function workBody(work, alone) {
+// The state is named here as well, for where the row of pictures above does not show it (style.css).
+function workBody(work) {
   const visual = work.image ? `<img class="work-visual" src="${esc(BASE_URL + work.image.src)}" alt="${esc(work.image.alt)}" width="${work.image.width}" height="${work.image.height}">` : ''
   const { lead, note } = work.copy
   return `<article class="work" data-work="${esc(work.id)}">${visual}
       <h3 class="work-title">${esc(work.title)}</h3>
-      ${alone && work.statusShown ? `<p class="work-state"><span aria-hidden="true">${esc(work.statusMark)}</span>${esc(work.status)}</p>` : ''}
+      ${work.statusShown ? `<p class="work-state"><span aria-hidden="true">${esc(work.statusMark)}</span>${esc(work.status)}</p>` : ''}
       <p class="work-lead">${esc(lead)}</p>
       ${note ? `<p class="work-note">${esc(note)}</p>` : ''}
       <p class="work-more">${PORTAL === '/' ? `<a href="/projects/${esc(work.id)}"><span>くわしく見る</span>${icon('next', 14)}</a>` : `<a href="${PORTAL}projects/${esc(work.id)}" target="_blank" rel="noopener"><span>くわしく見る</span>${icon('out', 14)}${NEW_TAB}</a>`}</p>
@@ -345,7 +366,7 @@ function areaSheet(area, id) {
   const work = works.find((w) => w.id === id) ?? works[0]
   // The key visual is shown here only while neither the row of pictures nor a 3D terminal is showing it (CSS
   // decides): the sheet gives the words and the way in.
-  return { html: `${sheetHead(area)}${picker(area, works, work)}<div class="sheet-body">${workBody(work, works.length < 2)}</div>${workFoot(work)}`, work }
+  return { html: `${sheetHead(area)}${picker(area, works, work)}<div class="sheet-body">${workBody(work)}</div>${workFoot(work)}`, work }
 }
 // The note beside the terminal of X or YouTube: whose account it is, one sentence on what is there, and the way out.
 // Nothing is fetched from the service, so nothing here can go stale: no posts, no counts.
@@ -376,7 +397,6 @@ function updatesSheet(page) {
   return `${sheetHead(page)}<div class="sheet-body">${[...months].map(([m, list]) => `<section class="upd-month"><h3>${+m.slice(0, 4)}年${+m.slice(5)}月</h3><ol class="upd-list">${list.map(updateRow).join('')}</ol></section>`).join('')}</div>`
 }
 // The settings are split over four tabs; where a setting is something to look at, its choices are pictures.
-const VIEWS = [{ key: 'auto', label: '自動' }, { key: 'room', label: '3D空間' }, { key: 'sky', label: '空だけ' }]
 const TIME_ICON = { auto: 'clock', morning: 'rise', noon: 'sky', evening: 'set', night: 'moon' }
 const TIME_PHASE = { morning: 'morning', noon: 'day', evening: 'evening', night: 'night' }
 let settingsTab = 'look'
@@ -401,7 +421,7 @@ function settingsSheet(page) {
     cls: 'meter', option: (o) => `<span class="lv" data-lv="${o.key}"><i aria-hidden="true"${o.key === 'auto' ? ' class="lv-auto">A' : `>${'<b></b>'.repeat({ still: 1, low: 2, standard: 3, high: 4 }[o.key])}`}</i>${o.label}</span>`,
   })
   const opaque = field('opaque', 'UIの背景', [{ key: 'off', label: '半透明' }, { key: 'on', label: '不透明' }], prefs.opaque ? 'on' : 'off', { note: '<p class="hint">文字が読みにくいときは「不透明」にしてください。</p>' })
-  const motion = field('motion', '動き', [{ key: 'system', label: '端末の設定に合わせる' }, { key: 'reduce', label: '減らす' }], prefs.motion, { note: '<p class="hint">「減らす」は、カメラや札の動きと、最新トピックの自動切り替えを止めます。</p>' })
+  const motion = field('motion', '動き', MOTIONS, prefs.motion, { note: '<p class="hint">「減らす」は、カメラや札の動きと、最新トピックの自動切り替えを止めます。</p>' })
   const hide = `<div class="fld"><p class="fld-label">UI非表示</p><div><button class="btn" type="button" id="hideUi">UIを隠して眺める</button><p class="hint">Escキーか、右下の「UIを表示」で戻せます。</p></div></div>`
   // The sound: what silences everything first, and the level of everything; then each kind with its switch and its
   // level, the one that is on at first (the sounds of the controls) at the top, where it is seen without scrolling,
@@ -431,7 +451,7 @@ function settingsSheet(page) {
     { key: 'sound', label: 'サウンド', body: all + effects + around + music + away },
   ]
   return `${sheetHead(page)}
-    <div class="tabs" role="tablist" aria-label="設定の分類">${groups.map((g) => `<button type="button" role="tab" id="tab-${g.key}" aria-controls="panel-${g.key}" aria-selected="${g.key === settingsTab}"${g.key === settingsTab ? '' : ' tabindex="-1"'}><span>${g.label}</span></button>`).join('')}</div>
+    <div class="tabs" role="tablist" aria-label="設定の分類" aria-orientation="${low.matches ? 'vertical' : 'horizontal'}">${groups.map((g) => `<button type="button" role="tab" id="tab-${g.key}" aria-controls="panel-${g.key}" aria-selected="${g.key === settingsTab}"${g.key === settingsTab ? '' : ' tabindex="-1"'}><span>${g.label}</span></button>`).join('')}</div>
     <form class="sheet-body set" id="settings">${groups.map((g) => `<section class="set-group" role="tabpanel" id="panel-${g.key}" aria-labelledby="tab-${g.key}"${g.key === settingsTab ? '' : ' hidden'}>${g.body}</section>`).join('')}</form>`
 }
 // ------------------------------------------------------------------ routes
@@ -498,6 +518,9 @@ function applyRoute(first, moved) {
     lastArea = null
     openedFrom = null
   }
+  // the tab, the history and a bookmark say what is open: the work, or else the page
+  const open = shownWork?.title ?? page?.label
+  document.title = `${open ? `${open} - ` : ''}ロビー | Pirafu2411 Playground`
   syncStage()
   applyAir()
   if (moved) {
@@ -562,7 +585,7 @@ function bindSettings() {
   quality.addEventListener('focusin', preview)
   quality.addEventListener('pointerleave', () => settingsStatus())
   quality.addEventListener('focusout', () => settingsStatus())
-  // tabs: arrow keys move between them, as the pattern asks
+  // tabs: arrow keys move between them, as the pattern asks (up and down as well where they stand in a column)
   const tabs = [...sheet.querySelectorAll('[role="tab"]')]
   const show = (tab) => {
     if (settingsTab !== tab.id.slice(4)) cue('tick')
@@ -574,7 +597,8 @@ function bindSettings() {
   for (const [i, tab] of tabs.entries()) {
     tab.addEventListener('click', () => show(tab))
     tab.addEventListener('keydown', (e) => {
-      const to = { ArrowRight: tabs[(i + 1) % tabs.length], ArrowLeft: tabs[(i - 1 + tabs.length) % tabs.length], Home: tabs[0], End: tabs.at(-1) }[e.key]
+      const next = tabs[(i + 1) % tabs.length], prev = tabs[(i - 1 + tabs.length) % tabs.length]
+      const to = { ArrowRight: next, ArrowLeft: prev, Home: tabs[0], End: tabs.at(-1), ...(low.matches && { ArrowDown: next, ArrowUp: prev }) }[e.key]
       if (!to) return
       e.preventDefault(); show(to); to.focus()
     })
@@ -767,7 +791,7 @@ function ensureStage() {
         if (spaceMode() === 'still') return
         const arrived = status === 'ready' && root.dataset.space !== 'ready'
         setSpace(status, detail)
-        if (arrived) { syncStage(); applyAir() }   // the room is there now: show the open work on its terminal
+        if (arrived) { syncStage(); applyAir(); greet() }   // the room is there now: show the open work on its terminal
       },
       onLevel(level) { levelInUse = level; if (prefs.quality === 'auto') store('sessionStorage', 'pirafu-lobby-level', level); showLevel() },
       onCharacter(she) { resident = !!she; residentLost = !she; if (she) steps.warm(); settingsStatus() },
@@ -801,7 +825,7 @@ function applySpace() {
 function syncStage() {
   if (!stage) return
   const page = PAGE[route.area]
-  const docked = !!page && !narrow.matches
+  const docked = !!page && (!narrow.matches || low.matches)
   stage.setSheet(docked ? sheet.offsetWidth : 0)
   stage.focus(page?.term ?? null)
   stage.setPicking(!page && root.dataset.ui !== 'hidden')
@@ -832,9 +856,18 @@ if (intro && prefs.sfx === 'on' && !reduced()) {
   const deaf = onCue((name) => { if (name === 'boot-land') setTimeout(begin, 400); else if (name === 'boot-skip') begin() })
   setTimeout(begin, 8000)   // (should the way in never say how it ended)
 } else applyBgm(false)
-const settle = () => { if (settled) return; settled = true; sfx.warm('ui') }
+const settle = () => { if (settled) return; settled = true; sfx.warm('ui'); greet() }
+// On a first visit the four terminals light up one after the other, once the lobby and its room are both there: they
+// are more than furniture. Not for whoever has gone somewhere already.
+let greets = root.dataset.intro === 'full'
+function greet() {
+  if (!greets || !settled || root.dataset.space !== 'ready') return
+  greets = false
+  setTimeout(() => { if (!route.area && root.dataset.ui !== 'hidden') stage.greet() }, 900)
+}
 setInterval(tickBar, 1000)
-narrow.addEventListener('change', () => { redrawFrames(); if (prefs.view === 'auto') applySpace(); syncStage(); settingsStatus() })
+for (const shape of [narrow, low]) shape.addEventListener('change', () => { redrawFrames(); sheet.querySelector('.tabs')?.setAttribute('aria-orientation', low.matches ? 'vertical' : 'horizontal'); syncStage() })
+phone.addEventListener('change', () => { if (prefs.view === 'auto') applySpace(); settingsStatus() })
 systemReduced.addEventListener('change', () => applyPrefs('motion'))
 if (query.get('ui') === 'hidden' || shoot) setUiHidden(true)
 requestAnimationFrame(() => requestAnimationFrame(() => {
