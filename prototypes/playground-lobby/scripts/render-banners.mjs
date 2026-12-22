@@ -27,7 +27,7 @@ await page.waitForFunction(() => 'ready' in document.documentElement.dataset, nu
 for (const banner of await page.locator('.banner').all()) {
   const id = await banner.getAttribute('id')
   if (only && id !== only) continue
-  if (await banner.locator('img[data-missing]').count()) { console.warn(`skipped ${id}: an image it needs is missing (stills come from scripts/render-stills.mjs)`); continue }
+  if (await banner.locator('img[data-missing]').count()) { console.warn(`skipped ${id}: an image it needs is missing (the works' come through npm run assets, the room's from scripts/render-room.mjs)`); continue }
   const png = await banner.screenshot({ type: 'png' })
   const info = await sharp(png).webp({ quality: 84 }).toFile(path.join(out, `${id}.webp`))
   console.log(`${id}.webp ${info.width}x${info.height} ${(info.size / 1024).toFixed(0)} KB`)

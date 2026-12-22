@@ -44,8 +44,15 @@ const SHADOW = { soft: 0.12, taps: 16, deep: [0.12, 0.13, 0.3], fill: 0.1 }
 // colours beside it apart, while a level well above 1 (what the exposure of the night made of a screen that
 // was not held back) comes out as one white. adapt: how much further a bright picture is dimmed at night; light: strength of the screen's light
 // on its desk, [by day, added at night]; out / drop: where that light sits, metres in front of the screen and
-// below its middle, so that it falls on the desk and not on the bezel; hot: [light, screen] gain while chosen.
-const SCREEN = { day: 0.91, night: 0.98, adapt: 0.12, light: [0.2, 0.75], out: 0.85, drop: 0.14, hot: [1.12, 1.04] }
+// below its middle, so that it falls on the desk and not on the bezel.
+const SCREEN = { day: 0.91, night: 0.98, adapt: 0.12, light: [0.2, 0.75], out: 0.85, drop: 0.14 }
+// What a terminal does while it is chosen (the pointer is on it, or the keyboard, or its page is open).
+// light: added to the light on its desk, [by day, at night], so that it is seen in full daylight too; screen: gain
+// on its picture; sign: added to the light in the board of its signpost; lift: how far the signpost rises, in
+// metres (not where motion is reduced); rate: how fast all of it comes and goes.
+// greet: once, on a first visit, the terminals do the same one after the other: seconds from one to the next, and
+// how long each takes.
+const CHOSEN = { light: [1.7, 1.5], screen: 1.07, sign: [0.42, 0.2], lift: 0.07, rate: 11, greet: [0.32, 0.95] }
 {
   // three.js softens a shadow with 5 readings of the map, which breaks an edge this wide into grain: its filter
   // is made to read the map SHADOW.taps times instead. Should a later three.js word the filter differently, the
@@ -204,7 +211,7 @@ void main(){
   })
 
   // ---------- materials from the GLB ----------
-  const emit = { cool: [], warm: [], core: [], sign: [] }
+  const emit = { cool: [], warm: [], core: [], sign: {} }
   const glassMats = []
   const cloneCache = new Map()
   const screens = {}
@@ -257,12 +264,18 @@ void main(){
       } else if (name.startsWith('BookGlass')) {
         m.attenuationColor = m.color.clone()
         m.attenuationDistance = 0.06
+        // (light goes through several centimetres of it, which deepens its colour well past the one it is given)
+        m.userData.plain = [new THREE.Color(...m.color.toArray().map((c) => c ** 2.6)), 0.84]
         m.color.set('#ffffff')
         m.thickness = 0.03
       } else {
         m.thickness = 0.06
       }
       m.envMapIntensity = 1.4
+      // how it is painted where glass does not bend what is behind it (QUALITY.refraction): the colour that it
+      // otherwise takes from the light going through it, and how much of what is behind it shows
+      m.userData.clear = m.color.clone()
+      m.userData.plain ??= [m.color.clone(), 0.32]
       glassMats.push(m)
     } else if (group === 'Emitters') {
       o.castShadow = false
@@ -303,9 +316,11 @@ void main(){
       // a signpost is a mesh of its own (Terminal_sign-<key>), and choosing it chooses its terminal
       o.userData.term = group.slice(9).replace('sign-', '')
       // the boards of the signposts are lit from within after dusk; unlit, their names sank into the night
-      if (name === 'SignFace' && !emit.sign.includes(o.material)) {
+      // (each has a board of its own, which shines brighter while its terminal is chosen)
+      if (name === 'SignFace') {
+        o.material = o.material.clone()
         o.material.emissive.set('#ffe6bf')
-        emit.sign.push(o.material)
+        emit.sign[o.userData.term] = o.material
       }
     }
   })
@@ -337,7 +352,7 @@ void main(){
     // how far the body stands above the middle of its screen: the reels of MEDIA rise well clear of theirs
     const top = new THREE.Box3().setFromObject(root).max.y - center.y
     // standby: what a terminal that leads to one of the maker's accounts shows instead of a work ('x', 'youtube')
-    const t = { key, root, screen, canvas, map, mat, sw, sh, top, center, normal, on: !!work.title, shown: null, standby: work.link ?? null, handle: work.handle ?? '', mean: 0.5, tone: new THREE.Color(1, 1, 1) }
+    const t = { key, root, screen, canvas, map, mat, sw, sh, top, center, normal, on: !!work.title, shown: null, standby: work.link ?? null, handle: work.handle ?? '', mean: 0.5, tone: new THREE.Color(1, 1, 1), heat: 0 }
     // every terminal has its light, lit or not, so that showing a work later changes no shader program
     t.light = new THREE.PointLight(0xffffff, 0, 5, 2)
     t.light.position.copy(center).addScaledVector(normal, SCREEN.out)
@@ -349,7 +364,13 @@ void main(){
     if (sign) {
       sign.userData.y0 = sign.position.y
       sign.traverse((o) => { if (o.isMesh) hits.push(o) })
-      signs.push(sign)
+      // The signpost rises while it is pointed at. One that is never drawn stays where it was, for the pointer: at
+      // the lower edge of the board the real one would rise from under it, sink back, and rise again.
+      const rest = sign.clone()
+      rest.visible = false
+      sign.parent.add(rest)
+      rest.traverse((o) => { if (o.isMesh) { o.userData.term = key; hits.push(o) } })
+      signs.push({ key, sign, rest, lift: 0 })
     }
     terms[key] = t
   }
@@ -544,7 +565,8 @@ void main(){
       if (m.transmission === next) continue
       m.transmission = next
       m.transparent = !q.refraction
-      m.opacity = q.refraction ? 1 : 0.32
+      m.color.copy(q.refraction ? m.userData.clear : m.userData.plain[0])
+      m.opacity = q.refraction ? 1 : m.userData.plain[1]
       m.depthWrite = q.refraction
       m.needsUpdate = true
     }
@@ -575,19 +597,35 @@ void main(){
     // with a terminal chosen the signposts sink into the floor: the one of MEDIA stands behind the panel of works
     // and showed through its text. The panel and the nameplate on the desk name the category meanwhile.
     const signTo = state.sel ? 0 : 1
-    if (signLit !== signTo) {
+    const sinks = signLit !== signTo
+    if (sinks) {
       signLit += (signTo - signLit) * Math.min(1, dt * 5)
       if (Math.abs(signTo - signLit) < 0.004) signLit = signTo
-      const up = signLit * signLit * (3 - 2 * signLit)
-      for (const s of signs) {
-        // put away, it is also moved out of reach of the pointer
-        s.position.y = s.userData.y0 - (1 - up) * 1.9 - (signLit > 0 ? 0 : 1000)
-        s.visible = signLit > 0
-      }
+    }
+    // how far each terminal is into being chosen, 0 to 1: it comes and goes smoothly
+    order.forEach((key) => {
+      const t = terms[key]
+      const wants = state.hover === key || state.sel === key ? 1 : 0
+      t.heat += (wants - t.heat) * Math.min(1, dt * CHOSEN.rate)
+      if (Math.abs(wants - t.heat) < 0.004) t.heat = wants
+      const at = state.greet === null ? -1 : (state.greet - state.greets.indexOf(key) * CHOSEN.greet[0]) / CHOSEN.greet[1]
+      t.warm = Math.max(t.heat, at > 0 && at < 1 ? Math.sin(at * Math.PI) ** 2 : 0)
+    })
+    if (state.greet !== null) { state.greet += dt; if (state.greet > order.length * CHOSEN.greet[0] + CHOSEN.greet[1]) state.greet = null }
+    const up = signLit * signLit * (3 - 2 * signLit)
+    for (const s of signs) {
+      const lift = state.calm ? 0 : terms[s.key].warm * CHOSEN.lift
+      if (!sinks && lift === s.lift) continue
+      s.lift = lift
+      // put away, it is also moved out of reach of the pointer
+      const y = s.sign.userData.y0 - (1 - up) * 1.9 - (signLit > 0 ? 0 : 1000)
+      s.rest.position.y = y
+      s.sign.position.y = y + lift
+      s.sign.visible = signLit > 0
       shadowFrames = 2
     }
     // a faint light by day keeps the board in the shade of the wall readable
-    for (const m of emit.sign) m.emissiveIntensity = (0.1 + 0.48 * glow) * signLit
+    for (const key of order) if (emit.sign[key]) emit.sign[key].emissiveIntensity = (0.1 + 0.48 * glow + (CHOSEN.sign[0] + (CHOSEN.sign[1] - CHOSEN.sign[0]) * P.night) * terms[key].warm) * signLit
     // by day the lamps add nothing; they stay in the light list at zero strength (see the top of this file)
     for (const l of points) l.intensity = glow > 0.38 ? l.userData.max * glow * glow : 0
     // the shadow map is redrawn only when the sun has actually moved
@@ -600,16 +638,15 @@ void main(){
       const t = terms[key]
       const lit = !!t.shown || !!t.standby
       if (!lit) { t.light.intensity = 0; t.mat.color.setScalar(0.5 + 0.5 * (1 - P.night)); continue }
-      const chosen = state.hover === key || state.sel === key
       // The picture and the light it sheds are set apart. The picture is held below the point where the tone
       // mapping presses light colours together, whatever the exposure of the hour; a bright picture is held a
       // little lower still. The light on the desk follows how bright the picture is, and takes its colour.
       const dusk = Math.min(1, Math.max(0, (glow - 0.2) / 0.8))
       const level = SCREEN.day + (SCREEN.night - SCREEN.day) * dusk
       const bright = Math.min(1, Math.max(0, (t.mean - 0.35) / 0.5))
-      t.mat.color.setScalar(level / P.exp * (1 - SCREEN.adapt * bright * dusk) * (chosen ? SCREEN.hot[1] : 1))
+      t.mat.color.setScalar(level / P.exp * (1 - SCREEN.adapt * bright * dusk) * (1 + (CHOSEN.screen - 1) * t.warm))
       t.light.color.copy(t.tone)
-      t.light.intensity = (SCREEN.light[0] + SCREEN.light[1] * glow) * (0.7 + 0.5 * t.mean) * (chosen ? SCREEN.hot[0] : 1)
+      t.light.intensity = (SCREEN.light[0] + SCREEN.light[1] * glow + (CHOSEN.light[0] + (CHOSEN.light[1] - CHOSEN.light[0]) * P.night) * t.warm) * (0.7 + 0.5 * t.mean)
     }
     dustMat.opacity = 0.08 + 0.3 * (1 - P.night)
     dustMat.color.copy(tmp.copy(P.wh).lerp(P.sun, 0.4))
@@ -621,5 +658,5 @@ void main(){
     dustGeo.attributes.position.needsUpdate = true
   }
 
-  return { group: room, terms, hits, update, renderReflection, setSize, setQuality, setScreen, forceEnv: () => updateEnv(U.uTime.value, -1, true) }
+  return { group: room, terms, hits, update, renderReflection, setSize, setQuality, setScreen, CHOSEN, forceEnv: () => updateEnv(U.uTime.value, -1, true) }
 }

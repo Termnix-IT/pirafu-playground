@@ -1,6 +1,7 @@
 import { Link, useSearchParams } from 'react-router'
+import { LobbyDoor } from '../components/LobbyDoor'
 import { ProjectList } from '../components/ProjectList'
-import { changelog, changelogText } from '../data/changelog'
+import { changelogText, latestUpdates } from '../data/changelog'
 import { readFilters, selectProjects, writeFilters } from '../features/catalog/selectors'
 import { statusLabels } from '../features/catalog/types'
 import type { Catalog, CatalogFilters } from '../features/catalog/types'
@@ -13,7 +14,9 @@ const toSearch = (filters: CatalogFilters) => {
 
 export function CatalogPage({ catalog }: { catalog: Catalog }) {
   const [params] = useSearchParams()
-  const filters = readFilters(params)
+  // A category the site does not have (an old link, a slip of the pen) is passed over: every work is shown.
+  const asked = readFilters(params)
+  const filters = catalog.categories.some(({ id }) => id === asked.category) ? asked : { ...asked, category: '' }
   const projects = selectProjects(catalog.projects, filters)
   const listed = selectProjects(catalog.projects, noFilters)
 
@@ -54,10 +57,12 @@ export function CatalogPage({ catalog }: { catalog: Catalog }) {
       <ProjectList projects={projects} categories={catalog.categories} />
     </section>
 
+    <LobbyDoor />
+
     <section className="updates-strip" aria-labelledby="updates-title">
       <h2 id="updates-title">更新履歴</h2>
       <ol>
-        {changelog.slice(0, 3).map((entry) => {
+        {latestUpdates(3).map((entry) => {
           const text = changelogText(entry, catalog.projects)
           return <li key={`${entry.date}-${text}`}>
             <time dateTime={entry.date}>{entry.date.slice(5).replace('-', '.')}</time>

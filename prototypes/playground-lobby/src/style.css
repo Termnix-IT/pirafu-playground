@@ -567,12 +567,6 @@ h1, h2, h3, p, dl, dd { margin: 0 }
   .lobby { bottom: calc(var(--dock-h) + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; padding-bottom: 16px }
   .topics, .updates { position: relative; top: auto }
   .topics { left: 0; box-sizing: border-box; width: 100%; padding: 0 max(14px, env(safe-area-inset-right, 0px)) 0 max(14px, env(safe-area-inset-left, 0px)) }
-  /* With the sky alone behind a phone's lobby, the horizon runs just under the topics' heading: the heading is on
-     the bright sky, everything below it on the sea, which is dark at every hour. (The sea of clouds is bright.) */
-  :root[data-space="sky"]:not([data-scene="cloud"]) :is(.tp-bar, .upd-head) { --on-room: var(--ink) }
-  .tp-view { --cut: 20px }
-  .tp-bar { height: 40px }
-  .tp-dots button, .tp-pause, .tp-step { height: 40px }
   .tp-pause, .tp-step { width: 38px }
   .updates { align-self: flex-end; width: calc(100% - 84px); min-width: 0; max-width: none }
   .more { margin: -15px 0; padding: 15px 0 }
@@ -581,8 +575,10 @@ h1, h2, h3, p, dl, dd { margin: 0 }
   .seg span { min-height: 44px }
   /* the dock spans the screen: a band with no slanted ends */
   .dock { width: 100%; --cut: 0px }
-  .dock-list { padding: 0 6px }
-  .dock-list a { padding-bottom: 6px; font-size: var(--t-2xs); letter-spacing: 0 }
+  /* each entry is as wide as its name asks, so that the names can be read (six equal shares would leave the longest too little) */
+  .dock-list { display: flex; padding: 0 6px }
+  .dock-list li { flex: 1 1 auto; min-width: 44px }
+  .dock-list a { padding-bottom: 6px; font-size: var(--t-xs); letter-spacing: 0 }
   .dk-art { --s: 46px }
   /* the sheet stands free here, closed all round, clear of the title bar and of the picture that stands tallest */
   .sheet { --shape: soft; left: max(8px, env(safe-area-inset-left, 0px)); right: max(8px, env(safe-area-inset-right, 0px)); width: auto; top: auto; bottom: calc(var(--dock-h) + var(--rise) + 20px + env(safe-area-inset-bottom, 0px)); max-height: calc(100% - var(--bar-h) - var(--dock-h) - var(--rise) - 30px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); --round: 16px; transform: translateY(calc(100% + var(--dock-h) + var(--rise) + 40px)) }
@@ -609,8 +605,9 @@ h1, h2, h3, p, dl, dd { margin: 0 }
   .space-note { bottom: auto; top: calc(var(--bar-h) + env(safe-area-inset-top, 0px) + 12px) }
 }
 @media (hover: none) { .close-x { width: 46px; min-height: 44px; padding: 0; justify-content: center } .close-x kbd { display: none } }
-@media (max-width: 430px) { .dock-list a { font-size: 10px } }
-@media (max-width: 379px) { .bar-phase { display: none } .dock-list a { font-size: 9.5px; letter-spacing: -.02em } .tabs button { padding: 0 2px; letter-spacing: 0 } }
+/* the window's picture says the hour itself: on a phone its name gives way to the name of the place */
+@media (max-width: 429px) { .bar-phase { display: none } }
+@media (max-width: 379px) { .dock-list { padding: 0 3px } .dock-list a { font-size: var(--t-2xs); letter-spacing: -.02em } .tabs button { padding: 0 2px; letter-spacing: 0 } }
 /* on the narrowest phones the bar closes up, so that the name still stands whole beside the switch of the music */
 @media (max-width: 359px) {
   .bar { gap: 6px; padding-left: max(10px, env(safe-area-inset-left, 0px)); padding-right: max(10px, env(safe-area-inset-right, 0px)) }
@@ -629,6 +626,19 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 }
 /* laptops: less air round the row of pictures, so that more of the text is in view */
 @media (min-width: 701px) and (max-height: 820px) { .sheet-head { padding-bottom: 10px } .pick ul { padding-top: 12px; padding-bottom: 16px } .pick li { width: clamp(120px, calc((100cqi - 68px) / 2), 150px) } }
+/* On a phone the picture behind can be anything at the height of the headings: a bright cloud, a dark sea, glitter. So
+   nothing is written on it: the heading of the topics is a tab on their banner, their controls close it below, and
+   the heading of the update closes its slab above, all on the tone of the small labels. */
+@media (max-width: 700px), (max-height: 460px) and (orientation: landscape) {
+  .topics, .updates { --on-room: var(--ink); gap: 0 }
+  .topics > .eyebrow { padding: 10px 14px 9px; background: var(--deep); font-size: var(--t-lg) }
+  .tp-view { --cut: 0px }
+  .tp-bar { height: 40px; margin-top: 0; padding: 0 8px 0 14px; background: var(--deep); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%) }
+  .tp-dots button, .tp-pause, .tp-step { height: 40px }
+  .upd-head { padding-block: 10px; background: var(--deep); clip-path: polygon(14px 0, 100% 0, 100% 100%, 0 100%, 0 14px) }
+  .upd-head .eyebrow { font-size: var(--t-lg) }
+  .upd-slab { --cut: 0px }
+}
 /* A phone on its side: wide, and too low to stack anything (main.js: `low`). The dock closes up to one line, with each
    name beside its picture. A sheet stands free and lies in two columns: on the left what it is, which one and the way
    in, on the right what is read, over the whole height. The works are chosen by name. The topics stay, with their
@@ -643,10 +653,7 @@ h1, h2, h3, p, dl, dd { margin: 0 }
   .dock-list a[aria-current] .dk-art, .dock-list a:hover .dk-art { transform: none }
   .updates { display: none }
   .lobby { display: block; padding: 0 }
-  .topics { position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); top: 14px; width: min(44vw, 380px); padding: 0; gap: 9px }
-  .tp-view { --cut: 0px }
-  .tp-bar { height: 40px; margin-top: 0; padding: 0 6px 0 12px; background: var(--deep); color: var(--ink) }
-  .tp-dots button, .tp-pause, .tp-step { height: 40px }
+  .topics { position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); top: 12px; width: min(44vw, 380px); padding: 0 }
   .sheet { --shape: soft; --round: 14px; --inset: 8px; display: grid; grid-template: auto minmax(0, 1fr) auto / clamp(180px, 31%, 220px) minmax(0, 1fr); left: auto; right: max(8px, env(safe-area-inset-right, 0px)); width: min(660px, calc(100% - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
     top: calc(var(--bar-h) + env(safe-area-inset-top, 0px) + 8px); bottom: calc(var(--dock-h) + env(safe-area-inset-bottom, 0px) + 8px); max-height: none; padding-block: 0; transform: translateX(calc(100% + 20px)) }
   .sheet[data-area="settings"] { min-height: 0 }

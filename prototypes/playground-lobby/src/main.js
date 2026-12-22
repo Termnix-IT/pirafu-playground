@@ -272,8 +272,8 @@ function updateRow(u) {
   return `<li><time datetime="${u.date}">${+u.date.slice(8)}日</time><span>${text}</span></li>`
 }
 function renderUpdates() {
-  // The lobby says only what changed last; everything before that is on the history page.
-  const u = DATA.updates[0]
+  // The lobby says only what changed last (fixes and tuning aside, see latestUpdates in the portal's changelog.ts); everything before that is on the history page.
+  const u = DATA.latest
   $('updates').hidden = !u
   if (!u) return
   $('updates').innerHTML = `<div class="upd-head">
@@ -322,8 +322,9 @@ function sheetHead(page) {
   const up = (page.under ? { href: `#/${page.under}`, label: PAGE[page.under].label + 'へ戻る' } : null)
   const close = up
     ? `<a class="close" href="${up.href}" id="sheetClose">${icon('prev', 18)}<span>${up.label}</span></a>`
-    // the mark alone, with its name for assistive technology and the key that does the same beside it
-    : `<a class="close close-x" href="#/" id="sheetClose" aria-label="閉じる" title="閉じる">${icon('close', 20)}<kbd aria-hidden="true">Esc</kbd></a>`
+    // the mark alone, with its name for assistive technology and the key that does the same beside it (the key is
+    // part of the name where it shows, so that who speaks to the page can say what they see)
+    : `<a class="close close-x" href="#/" id="sheetClose" title="閉じる">${icon('close', 20)}<span class="sr">閉じる</span><kbd>Esc</kbd></a>`
   return `<header class="sheet-head"><h2 id="sheetTitle" tabindex="-1">${page.under ? icon('updates', 22) : art(page.key, 68)}<span>${page.label}</span></h2>${close}</header>`
 }
 const thumb = (w) => (w.image ? `<img class="pk-thumb" src="${esc(BASE_URL + w.image.src)}" alt="" width="${w.image.width}" height="${w.image.height}" loading="lazy" decoding="async">` : '<span class="pk-thumb pk-none"></span>')
@@ -516,6 +517,9 @@ function applyRoute(first, moved) {
     lastArea = null
     openedFrom = null
   }
+  // the tab, the history and a bookmark say what is open: the work, or else the page
+  const open = shownWork?.title ?? page?.label
+  document.title = `${open ? `${open} - ` : ''}ロビー | Pirafu2411 Playground`
   syncStage()
   applyAir()
   if (moved) {
@@ -786,7 +790,7 @@ function ensureStage() {
         if (spaceMode() === 'still') return
         const arrived = status === 'ready' && root.dataset.space !== 'ready'
         setSpace(status, detail)
-        if (arrived) { syncStage(); applyAir() }   // the room is there now: show the open work on its terminal
+        if (arrived) { syncStage(); applyAir(); greet() }   // the room is there now: show the open work on its terminal
       },
       onLevel(level) { levelInUse = level; if (prefs.quality === 'auto') store('sessionStorage', 'pirafu-lobby-level', level); showLevel() },
       onCharacter(she) { resident = !!she; residentLost = !she; if (she) steps.warm(); settingsStatus() },
@@ -851,7 +855,15 @@ if (intro && prefs.sfx === 'on' && !reduced()) {
   const deaf = onCue((name) => { if (name === 'boot-land') setTimeout(begin, 400); else if (name === 'boot-skip') begin() })
   setTimeout(begin, 8000)   // (should the way in never say how it ended)
 } else applyBgm(false)
-const settle = () => { if (settled) return; settled = true; sfx.warm('ui') }
+const settle = () => { if (settled) return; settled = true; sfx.warm('ui'); greet() }
+// On a first visit the four terminals light up one after the other, once the lobby and its room are both there: they
+// are more than furniture. Not for whoever has gone somewhere already.
+let greets = root.dataset.intro === 'full'
+function greet() {
+  if (!greets || !settled || root.dataset.space !== 'ready') return
+  greets = false
+  setTimeout(() => { if (!route.area && root.dataset.ui !== 'hidden') stage.greet() }, 900)
+}
 setInterval(tickBar, 1000)
 for (const shape of [narrow, low]) shape.addEventListener('change', () => { redrawFrames(); sheet.querySelector('.tabs')?.setAttribute('aria-orientation', low.matches ? 'vertical' : 'horizontal'); syncStage() })
 phone.addEventListener('change', () => { if (prefs.view === 'auto') applySpace(); settingsStatus() })

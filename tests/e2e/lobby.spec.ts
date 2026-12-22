@@ -20,6 +20,18 @@ test('ロビーのデータを読み込めないときは、案内と一覧へ�
   await expect(page.getByRole('navigation', { name: 'ロビーのメニュー' }).getByRole('link', { name: 'ゲーム' })).toBeVisible()
 })
 
+test('開いているシートの名前が、ページの題名に出る', async ({ page }) => {
+  await page.goto('/lobby/?quality=still')
+  await expect(page).toHaveTitle('ロビー | Pirafu2411 Playground')
+  await page.getByRole('navigation', { name: 'ロビーのメニュー' }).getByRole('link', { name: 'プロフィール' }).click()
+  await expect(page).toHaveTitle('プロフィール - ロビー | Pirafu2411 Playground')
+  await page.goBack()
+  await expect(page).toHaveTitle('ロビー | Pirafu2411 Playground')
+  // On the sheets of the works it is the work that is open.
+  await page.goto('/lobby/?quality=still#/games')
+  await expect(page).toHaveTitle('DOPASWEEPER - ロビー | Pirafu2411 Playground')
+})
+
 test('保存された設定が壊れていても、初期値でロビーを開ける', async ({ page }) => {
   const failures: string[] = []
   page.on('pageerror', (error) => failures.push(error.message))

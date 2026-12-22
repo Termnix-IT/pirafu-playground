@@ -25,11 +25,12 @@ function RouteAccessibility({ catalog }: { catalog: Catalog }) {
   useEffect(() => {
     const match = /^\/projects\/([^/]+)$/u.exec(pathname)
     const project = match ? findProject(catalog.projects, match[1]) : undefined
-    const title = pathname === '/' ? '作品一覧' : pathname === '/about' ? 'このサイトについて' : project?.title ?? 'ページが見つかりません'
-    document.title = `${title} | Pirafu2411 Playground`
+    const title = pathname === '/' ? '作品一覧' : pathname === '/about' ? 'このサイトについて' : project?.title
+    document.title = `${title ?? 'ページが見つかりません'} | Pirafu2411 Playground`
     let robots = document.querySelector<HTMLMetaElement>('meta[name="robots"]')
     if (!robots) { robots = document.createElement('meta'); robots.name = 'robots'; document.head.append(robots) }
-    robots.content = project?.visibility === 'unlisted' ? 'noindex, nofollow' : 'index, follow'
+    // Pages that do not exist answer with this same HTML and status 200, so they have to say so here.
+    robots.content = !title || project?.visibility === 'unlisted' ? 'noindex, nofollow' : 'index, follow'
   }, [pathname, catalog])
   useEffect(() => {
     const changedPage = previousPath.current !== null && previousPath.current !== pathname

@@ -10,9 +10,8 @@ import './studio.css'
 
 const data = await fetch('/assets/lobby.json').then((r) => r.json())
 const loads = []
-for (const img of document.querySelectorAll('img[data-work], img[data-still]')) {
-  const work = data.works.find((w) => w.id === img.dataset.work)
-  img.src = img.dataset.still ? `/assets/stills/${img.dataset.still}.webp` : `/${work.image.src}`
+for (const img of document.querySelectorAll('.banner img')) {
+  if (img.dataset.work) img.src = `/${data.works.find((w) => w.id === img.dataset.work).image.src}`
   loads.push(img.decode().catch(() => { img.dataset.missing = '' }))
 }
 // the minesweeper cells of the DOPASWEEPER banner: a fixed pattern, so the banner renders the same every time

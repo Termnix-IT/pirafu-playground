@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changelog, changelogText } from '../src/data/changelog'
+import { changelog, changelogText, latestUpdates } from '../src/data/changelog'
 import type { ChangelogEntry } from '../src/data/changelog'
 import { catalog } from '../src/data/catalog'
 
@@ -17,6 +17,14 @@ describe('changelog', () => {
     for (const entry of projectEntries) {
       expect(catalog.projects.some(({ id }) => id === entry.projectId)).toBe(true)
     }
+  })
+  it('shows visitors the newest entries without the fixes, and keeps those in the full list', () => {
+    const latest = latestUpdates(3)
+    expect(latest).toHaveLength(3)
+    expect(latest.some((entry) => entry.kind === 'site' && entry.area === 'システム')).toBe(false)
+    const others = changelog.filter((entry) => !(entry.kind === 'site' && entry.area === 'システム'))
+    expect(latest).toEqual(others.slice(0, 3))
+    expect(others.length).toBeLessThan(changelog.length)
   })
   it('writes every line in its form and never repeats one on the same day', () => {
     const lines = changelog.map((entry) => `${entry.date} ${changelogText(entry, catalog.projects)}`)

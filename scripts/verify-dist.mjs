@@ -3,6 +3,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateCatalog } from './catalog.mjs';
+import { SITE, sitemapOf } from './sitemap.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 
@@ -82,12 +83,16 @@ async function verifyDist() {
     }
   }
 
-  // Fixed site icons, the share image and the theme bootstrap script are copied from public/ unchanged; nothing else may sit beside them.
-  const siteAssets = ['favicon.svg', 'apple-touch-icon.png', 'og-image.png', 'theme.js'];
+  // Fixed site icons, the share image, robots.txt and the theme bootstrap script are copied from public/ unchanged; nothing else may sit beside them.
+  const siteAssets = ['favicon.svg', 'apple-touch-icon.png', 'og-image.png', 'robots.txt', 'theme.js'];
   for (const name of siteAssets) {
     assert(files.includes(name), `サイト用の固定ファイルがありません: ${name}`);
     assert((await fs.readFile(path.join(dist, name))).equals(await fs.readFile(path.join(root, 'public', name))), `サイト用の固定ファイルが元ファイルと一致しません: ${name}`);
   }
+
+  // The sitemap names every listed work and nothing else, and robots.txt points at it.
+  assert(files.includes('sitemap.xml') && (await fs.readFile(path.join(dist, 'sitemap.xml'), 'utf8')) === sitemapOf(expected.catalog), 'sitemap.xmlが掲載中の作品と一致しません');
+  assert((await fs.readFile(path.join(root, 'public/robots.txt'), 'utf8')).includes(`Sitemap: ${SITE}/sitemap.xml`), 'robots.txtがsitemap.xmlを指していません');
 
   // The 3D lobby (scripts/build-lobby.mjs) sits under lobby/. Its 3D space must be the copy kept in the
   // repository, byte for byte, and hold nothing but what the lobby loads. Its key visuals and banners must be
@@ -131,9 +136,22 @@ async function verifyDist() {
   assert.deepEqual(await walk(characterDirectory), [...characterFiles].sort(), 'ロビーの住人のフォルダにあるファイルが、モデルとモデルが指す画像に一致しません');
   const lobbyCharacter = new Map();
   for (const name of characterFiles) lobbyCharacter.set(`lobby/assets/character/${name}`, await fs.readFile(path.join(characterDirectory, name)));
-  const lobbyFixed = ['lobby/index.html', 'lobby/assets/lobby.json', 'lobby/assets/favicon.svg'];
+  const lobbyFixed = ['lobby/index.html', 'lobby/assets/lobby.json', 'lobby/assets/favicon.svg', 'lobby/assets/og-image.jpg'];
   for (const name of [...lobbyFixed, ...lobbySpace.keys(), ...lobbyCharacter.keys()]) assert(files.includes(name), `ロビーの配信ファイルがありません: ${name}`);
   assert((await fs.readFile(path.join(dist, 'lobby/assets/favicon.svg'))).equals(await fs.readFile(path.join(root, 'public/favicon.svg'))), 'ロビーのファビコンが元ファイルと一致しません');
+  assert((await fs.readFile(path.join(dist, 'lobby/assets/og-image.jpg'))).equals(await fs.readFile(path.join(root, 'prototypes/playground-lobby/og-image.jpg'))), 'ロビーの共有用の画像が元ファイルと一致しません');
+  // Share previews need absolute addresses: every picture they name must be one that is delivered.
+  for (const page of ['index.html', 'lobby/index.html']) {
+    const [, image] = (await fs.readFile(path.join(dist, page), 'utf8')).match(/<meta property="og:image" content="([^"]+)"/) ?? [];
+    assert(image?.startsWith(`${SITE}/`) && files.includes(image.slice(SITE.length + 1)), `共有用の画像が配信物にありません: ${page}`);
+  }
+  // The photographs of the lobby on the home page (src/assets), byte for byte under a hashed name.
+  const pagePhotos = new Map();
+  for (const file of await fs.readdir(path.join(root, 'src/assets'))) {
+    const built = files.filter((name) => new RegExp(`^assets/${file.replace('.webp', '')}-[\\w-]+\\.webp$`).test(name));
+    assert(file.endsWith('.webp') && built.length === 1, `トップページの写真が配信物に1つずつありません: ${file}`);
+    pagePhotos.set(built[0], await fs.readFile(path.join(root, 'src/assets', file)));
+  }
 
   const lobbyData = JSON.parse(await fs.readFile(path.join(dist, 'lobby/assets/lobby.json'), 'utf8'));
   const listedIds = new Set(compiled.projects.filter((project) => project.visibility === 'public').map((project) => project.id));
@@ -224,13 +242,13 @@ async function verifyDist() {
   }
 
   for (const name of files) {
-    const permitted = name === 'index.html' || name === '_headers' || siteAssets.includes(name)
+    const permitted = name === 'index.html' || name === '_headers' || name === 'sitemap.xml' || siteAssets.includes(name)
       || /^assets\/[^/]+\.(?:js|css|woff2)$/.test(name) || expectedMedia.has(name)
-      || lobbyFixed.includes(name) || lobbySpace.has(name) || lobbyCharacter.has(name) || lobbyMedia.has(name)
+      || pagePhotos.has(name) || lobbyFixed.includes(name) || lobbySpace.has(name) || lobbyCharacter.has(name) || lobbyMedia.has(name)
       || /^lobby\/assets\/[^/]+\.(?:js|css|woff2)$/.test(name) || lobbyTopics.has(name) || lobbyIcons.has(name) || lobbyBgm.has(name) || lobbySound.has(name);
     assert(permitted, `許可していない配信ファイルです: ${name}`);
     const bytes = await fs.readFile(path.join(dist, name));
-    const exact = expectedMedia.get(name) ?? lobbySpace.get(name) ?? lobbyCharacter.get(name) ?? lobbyMedia.get(name) ?? lobbyIcons.get(name) ?? lobbyBgm.get(name) ?? lobbySound.get(name);
+    const exact = expectedMedia.get(name) ?? pagePhotos.get(name) ?? lobbySpace.get(name) ?? lobbyCharacter.get(name) ?? lobbyMedia.get(name) ?? lobbyIcons.get(name) ?? lobbyBgm.get(name) ?? lobbySound.get(name);
     if (exact) {
       assert(bytes.equals(exact), `配信ファイルが検証済みの内容と一致しません: ${name}`);
       continue;

@@ -203,3 +203,53 @@ test('ヘッダーからロビーを開け、作品を選んで作品の一覧�
   await expect(page.locator(projectLink('dopasweeper'))).toBeVisible()
   expect(failures).toEqual([])
 })
+
+test('トップの作品の下から、ロビーへ移動できる', async ({ page }) => {
+  await page.goto('/')
+  const door = page.getByRole('region', { name: 'ロビー', exact: true })
+  // Under the works: nothing but the list itself comes first on the home page.
+  expect((await door.boundingBox())!.y).toBeGreaterThan((await page.locator('#works').boundingBox())!.y)
+  await door.scrollIntoViewIfNeeded()
+  const photo = door.locator('img:visible')
+  await expect(photo).toHaveCount(1)
+  await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
+  // The link reaches over the photograph, so a click there is a click on the link.
+  const { x, y, width, height } = (await photo.boundingBox())!
+  await page.mouse.click(x + width / 2, y + height / 2)
+  await expect(page).toHaveURL(/\/lobby\/(?:#\/)?$/)
+})
+
+test('作品の画像を拡大し、キーボードで切り替えて閉じられる', async ({ page }) => {
+  await page.goto('/projects/dopasweeper')
+  const first = page.getByRole('button', { name: /拡大する/ }).first()
+  await first.focus()
+  await page.keyboard.press('Enter')
+  const viewer = page.getByRole('dialog', { name: '画像の拡大表示' })
+  await expect(viewer).toBeVisible()
+  await expect(viewer.getByRole('status')).toContainText('1 / 2')
+  // The window is larger than this image: it is shown whole already, so there is nothing to switch.
+  await expect(viewer.getByRole('button', { name: '元の大きさで見る' })).toHaveCount(0)
+  const inside = await viewer.locator('.viewer__image').boundingBox()
+  expect(inside!.width).toBeGreaterThan(640)
+  await page.keyboard.press('ArrowRight')
+  await expect(viewer.getByRole('status')).toContainText('2 / 2')
+  await page.keyboard.press('Escape')
+  await expect(viewer).toHaveCount(0)
+  await expect(first).toBeFocused()
+})
+
+test('スマートフォンでは、画像を元の大きさにして動かして見られる', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/projects/blue-archive-db')
+  await page.getByRole('button', { name: /拡大する/ }).first().click()
+  const viewer = page.getByRole('dialog', { name: '画像の拡大表示' })
+  const stage = viewer.locator('.viewer__stage')
+  const overflow = () => stage.evaluate((el) => el.scrollWidth - el.clientWidth)
+  expect(await overflow()).toBe(0)
+  await viewer.getByRole('button', { name: '元の大きさで見る' }).click()
+  expect(await overflow()).toBeGreaterThan(900)
+  await viewer.getByRole('button', { name: '全体を見る' }).click()
+  expect(await overflow()).toBe(0)
+  await viewer.getByRole('button', { name: '閉じる' }).click()
+  await expect(viewer).toHaveCount(0)
+})

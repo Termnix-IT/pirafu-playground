@@ -17,7 +17,12 @@ function open(path = '/', project: CatalogProject = base) {
 }
 
 // jsdom has no layout, so it has no scrolling either.
-beforeAll(() => { Element.prototype.scrollIntoView = vi.fn() })
+beforeAll(() => {
+  Element.prototype.scrollIntoView = vi.fn()
+  // jsdom knows the element of a dialog, but not how to open one over the page.
+  HTMLDialogElement.prototype.showModal = function () { this.open = true }
+  HTMLDialogElement.prototype.close = function () { this.open = false; this.dispatchEvent(new Event('close')) }
+})
 
 describe('Portal user flows', () => {
   it('restores a bookmarked category and counts the matching works', () => {
@@ -36,6 +41,16 @@ describe('Portal user flows', () => {
     await userEvent.click(screen.getByRole('link', { name: '条件を解除' }))
     expect(screen.getByRole('status')).toHaveTextContent('1件')
     expect(screen.getByRole('link', { name: 'Webアプリ' })).toHaveAttribute('aria-current', 'true')
+  })
+  it('shows every work when the address names a category that does not exist', () => {
+    open('/?category=gone')
+    expect(screen.getByRole('region', { name: 'すべての作品' })).toBeVisible()
+    expect(screen.getByRole('link', { name: 'すべて' })).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByRole('status')).toHaveTextContent('1件')
+  })
+  it('leads to the lobby from under the works', () => {
+    open()
+    expect(within(screen.getByRole('region', { name: 'ロビー' })).getByRole('link', { name: 'ロビーへ行く' })).toHaveAttribute('href', '/lobby/')
   })
   it('leaves categories without a listed work out of the chips', () => {
     const catalog: Catalog = { schemaVersion: 1, categories: [{ id: 'apps', label: 'Webアプリ' }, { id: 'other', label: 'その他' }], projects: [base] }
@@ -164,6 +179,7 @@ describe('Portal user flows', () => {
   it('uses Not Found for missing projects and preserves text instead of rendering HTML', () => {
     const view = open('/projects/missing')
     expect(screen.getByRole('heading', { name: 'ページが見つかりません' })).toBeVisible()
+    expect(document.querySelector('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow')
     view.unmount()
     open('/projects/demo', { ...base, description: '<script>unsafe()</script>' })
     expect(screen.getByText('<script>unsafe()</script>')).toBeVisible()
@@ -173,5 +189,24 @@ describe('Portal user flows', () => {
     open('/projects/demo', { ...base, thumbnail: { src: '/generated/media/demo/image.png', alt: '画面の説明', width: 100, height: 60 } })
     fireEvent.error(screen.getByRole('img', { name: '画面の説明' }))
     expect(screen.getByRole('status')).toHaveTextContent('画像を表示できません：画面の説明')
+    expect(screen.queryByRole('button', { name: /画面の説明/ })).not.toBeInTheDocument()
+  })
+  it('offers the lighter copies of an image to the browser', () => {
+    open('/projects/demo', { ...base, thumbnail: { src: '/m/a.png', alt: '画面の説明', width: 900, height: 600, sources: [{ src: '/m/a-640.webp', width: 640 }, { src: '/m/a-900.webp', width: 900 }] } })
+    expect(screen.getByRole('img', { name: '画面の説明' })).toHaveAttribute('srcset', '/m/a-640.webp 640w, /m/a-900.webp 900w')
+  })
+  it('opens an image large and moves to the others with the arrow keys', async () => {
+    const image = (name: string) => ({ src: `/m/${name}.png`, alt: `${name}の画面`, width: 100, height: 60 })
+    open('/projects/demo', { ...base, thumbnail: image('最初'), screenshots: [image('次')] })
+    await userEvent.click(screen.getByRole('button', { name: /最初の画面/ }))
+    const viewer = screen.getByRole('dialog', { name: '画像の拡大表示' })
+    expect(within(viewer).getByRole('img', { name: '最初の画面' })).toBeVisible()
+    fireEvent.keyDown(viewer, { key: 'ArrowRight' })
+    expect(within(viewer).getByRole('img', { name: '次の画面' })).toBeVisible()
+    expect(within(viewer).getByRole('status')).toHaveTextContent('2枚中2 / 2枚目')
+    await userEvent.click(within(viewer).getByRole('button', { name: '次の画像' }))
+    expect(within(viewer).getByRole('img', { name: '最初の画面' })).toBeVisible()
+    await userEvent.click(within(viewer).getByRole('button', { name: '閉じる' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })
