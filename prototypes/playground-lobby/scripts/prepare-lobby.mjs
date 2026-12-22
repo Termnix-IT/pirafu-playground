@@ -1,5 +1,5 @@
 // Writes everything the lobby shows, from the portal's own data:
-//   public/assets/lobby.json           works, topics, updates and counts
+//   public/assets/lobby.json           works, topics and updates
 //   public/assets/media/<id>/...       the works' key visuals, as the portal publishes them
 //   public/assets/topics/<id>.webp     the banners of the topics (topics/<id>.json), in two sizes
 //   public/assets/space.glb, ao_*.webp the 3D space: a smaller web copy of the model built in prototypes/playground-3d
@@ -26,7 +26,7 @@ const space = path.resolve(here, '..', '..', 'playground-3d', 'public', 'assets'
 const require = createRequire(path.join(repoRoot, 'package.json'))
 const sharp = require('sharp')
 const { validateCatalog } = await import(pathToFileURL(path.join(repoRoot, 'scripts', 'catalog.mjs')))
-const { changelog, changelogText, latestUpdates } = await import(pathToFileURL(path.join(repoRoot, 'src', 'data', 'changelog.ts')))
+const { changelog, changelogText } = await import(pathToFileURL(path.join(repoRoot, 'src', 'data', 'changelog.ts')))
 const { KIND_LABEL, loadTopics, stateAt, topicsDir } = await import('./topics-lib.mjs')
 
 // Which lobby area shows each category of the data contract (contracts/v1: apps, games, tools, other).
@@ -34,19 +34,14 @@ const { KIND_LABEL, loadTopics, stateAt, topicsDir } = await import('./topics-li
 // moved to Lab just because it is still in development. Anything unmapped falls back to Tools so that every
 // listed work stays reachable.
 const AREA_OF = { games: 'games', tools: 'tools', apps: 'tools', other: 'tools' }
-const STATUS = {
-  planned: ['○', '構想中'], 'in-development': ['◐', '開発中'], stable: ['●', '安定版'], maintenance: ['●', '保守中'], archived: ['○', '開発終了'],
-}
-
-// What the lobby says about a work: `lead`, a sentence or two to meet it by, and `note`, what a visitor has to
-// know before opening it, written for the lobby (works-copy.json, by work id). The record's own description stays whole in the catalog and on the portal's page of the work; a
-// work without an entry here is introduced by the first sentence of that description.
+// What the lobby says about a work: what it is, in a few words (works-copy.json, by work id). The record's own
+// description stays whole in the catalog and on the portal's page of the work, where the lobby leads; a work without
+// an entry here is introduced by the first sentence of that description.
 const worksCopy = JSON.parse(await readFile(path.join(here, '..', 'works-copy.json'), 'utf8'))
-function copyOf(project) {
-  const own = worksCopy[project.id]
-  if (own) return { lead: own.lead, note: own.note ?? null }
+function leadOf(project) {
+  if (worksCopy[project.id]) return worksCopy[project.id].lead
   const cut = project.description.indexOf('。') + 1
-  return { lead: cut > 0 ? project.description.slice(0, cut) : project.description, note: null }
+  return cut > 0 ? project.description.slice(0, cut) : project.description
 }
 
 function hsv(r, g, b) {
@@ -99,7 +94,6 @@ await cp(path.resolve(here, '..', 'character'), path.join(assets, 'character'), 
 const listed = catalog.projects
   .filter((project) => project.visibility === 'public')
   .sort((a, b) => Number(b.featured) - Number(a.featured) || a.title.localeCompare(b.title, 'ja') || a.id.localeCompare(b.id, 'en'))
-const categoryLabel = Object.fromEntries(catalog.categories.map(({ id, label }) => [id, label]))
 
 const works = []
 for (const project of listed) {
@@ -117,23 +111,13 @@ for (const project of listed) {
     color = await accentOf(media.get(project.thumbnail.src.replace('/generated/', '')))
   }
   const launchable = project.launch.type === 'external' && project.launchEnabled && Boolean(project.launch.url)
-  const [mark, status] = STATUS[project.status] ?? ['', '']
   works.push({
     id: project.id,
     area: AREA_OF[project.category] ?? 'tools',
     title: project.title,
-    description: project.description,
-    copy: copyOf(project),
-    category: categoryLabel[project.category] ?? project.category,
-    status,
-    statusMark: mark,
-    // the usual state goes without saying; the lobby names a state only when it is another one
-    statusShown: project.status !== 'stable',
-    tags: project.tags,
-    featured: project.featured,
+    lead: leadOf(project),
     launchUrl: launchable ? project.launch.url : null,
     launchLabel: project.category === 'games' ? 'あそぶ' : 'つかう',
-    repository: project.links?.repository ?? null,
     image,
     color,
   })
@@ -149,11 +133,7 @@ const updateOf = (entry) => ({
   ...(entry.kind === 'project' && areaOf[entry.projectId] ? { workId: entry.projectId, area: areaOf[entry.projectId] } : {}),
 })
 const updates = changelog.map(updateOf)
-const latest = latestUpdates(1, catalog.projects).map(updateOf)[0] ?? null
 
-const counts = catalog.categories
-  .map(({ id, label }) => ({ label, count: listed.filter((project) => project.category === id).length }))
-  .filter(({ count }) => count > 0)
 
 // Topics: checked here so that a broken record stops the build instead of showing a broken banner. A topic that
 // has already ended, or is switched off, is left out; one that starts later is kept, and the lobby shows it
@@ -189,7 +169,7 @@ for (const topic of topicRecords) {
 // Stills of the room (scripts/render-stills.mjs). The lobby is told which exist, so it never asks for a missing one.
 const stills = (await readdir(path.join(assets, 'stills')).catch(() => [])).filter((name) => /^[a-z]+-[a-z]+\.webp$/.test(name)).map((name) => name.replace('.webp', ''))
 
-await writeFile(path.join(assets, 'lobby.json'), `${JSON.stringify({ works, topics, updates, latest, counts, stills }, null, 2)}\n`)
+await writeFile(path.join(assets, 'lobby.json'), `${JSON.stringify({ works, topics, updates, stills }, null, 2)}\n`)
 await copyFile(path.join(repoRoot, 'public', 'favicon.svg'), path.join(assets, 'favicon.svg'))
 await copyFile(path.join(here, '..', 'og-image.jpg'), path.join(assets, 'og-image.jpg'))   // for share previews (index.html); scripts/render-room.mjs
 console.log(`lobby.json: ${works.length} works, ${topics.length} topics, ${updates.length} updates, ${stills.length} stills`)

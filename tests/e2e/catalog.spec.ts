@@ -215,7 +215,7 @@ test('ヘッダーからロビーを開け、作品を選んで作品の一覧�
   await expect(page.getByRole('heading', { name: 'DOPASWEEPER' })).toBeVisible()
   await expect(page.getByRole('link', { name: /あそぶ/ })).toHaveAttribute('target', '_blank')
   await dock.getByRole('link', { name: 'プロフィール' }).click()
-  await page.getByRole('link', { name: '作品の一覧' }).click()
+  await page.getByRole('link', { name: '作品一覧' }).click()
   await expect(page).toHaveURL(/\/$/)
   await expect(page.locator(projectLink('dopasweeper'))).toBeVisible()
   expect(failures).toEqual([])

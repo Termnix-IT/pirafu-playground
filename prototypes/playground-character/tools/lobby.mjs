@@ -38,7 +38,7 @@ export async function openLobby({ query = 't=12.5&scene=sky', width = 1280, heig
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)) })
-  await page.goto(`${url}?debug&intro=off&sound=off&${query.includes('ui=') ? '' : 'ui=hidden&'}${query.includes('roam=') ? '' : 'roam=off&'}${query}#/`, { waitUntil: 'domcontentloaded', timeout: 90000 })
+  await page.goto(`${url}?debug&greet=off&sound=off&${query.includes('ui=') ? '' : 'ui=hidden&'}${query.includes('roam=') ? '' : 'roam=off&'}${query}#/`, { waitUntil: 'domcontentloaded', timeout: 90000 })
   await page.waitForFunction(() => document.documentElement.dataset.space === 'ready', null, { timeout: 180000 })
   await page.waitForFunction(() => window.__lobby.debug.character?.shown, null, { timeout: 60000 })
   // where she does not go about, she also does none of the small things of one who stands (manner.js), and keeps

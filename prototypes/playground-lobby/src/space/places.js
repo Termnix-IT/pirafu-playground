@@ -30,6 +30,8 @@ export const RANGE = { x: [-7.2, 7.2], z: [-7.4, 3.7] }
 /**
  * What stands on the floor, as simple shapes that hold all of it: a disc (r) or a box (half sizes a and b, turned
  * by `turn` degrees from the x axis toward z). These are the only colliders the lobby has.
+ * The lobby no longer shows the signposts of the terminals; the three spots they stood on are still kept free, since
+ * her ways through the room were laid round them.
  */
 export const SOLIDS = [
   { name: 'media', x: -3.89, z: -5.19, a: 0.95, b: 0.34, turn: -38.9 },
@@ -108,8 +110,8 @@ export const SIGHTS = {
  * Where she stands. face: the heading she takes there (degrees), which is toward something worth looking at and
  * never simply toward the camera; acts: what she does there and how readily (see ACTS in roam.js: looking out at
  * the sea, looking at a terminal, resting, or simply standing; how long each lasts is there too); looks: the
- * thing of SIGHTS she has come to look at, if any; weight: how readily she picks the place. None of them hides a
- * signpost from the lobby's view, and none is before a terminal, where the camera comes to stand when the
+ * thing of SIGHTS she has come to look at, if any; weight: how readily she picks the place. None of them hides
+ * the screen of a terminal from the lobby's view, and none is before a terminal, where the camera comes to stand when the
  * terminal is opened (plan.mjs checks both).
  * They are also chosen for being seen: from the lobby's camera much of the floor lies behind the furniture in
  * the foreground (plan.mjs draws how much of her is seen from where). Beside the film terminal she would be out
@@ -118,7 +120,7 @@ export const SIGHTS = {
  * weight.
  */
 export const PLACES = {
-  // Before the dais, beside the GAME signpost: where she stands if she does not go about by herself. Far enough
+  // Before the dais, beside the GAME desk: where she stands if she does not go about by herself. Far enough
   // back that the menu along the bottom of the screen does not cover her feet, on wide screens and on low ones
   // (at z 3.9 it did). She is turned half away from the lobby's camera, toward the middle of the room: seen full
   // face in the middle of the picture she read as something to press, which she is not.

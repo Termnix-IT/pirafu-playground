@@ -48,11 +48,10 @@ const SHADOW = { soft: 0.12, taps: 16, deep: [0.12, 0.13, 0.3], fill: 0.1 }
 const SCREEN = { day: 0.91, night: 0.98, adapt: 0.12, light: [0.2, 0.75], out: 0.85, drop: 0.14 }
 // What a terminal does while it is chosen (the pointer is on it, or the keyboard, or its page is open).
 // light: added to the light on its desk, [by day, at night], so that it is seen in full daylight too; screen: gain
-// on its picture; sign: added to the light in the board of its signpost; lift: how far the signpost rises, in
-// metres (not where motion is reduced); rate: how fast all of it comes and goes.
+// on its picture; rate: how fast all of it comes and goes.
 // greet: once, on a first visit, the terminals do the same one after the other: seconds from one to the next, and
 // how long each takes.
-const CHOSEN = { light: [1.7, 1.5], screen: 1.07, sign: [0.42, 0.2], lift: 0.07, rate: 11, greet: [0.32, 0.95] }
+const CHOSEN = { light: [1.7, 1.5], screen: 1.07, rate: 11, greet: [0.32, 0.95] }
 {
   // three.js softens a shadow with 5 readings of the map, which breaks an edge this wide into grain: its filter
   // is made to read the map SHADOW.taps times instead. Should a later three.js word the filter differently, the
@@ -211,7 +210,7 @@ void main(){
   })
 
   // ---------- materials from the GLB ----------
-  const emit = { cool: [], warm: [], core: [], sign: {} }
+  const emit = { cool: [], warm: [], core: [] }
   const glassMats = []
   const cloneCache = new Map()
   const screens = {}
@@ -313,22 +312,13 @@ void main(){
     } else if (group.startsWith('Terminal_')) {
       if (name.startsWith('Accent_') && work) o.material.color.set(mixHex(work.color, '#ffffff', 0.3))
       o.material = withAO(o.material, aoTerms)
-      // a signpost is a mesh of its own (Terminal_sign-<key>), and choosing it chooses its terminal
-      o.userData.term = group.slice(9).replace('sign-', '')
-      // the boards of the signposts are lit from within after dusk; unlit, their names sank into the night
-      // (each has a board of its own, which shines brighter while its terminal is chosen)
-      if (name === 'SignFace') {
-        o.material = o.material.clone()
-        o.material.emissive.set('#ffe6bf')
-        emit.sign[o.userData.term] = o.material
-      }
+      o.userData.term = group.slice(9)
     }
   })
 
   // ---------- terminals: screens, lights, anchors ----------
   const terms = {}
   const hits = []
-  const signs = []
   gltf.scene.updateMatrixWorld(true)
   for (const key of order) {
     const screen = screens[key]
@@ -348,11 +338,12 @@ void main(){
     screen.userData.term = key
     const center = screen.localToWorld(bb.getCenter(new THREE.Vector3()))
     const normal = new THREE.Vector3(0, 0, 1).transformDirection(screen.matrixWorld)
+    const corners = [[bb.min.x, bb.min.y], [bb.max.x, bb.min.y], [bb.min.x, bb.max.y], [bb.max.x, bb.max.y]].map(([x, y]) => screen.localToWorld(new THREE.Vector3(x, y, bb.max.z)))
     const root = gltf.scene.getObjectByName('Terminal_' + key)
     // how far the body stands above the middle of its screen: the reels of MEDIA rise well clear of theirs
     const top = new THREE.Box3().setFromObject(root).max.y - center.y
     // standby: what a terminal that leads to one of the maker's accounts shows instead of a work ('x', 'youtube')
-    const t = { key, root, screen, canvas, map, mat, sw, sh, top, center, normal, on: !!work.title, shown: null, standby: work.link ?? null, handle: work.handle ?? '', mean: 0.5, tone: new THREE.Color(1, 1, 1), heat: 0 }
+    const t = { key, root, screen, canvas, map, mat, sw, sh, top, center, corners, normal, on: !!work.title, shown: null, standby: work.link ?? null, mean: 0.5, tone: new THREE.Color(1, 1, 1), heat: 0 }
     // every terminal has its light, lit or not, so that showing a work later changes no shader program
     t.light = new THREE.PointLight(0xffffff, 0, 5, 2)
     t.light.position.copy(center).addScaledVector(normal, SCREEN.out)
@@ -360,18 +351,6 @@ void main(){
     room.add(t.light)
     root.traverse((o) => { if (o.isMesh) hits.push(o) })
     hits.push(screen)
-    const sign = gltf.scene.getObjectByName('Terminal_sign-' + key)
-    if (sign) {
-      sign.userData.y0 = sign.position.y
-      sign.traverse((o) => { if (o.isMesh) hits.push(o) })
-      // The signpost rises while it is pointed at. One that is never drawn stays where it was, for the pointer: at
-      // the lower edge of the board the real one would rise from under it, sink back, and rise again.
-      const rest = sign.clone()
-      rest.visible = false
-      sign.parent.add(rest)
-      rest.traverse((o) => { if (o.isMesh) { o.userData.term = key; hits.push(o) } })
-      signs.push({ key, sign, rest, lift: 0 })
-    }
     terms[key] = t
   }
 
@@ -393,49 +372,33 @@ void main(){
     t.tone.setRGB(r / top, gr / top, b / top).lerp(WHITE, 0.45)
   }
   const WHITE = new THREE.Color(1, 1, 1)
-  // The screens of the X and YouTube terminals: a standby picture in the hand of the dock's icons and of the
-  // signposts, with the handle and the name of the service. Nothing here comes from those services: no marks of
-  // theirs, no posts, no counts. It is drawn on the canvas, so it is no download either.
+  // The screens of the X and YouTube terminals: a standby picture, and no words (the lobby names a terminal when it is
+  // pointed at). Nothing here comes from those services: no marks of theirs, no posts, no counts. It is drawn on the
+  // canvas, so it is no download either.
   const rr = (g, x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fill() }
   function drawStandby(t, g, W, H) {
-    const u = Math.min(W, H) / 100, cx = W / 2
+    const u = Math.min(W, H) / 100, cx = W / 2, cy = H / 2
     const ink = '#f6efe2'
     const gd = g.createLinearGradient(0, 0, 0, H)
     gd.addColorStop(0, '#22345a'); gd.addColorStop(1, '#131f3b')
     g.fillStyle = gd; g.fillRect(0, 0, W, H)
-    g.textAlign = 'center'; g.textBaseline = 'middle'
     if (t.standby === 'x') {
       // notes: one speech bubble with two lines, and a smaller one answering it
-      const bw = u * 62, bh = u * 40, bx = cx - bw / 2 - u * 4, by = H * 0.36 - bh / 2
+      const bw = u * 66, bh = u * 43, bx = cx - bw / 2 - u * 6, by = cy - u * 41
       g.fillStyle = ink; rr(g, bx, by, bw, bh, u * 12)
       g.beginPath(); g.moveTo(bx + u * 12, by + bh - u * 2); g.lineTo(bx + u * 9, by + bh + u * 11); g.lineTo(bx + u * 27, by + bh - u * 2); g.fill()
-      g.fillStyle = '#22345a'; rr(g, bx + u * 11, by + u * 11, u * 40, u * 6, u * 3); rr(g, bx + u * 11, by + u * 23, u * 26, u * 6, u * 3)
-      const sw2 = u * 34, sh2 = u * 22, sx = cx + u * 6, sy = by + bh + u * 9
+      g.fillStyle = '#22345a'; rr(g, bx + u * 12, by + u * 12, u * 42, u * 6.5, u * 3.2); rr(g, bx + u * 12, by + u * 25, u * 27, u * 6.5, u * 3.2)
+      const sw2 = u * 38, sh2 = u * 25, sx = cx + u * 3, sy = by + bh + u * 9
       g.fillStyle = '#a9d3f5'; rr(g, sx, sy, sw2, sh2, u * 8)
       g.beginPath(); g.moveTo(sx + sw2 - u * 9, sy + sh2 - u * 2); g.lineTo(sx + sw2 - u * 6, sy + sh2 + u * 7); g.lineTo(sx + sw2 - u * 19, sy + sh2 - u * 2); g.fill()
       g.fillStyle = '#22345a'
-      for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(sx + sw2 / 2 + (i - 1) * u * 7.5, sy + sh2 / 2, u * 2.1, 0, Math.PI * 2); g.fill() }
-      g.fillStyle = ink; g.font = `600 ${u * 8.4}px Sora, sans-serif`; g.fillText('@' + t.handle, cx, H - u * 23)
-      g.globalAlpha = 0.8; g.font = `600 ${u * 8.4}px Sora, sans-serif`; g.fillText('X', cx, H - u * 10.5); g.globalAlpha = 1
+      for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(sx + sw2 / 2 + (i - 1) * u * 8.4, sy + sh2 / 2, u * 2.4, 0, Math.PI * 2); g.fill() }
     } else {
-      // a frame of film with the play mark in it; on a wide screen the name stands beside the frame, not under it
-      const wide = W / H > 1.7
-      const fh = H * (wide ? 0.54 : 0.5), fw = Math.min(W * 0.62, fh * 1.6)
-      const mx = wide ? W * 0.29 : cx, my = wide ? H * 0.5 : H * 0.4
-      const fx = mx - fw / 2, fy = my - fh / 2
-      g.fillStyle = '#b9b0e8'; rr(g, fx - u * 5, fy - u * 5, fw + u * 10, fh + u * 10, u * 7)
-      g.fillStyle = '#131f3b'; rr(g, fx, fy, fw, fh, u * 4)
-      const tr = fh * 0.2
-      g.fillStyle = ink; g.beginPath(); g.moveTo(mx - tr * 0.8, my - tr); g.lineTo(mx + tr * 1.05, my); g.lineTo(mx - tr * 0.8, my + tr); g.closePath(); g.fill()
-      if (wide) {
-        const tx = fx + fw + u * 15
-        g.textAlign = 'left'
-        g.font = `600 ${u * 12.5}px Sora, sans-serif`; g.fillText('@' + t.handle, tx, my - u * 7)
-        g.globalAlpha = 0.66; g.font = `500 ${u * 9}px Sora, sans-serif`; g.fillText('YouTube', tx, my + u * 11); g.globalAlpha = 1
-      } else {
-        g.font = `600 ${u * 9}px Sora, sans-serif`; g.fillText('@' + t.handle, cx, my + fh / 2 + u * 15)
-        g.globalAlpha = 0.66; g.font = `500 ${u * 6.4}px Sora, sans-serif`; g.fillText('YouTube', cx, my + fh / 2 + u * 26); g.globalAlpha = 1
-      }
+      // a frame of film with the play mark in it
+      const fh = u * 58, fw = Math.min(W * 0.7, fh * 1.6), tr = fh * 0.22
+      g.fillStyle = '#b9b0e8'; rr(g, cx - fw / 2 - u * 5, cy - fh / 2 - u * 5, fw + u * 10, fh + u * 10, u * 7)
+      g.fillStyle = '#131f3b'; rr(g, cx - fw / 2, cy - fh / 2, fw, fh, u * 4)
+      g.fillStyle = ink; g.beginPath(); g.moveTo(cx - tr * 0.8, cy - tr); g.lineTo(cx + tr * 1.05, cy); g.lineTo(cx - tr * 0.8, cy + tr); g.closePath(); g.fill()
     }
   }
   function drawScreen(t) {
@@ -455,8 +418,6 @@ void main(){
     weigh(t)
     t.map.needsUpdate = true
   }
-  // the lettering of the standby screens is drawn again once its font has arrived
-  document.fonts?.load('600 40px Sora').then(() => { for (const k of order) if (terms[k].standby && !terms[k].shown) drawScreen(terms[k]) })
   /** Puts a work's image (a URL) on a terminal's screen, or darkens it with null. */
   function setScreen(key, src) {
     const t = terms[key]
@@ -574,7 +535,6 @@ void main(){
 
   const tmp = new THREE.Color()
   const lastSun = new THREE.Vector3()
-  let signLit = 1
   function update(dt, state) {
     updateEnv(U.uTime.value, state.scene, state.envDirty)
     const glow = P.glow
@@ -594,15 +554,6 @@ void main(){
     for (const m of emit.cool) m.emissiveIntensity = 0.5 + 5 * glow
     for (const m of emit.warm) m.emissiveIntensity = 0.8 + 6 * glow
     for (const m of emit.core) m.emissiveIntensity = m.userData.on ? 0.6 + 3.2 * glow : 0
-    // with a terminal chosen the signposts sink into the floor: the one of MEDIA stands behind the panel of works
-    // and showed through its text. The panel and the nameplate on the desk name the category meanwhile.
-    const signTo = state.sel ? 0 : 1
-    const sinks = signLit !== signTo
-    if (sinks) {
-      signLit += (signTo - signLit) * Math.min(1, dt * 5)
-      // (where motion is reduced they are gone, and back, at once)
-      if (state.calm || Math.abs(signTo - signLit) < 0.004) signLit = signTo
-    }
     // how far each terminal is into being chosen, 0 to 1: it comes and goes smoothly
     order.forEach((key) => {
       const t = terms[key]
@@ -613,20 +564,6 @@ void main(){
       t.warm = Math.max(t.heat, at > 0 && at < 1 ? Math.sin(at * Math.PI) ** 2 : 0)
     })
     if (state.greet !== null) { state.greet += dt; if (state.greet > order.length * CHOSEN.greet[0] + CHOSEN.greet[1]) state.greet = null }
-    const up = signLit * signLit * (3 - 2 * signLit)
-    for (const s of signs) {
-      const lift = state.calm ? 0 : terms[s.key].warm * CHOSEN.lift
-      if (!sinks && lift === s.lift) continue
-      s.lift = lift
-      // put away, it is also moved out of reach of the pointer
-      const y = s.sign.userData.y0 - (1 - up) * 1.9 - (signLit > 0 ? 0 : 1000)
-      s.rest.position.y = y
-      s.sign.position.y = y + lift
-      s.sign.visible = signLit > 0
-      shadowFrames = 2
-    }
-    // a faint light by day keeps the board in the shade of the wall readable
-    for (const key of order) if (emit.sign[key]) emit.sign[key].emissiveIntensity = (0.1 + 0.48 * glow + (CHOSEN.sign[0] + (CHOSEN.sign[1] - CHOSEN.sign[0]) * P.night) * terms[key].warm) * signLit
     // by day the lamps add nothing; they stay in the light list at zero strength (see the top of this file)
     for (const l of points) l.intensity = glow > 0.38 ? l.userData.max * glow * glow : 0
     // the shadow map is redrawn only when the sun has actually moved

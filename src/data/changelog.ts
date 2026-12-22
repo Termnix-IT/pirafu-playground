@@ -13,6 +13,7 @@ export type ChangelogEntry =
   | { date: string; kind: 'launch' }
 
 export const changelog: ChangelogEntry[] = [
+  { date: '2026-12-23', kind: 'site', area: 'ページ', text: 'ロビーの画面を作り直し、文字を減らして整理' },
   { date: '2026-12-22', kind: 'site', area: 'ページ', text: 'トップにロビーの紹介を追加' },
   { date: '2026-12-22', kind: 'site', area: '画像', text: '作品の画像に拡大表示を追加' },
   { date: '2026-12-22', kind: 'site', area: 'システム', text: '画像の読み込みを高速化し、ロビーの不具合を修正' },
@@ -44,7 +45,7 @@ export const changelog: ChangelogEntry[] = [
   { date: '2026-10-15', kind: 'launch' },
 ]
 
-// What the home page and the front of the lobby show: the newest entries that say something to a visitor who comes for
+// What the home page shows: the newest entries that say something to a visitor who comes for
 // the first time. Fixes and tuning (システム) are on the full list of the About page only, and so is a work that is no
 // longer on the list of works.
 export function latestUpdates(count: number, projects: Pick<CatalogProject, 'id' | 'visibility'>[], entries = changelog): ChangelogEntry[] {

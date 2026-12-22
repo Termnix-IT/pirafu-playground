@@ -170,18 +170,7 @@ async function verifyDist() {
   const lobbyTopics = new Set(lobbyData.topics.flatMap((topic) => [`lobby/${topic.image}`, `lobby/${topic.imageSmall}`]));
   for (const name of lobbyTopics) assert(/^lobby\/assets\/topics\/[a-z0-9-]+\.webp$/.test(name), `ロビーのトピック画像の場所が正しくありません: ${name}`);
   for (const name of [...lobbyMedia.keys(), ...lobbyTopics]) assert(files.includes(name), `ロビーのデータが指す画像がありません: ${name}`);
-  // The pictures of the lobby's dock (and of the two pages that left it, Lab and Media) are bundled from its source,
-  // byte for byte, under a hashed name.
-  const lobbyIconDirectory = path.join(root, 'prototypes/playground-lobby/src/nav-icons');
-  const lobbyIcons = new Map();
-  for (const entry of ['games', 'tools', 'x', 'youtube', 'profile', 'settings', 'lab', 'media']) {
-    const file = `${entry}.webp`;
-    const bytes = await fs.readFile(path.join(lobbyIconDirectory, file));
-    const built = files.filter((name) => new RegExp(`^lobby/assets/${entry}-[\\w-]+\\.webp$`).test(name));
-    assert(built.length === 1, `ロビーのナビアイコンが配信物に1つずつありません: ${file}`);
-    lobbyIcons.set(built[0], bytes);
-  }
-  // The lobby's music is bundled the same way: the tracks its list names (bgm/tracks.json), and no other file.
+  // The lobby's music is bundled from its source, byte for byte, under a hashed name: the tracks its list names (bgm/tracks.json), and no other file.
   const bgmDirectory = path.join(root, 'prototypes/playground-lobby/bgm');
   const bgmList = JSON.parse(await fs.readFile(path.join(bgmDirectory, 'tracks.json'), 'utf8'));
   const bgmIds = bgmList.groups.flatMap((group) => group.tracks);
@@ -212,17 +201,11 @@ async function verifyDist() {
   const soundList = JSON.parse(await fs.readFile(path.join(soundDirectory, 'sounds.json'), 'utf8'));
   const soundNames = [
     ...Object.keys(soundList.ui).map((name) => `ui-${name}`),
-    ...Object.keys(soundList.boot.sounds).map((name) => `boot-${name}`),
     ...Object.keys(soundList.air).map((name) => `air-${name}`),
     ...Object.keys(soundList.step).map((name) => `step-${name}`),
   ];
   assert(soundNames.every((name) => /^[a-z]+(?:-[a-z]+)*$/.test(name)) && new Set(soundNames).size === soundNames.length, 'ロビーの音の一覧に、形式の違う名前か重複があります');
   assert.deepEqual(await walk(soundDirectory), [...soundNames.map((name) => `${name}.mp3`), 'sounds.json'].sort(), 'ロビーの音のフォルダにあるファイルが、一覧の音と一致しません');
-  for (const kind of ['full', 'short']) {
-    for (const [moment, steps] of Object.entries(soundList.boot[kind])) {
-      assert(steps.every(([name, after]) => Object.hasOwn(soundList.boot.sounds, name) && Number.isFinite(after) && after >= 0), `ロビーの起動の音の並びが正しくありません: boot.${kind}.${moment}`);
-    }
-  }
   for (const [track, shift] of Object.entries(soundList.keys)) {
     assert(bgmIds.includes(track) && Number.isInteger(shift), `ロビーの音の高さの調整が、一覧にない曲に付いているか、整数ではありません: ${track}`);
   }
@@ -245,10 +228,10 @@ async function verifyDist() {
     const permitted = name === 'index.html' || name === '_headers' || name === 'sitemap.xml' || siteAssets.includes(name)
       || /^assets\/[^/]+\.(?:js|css|woff2)$/.test(name) || expectedMedia.has(name)
       || pagePhotos.has(name) || lobbyFixed.includes(name) || lobbySpace.has(name) || lobbyCharacter.has(name) || lobbyMedia.has(name)
-      || /^lobby\/assets\/[^/]+\.(?:js|css|woff2)$/.test(name) || lobbyTopics.has(name) || lobbyIcons.has(name) || lobbyBgm.has(name) || lobbySound.has(name);
+      || /^lobby\/assets\/[^/]+\.(?:js|css|woff2)$/.test(name) || lobbyTopics.has(name) || lobbyBgm.has(name) || lobbySound.has(name);
     assert(permitted, `許可していない配信ファイルです: ${name}`);
     const bytes = await fs.readFile(path.join(dist, name));
-    const exact = expectedMedia.get(name) ?? pagePhotos.get(name) ?? lobbySpace.get(name) ?? lobbyCharacter.get(name) ?? lobbyMedia.get(name) ?? lobbyIcons.get(name) ?? lobbyBgm.get(name) ?? lobbySound.get(name);
+    const exact = expectedMedia.get(name) ?? pagePhotos.get(name) ?? lobbySpace.get(name) ?? lobbyCharacter.get(name) ?? lobbyMedia.get(name) ?? lobbyBgm.get(name) ?? lobbySound.get(name);
     if (exact) {
       assert(bytes.equals(exact), `配信ファイルが検証済みの内容と一致しません: ${name}`);
       continue;
@@ -263,6 +246,7 @@ async function verifyDist() {
       assert(!text.includes(JSON.stringify(value)), `非掲載作品の本文が配信物に含まれています: ${name}`);
     }
     if (name.endsWith('.css')) assert(!/url\(\s*["']?data:/i.test(text), `CSPで読み込めないdata: URLがCSSに含まれています: ${name}`);
+    if (name.endsWith('.html')) assert(!/\sstyle\s*=|<style|<script(?![^>]*\ssrc=)|\ssrc\s*=\s*["']?data:/i.test(text), `CSPで止まる記述がHTMLに含まれています: ${name}`);
   }
   assert(files.some((name) => /^assets\/[^/]+\.js$/.test(name)), 'アプリのJavaScript成果物がありません');
   const sourceHeaders = await fs.readFile(path.join(root, 'public/_headers'));

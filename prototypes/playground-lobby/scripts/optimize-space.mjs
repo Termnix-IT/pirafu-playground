@@ -7,6 +7,8 @@
 //   - every texture (the wood grain, the colour maps of generated assets) is written as a file beside the model,
 //     and its material remembers the file's name. Inside a GLB a texture is read through a blob: URL, which the
 //     portal's CSP does not allow; as a file it is an ordinary image of the same origin.
+//   - the signposts beside the terminals and the nameplates on their desks are left out: the lobby names a terminal
+//     when it is pointed at, and its page names it once it is open.
 //   - the curtain, the floor and the screens keep their plain float positions: the lobby's shaders and its
 //     camera work in their local space (see src/space/room.js).
 //
@@ -21,12 +23,24 @@ import { dedup, prune, quantize, weld } from '@gltf-transform/functions'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const KEEP_FLOAT = /^(Curtain|Floor|Screen_)/
+const NAMEPLATE = ['Aluminum', 'Ceramic', 'Ink']
 
 export async function optimizeSpace(source, target) {
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS)
   const doc = await io.read(source)
   const root = doc.getRoot()
   for (const node of root.listNodes()) node.setName(node.getName().replace(/\.\d+$/, ''))   // Blender's ".001" suffixes
+  for (const node of root.listNodes()) {
+    if (!node.getName().startsWith('Terminal_')) continue
+    if (node.getName().startsWith('Terminal_sign-')) { node.dispose(); continue }
+    // (within a terminal these three materials are the nameplate's alone: its foot, its plate, its lettering)
+    for (const prim of node.getMesh()?.listPrimitives() ?? []) {
+      if (!NAMEPLATE.includes(prim.getMaterial()?.getName())) continue
+      const min = prim.getAttribute('POSITION').getMin([]), max = prim.getAttribute('POSITION').getMax([])
+      if (max.some((v, i) => v - min[i] > 0.2)) throw new Error(`${node.getName()}: ${prim.getMaterial().getName()} is more than the nameplate now: update optimize-space.mjs`)
+      prim.dispose()
+    }
+  }
 
   // Only materials with a texture read TEXCOORD_0; the second set carries the baked AO and is kept.
   for (const mesh of root.listMeshes()) {

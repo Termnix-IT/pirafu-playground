@@ -43,7 +43,7 @@ for (const { name, hour, view, size: [width, height], write } of PICTURES) {
   // drawn at twice the size and brought down: finer edges than the lobby itself has
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2 })
   page.on('pageerror', (e) => console.error('page error:', e.message))
-  await page.goto(`${url}?debug&intro=off&ui=hidden&roam=off&t=${hour}&scene=water#/`)
+  await page.goto(`${url}?debug&greet=off&ui=hidden&roam=off&t=${hour}&scene=water#/`)
   await page.waitForFunction(() => window.__lobby?.debug.character?.shown, null, { timeout: 180000 })
   await page.evaluate(([pos, look]) => {
     document.querySelector('.restore').style.display = 'none'

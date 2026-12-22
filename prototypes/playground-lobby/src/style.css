@@ -1,83 +1,79 @@
-/* The lobby's web UI. What is operated grows out of an edge of the screen (the title bar from the top, the dock
-   from the bottom, the update and the sheets from the right), which leaves the middle of the room free to look
-   at. The topics are an announcement, not an instrument: their banner stands free, a little in from the left
-   edge, and the two headings are plain type on the room.
+/* The lobby's web UI: the HUD of a game over a 3D room. Everything stands on plates of one kind that float a little in
+   from the edges of the screen, so the room stays free in the middle and no word is ever written on the room itself.
 
-   The dock's pictures are drawn objects with a thick outline of their own. The frame does not repeat that
-   outline: it is there to carry the pictures, so it stays light.
-     slabs     the dock and the sheets are plain faces, closed by one fine light line
-     controls  buttons, tabs, tiles and switches are faces with no line: a darker face waits, a lighter one answers
-     ivory     the one warm tone marks what is chosen now and the one thing to press (--paper)
-   What only informs (title bar, update, notes) stays flat and hairlined. Nothing blurs, glows or casts a shadow.
-
-   A slab is told apart from the room by tone: a blue-grey that is darker than the daytime sky and lighter than
-   the night, shifted a little with the time of day (main.js sets data-phase). Three tones of that blue-grey,
-   three inks, three strengths of line.
-     deep   the frame of the screen: title bar, dock, the small labels and notes
-     base   sheets, where reading happens
-     soft   quiet information: the latest update
-   What matters most is brightest and heaviest; what merely accompanies is lighter in every sense. */
+   Four things have a look of their own, and each look means one thing:
+     plate     something to read or to choose from (corners of 10, a line of 1.5)
+     citrus    the one key to press here (.btn.primary)
+     key       everything else that is pressed: a plain face with a little depth under it (.btn)
+     cursor    what is chosen now: four blue corners round it, on a tint. A focus ring is a full line in the colour of
+               the text, so the two are never taken for each other
+   There are two palettes: white plates by day, navy ones from the evening on (main.js sets data-phase). */
 :root {
-  --ui-deep: 34 58 98; --ui: 48 76 118; --ui-soft: 70 98 140;
-  --a-deep: .94; --a: .92; --a-soft: .8;
-  --ink: #f7fafd; --ink-2: #d9e3f0; --ink-3: #bfcde0;
-  --line-strong: rgb(255 255 255 / .46); --line: rgb(255 255 255 / .22); --line-faint: rgb(255 255 255 / .11);
-  --edge: rgb(255 255 255 / .4);
-  --wash: rgb(255 255 255 / .09); --wash-2: rgb(255 255 255 / .17);
-  --accent: #b9e7ff; --paper: #f6eddc; --paper-low: #d9ccb2; --paper-ink: #1a3559;
-  --rim: rgb(255 255 255 / .3); --round: 12px;
-  /* the face of a control that waits: darker than any slab, at every hour */
-  --well: color-mix(in srgb, rgb(var(--ui-deep)) 70%, #050b1a);
-  /* type and marks that sit directly on the room, with no slab under them: dark on the bright sky, light at night */
-  --on-room: #0a1e3d;
-  --bar-h: 38px; --dock-h: 58px;
-  /* how far the pictures of the dock stand out of its slab; what sits beside the dock keeps clear of them */
-  --rise: 30px;
-  --focus: #fff; --focus-halo: rgb(8 24 52 / .82);
-  /* Type comes in eight sizes, a pixel or more apart so that each step can be seen, and five trackings.
-       2xs  small capitals and dates        xs  notes, hints, tags        sm  controls
-       md   text of the UI                  lg  running text, item names  xl  headings on the room
-       2xl  heading of a sheet              3xl a work's title, big figures
-     A screen that needs a size of its own is free to set one. */
-  --t-2xs: 11px; --t-xs: 12px; --t-sm: 13px; --t-md: 14px; --t-lg: 15px; --t-xl: 17px; --t-2xl: 20px; --t-3xl: 27px;
-  --ls-caps: .16em; --ls-head: .06em; --ls-fig: .04em; --ls-ui: .02em;
-  --ease: cubic-bezier(.2, .8, .2, 1);
-  /* Sora draws the Latin letters and the figures everywhere; LINE Seed JP draws the Japanese. Both are built on
-     the same plain geometry, so a line that mixes them reads as one face, and both are light enough to sit on
-     the room without weighing on it. Display and body differ in weight and size only.
-     LINE Seed JP comes in regular and bold with nothing between: text that asks for 500 is drawn at 400. The
-     few small lines that have to carry (the latest update, the way to the history) are set bold instead. */
-  --font-display: 'Sora', 'LINE Seed JP', system-ui, 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', sans-serif;
-  --font-body: 'Sora', 'LINE Seed JP', system-ui, 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', sans-serif;
-  --deep: rgb(var(--ui-deep) / var(--a-deep)); --base: rgb(var(--ui) / var(--a)); --soft: rgb(var(--ui-soft) / var(--a-soft));
+  --plate-rgb: 251 252 254; --a: .94;
+  --well: #e6edf7; --line: #c1cee1; --ink: #16233f; --ink-2: #4a5a79;
+  --cursor: #1b5fd9; --tint: #dfeaff;
+  --key: #fff; --key-side: #b3c1d8;
+  --citrus: #ffc83a; --citrus-top: #ffd966; --citrus-side: #c98709; --on-citrus: #2a1d02;
+  --drop: 0 8px 24px rgb(18 42 90 / .18);
+  --plate: rgb(var(--plate-rgb) / var(--a));
   --sky: linear-gradient(#2f79d0, #a9d3f5 62%, #e4eff8);
+  /* the distance of the plates from the edges, the height of the two at the top and of the dock */
+  --m: 20px; --top-h: 44px; --dock-h: 78px;
+  --safe-t: env(safe-area-inset-top, 0px); --safe-r: env(safe-area-inset-right, 0px); --safe-b: env(safe-area-inset-bottom, 0px); --safe-l: env(safe-area-inset-left, 0px);
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  /* Sora draws the Latin letters and the figures everywhere; LINE Seed JP draws the Japanese. Both are built on the
+     same plain geometry, so a line that mixes them reads as one face. */
+  --font: 'Sora', 'LINE Seed JP', system-ui, 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', sans-serif;
+  color-scheme: light;
+}
+:root[data-phase="morning"] { --sky: linear-gradient(#3f7fd0, #cfe6f8 60%, #f4ece6) }
+:root:is([data-phase="evening"], [data-phase="night"]) {
+  --plate-rgb: 17 29 60; --a: .93;
+  --well: #1b2a52; --line: #3b4e80; --ink: #f4f7fe; --ink-2: #b6c4df;
+  --cursor: #86c8ff; --tint: #24396d;
+  --key: #22335f; --key-side: #0a1430;
+  --drop: 0 8px 24px rgb(0 4 20 / .36);
   color-scheme: dark;
 }
-:root[data-phase="morning"] { --ui-deep: 40 64 102; --ui: 54 82 122; --ui-soft: 76 104 144; --sky: linear-gradient(#3f7fd0, #cfe6f8 60%, #f4ece6) }
-:root[data-phase="evening"] { --ui-deep: 44 50 98; --ui: 58 66 116; --ui-soft: 82 90 140; --accent: #ffd9c2; --on-room: #1a123c; --sky: linear-gradient(#4a5eae, #e7a79c 58%, #f6cdb4) }
-:root[data-phase="night"] { --ui-deep: 42 62 108; --ui: 58 80 128; --ui-soft: 78 100 148; --edge: rgb(206 224 255 / .42); --paper: #efe8da; --rim: rgb(255 255 255 / .44); --on-room: #f5f8ff; --sky: linear-gradient(#060d26, #172a58 64%, #22386c) }
-:root[data-opaque] { --a-deep: 1; --a: 1; --a-soft: 1 }
+:root[data-phase="evening"] { --sky: linear-gradient(#4a5eae, #e7a79c 58%, #f6cdb4) }
+:root[data-phase="night"] { --sky: linear-gradient(#060d26, #172a58 64%, #22386c) }
+:root[data-opaque] { --a: 1 }
 
 html, body { height: 100%; margin: 0 }
 [hidden] { display: none !important }
-body { background: var(--sky); color: var(--ink); font-family: var(--font-body); font-size: var(--t-md); line-height: 1.6; line-break: strict; overflow: hidden; -webkit-text-size-adjust: 100% }
+body { background: var(--sky); color: var(--ink); font: 400 14px/1.6 var(--font); line-break: strict; overflow: hidden; -webkit-text-size-adjust: 100% }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer }
-a { color: inherit }
-h1, h2, h3, p, dl, dd { margin: 0 }
-/* Focus is a white line between two dark ones: it shows on the bright sky and on the dark slabs alike, it
-   follows the corners of what it rings, and it is not what marks the current choice (that is a fill or a frame, never this ring).
-   Where an element is cut by clip-path or sits inside a scrolling box, the ring is drawn inside its edge. */
-:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; box-shadow: 0 0 0 2px var(--focus-halo), 0 0 0 6px var(--focus-halo) }
-:is(.close-x, .tabs button, .tp-slide, .tp-bar button, .bar-bgm, .vol):focus-visible, .dock-list a:focus-visible::before { outline-offset: -4px; box-shadow: inset 0 0 0 2px var(--focus-halo), inset 0 0 0 6px var(--focus-halo) }
-:is(.seg, .meter) input:focus-visible + * { outline: 2px solid var(--focus); outline-offset: -4px; box-shadow: inset 0 0 0 2px var(--focus-halo), inset 0 0 0 6px var(--focus-halo) }
-.tiles input:focus-visible + * { outline: 2px solid var(--focus); outline-offset: 2px; box-shadow: 0 0 0 2px var(--focus-halo), 0 0 0 6px var(--focus-halo) }
+a { color: inherit; text-decoration: none }
+h1, h2, h3, p { margin: 0 }
+ul, ol { list-style: none; margin: 0; padding: 0 }
+.sr { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+.icon { fill: currentColor; flex: none; display: block }
+.plate { background: var(--plate); border: 1.5px solid var(--line); border-radius: 10px; box-shadow: var(--drop); box-sizing: border-box }
+
+/* where the keyboard is: a full line, inside the edge of what fills its plate */
+:focus-visible { outline: 2.5px solid var(--ink); outline-offset: 2px }
+:is(.bar-bgm, .restore, .tag-plate, .dock-list a, .tabs button, .pick a, .tp-dots button, .tp-pause, .rows a):focus-visible { outline-offset: -5px }
+:is(.seg, .tiles) input:focus-visible + * { outline: 2.5px solid var(--ink); outline-offset: 2px }
+.seg input:focus-visible + * { outline-offset: -4px }
+
+/* the cursor: four corners round what is chosen. It closes on it once, and then stands still */
+.dock-list a[aria-current]::before, .tabs [aria-selected="true"]::before, .pick a[aria-current]::before, .seg input:checked + span::before, .tiles input:checked + .tile::before, .tag-aim {
+  content: ""; position: absolute; inset: var(--reach, 0); pointer-events: none; z-index: 1; --l: 9px; --w: 2.5px; border-radius: 2px;
+  background:
+    linear-gradient(var(--cursor) 0 0) 0 0 / var(--l) var(--w), linear-gradient(var(--cursor) 0 0) 0 0 / var(--w) var(--l),
+    linear-gradient(var(--cursor) 0 0) 100% 0 / var(--l) var(--w), linear-gradient(var(--cursor) 0 0) 100% 0 / var(--w) var(--l),
+    linear-gradient(var(--cursor) 0 0) 0 100% / var(--l) var(--w), linear-gradient(var(--cursor) 0 0) 0 100% / var(--w) var(--l),
+    linear-gradient(var(--cursor) 0 0) 100% 100% / var(--l) var(--w), linear-gradient(var(--cursor) 0 0) 100% 100% / var(--w) var(--l);
+  background-repeat: no-repeat; animation: close-in .16s var(--ease) }
+@keyframes close-in { from { transform: scale(1.12); opacity: 0 } }
 @media (forced-colors: active) {
-  :focus-visible, input:focus-visible + * { outline: 2px solid Highlight !important; box-shadow: none !important }
-  :is(.seg, .meter, .tiles) input:checked + *, [aria-current], [aria-selected="true"] { outline: 2px solid ButtonText; outline-offset: -2px }
-  .seg { overflow: visible }
+  :is(.seg, .tiles) input:checked + *, [aria-current], [aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px }
+  :focus-visible, :is(.seg, .tiles) input:focus-visible + * { outline: 3px solid ButtonText }
+  .sw, .sw::before, .sw::after, .vol { forced-color-adjust: none }
+  .tag-aim { border: 3px solid Highlight }
+  .tp-dots i { background: ButtonText; forced-color-adjust: none }
+  .tp-dots button[aria-current] i, .tp-dots i::after { background: Highlight }
 }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
-.icon { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; stroke-linejoin: miter; flex: none }
 
 /* ---------------------------------------------------------------- behind everything: the still, then the live room
    The still is on screen first. The canvas stays clear until a real frame of the room has been drawn, and then
@@ -91,704 +87,407 @@ h1, h2, h3, p, dl, dd { margin: 0 }
 .ui { position: fixed; inset: 0; pointer-events: none }
 .ui > * { pointer-events: auto }
 
-/* outline drawn by frame.js; each slab names its own tone */
-.frame { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: -1 }
-.frame polygon { fill: var(--surface, var(--base)); stroke: var(--edge); stroke-width: 1 }
-.frame polygon[points=""] { display: none }
-.frame path { fill: var(--surface, var(--base)); stroke: var(--rim); stroke-width: 1 }
+/* ---------------------------------------------------------------- the top of the screen: the name of the site, the key of the music */
+.bar { position: absolute; top: calc(var(--m) + var(--safe-t)); left: calc(var(--m) + var(--safe-l)); right: calc(var(--m) + var(--safe-r)); display: flex; justify-content: space-between; gap: 12px; pointer-events: none }
+.bar > * { pointer-events: auto; height: var(--top-h) }
+.bar-brand { position: relative; display: flex; align-items: center; min-width: 0; padding: 0 16px; overflow: hidden; font-size: 15px; font-weight: 600; line-height: 1 }
+/* the name is cut with an ellipsis where the screen is too narrow for it, and that clips at the line box: it has to be
+   as tall as the letters reach */
+.bar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.7 }
+.bar-bgm, .restore { display: grid; place-items: center; width: var(--top-h); height: var(--top-h); color: var(--ink-2) }
+.bar-bgm[aria-pressed="true"] { color: var(--cursor) }
+:is(.bar-bgm, .restore):hover { background: rgb(var(--plate-rgb)); color: var(--ink) }
+:is(.bar-bgm, .restore):active { background: var(--tint) }
+/* loading: a line along the foot of the name, as wide as the bytes received when their total is known, a sweep otherwise */
+.bar-brand::after { content: ""; position: absolute; left: 0; bottom: 0; width: 34%; height: 3px; background: var(--cursor); opacity: 0; transform-origin: left }
+:root[data-space="loading"] .bar-brand::after { opacity: 1; animation: sweep 1.4s linear infinite }
+:root[data-space="loading"][data-load="known"] .bar-brand::after { width: 100%; animation: none; transform: scaleX(var(--load, 0)); transition: transform .3s linear }
+@keyframes sweep { from { transform: translateX(-100%) } to { transform: translateX(295%) } }
 
-/* ---------------------------------------------------------------- title bar */
-.bar { position: absolute; inset: 0 0 auto; box-sizing: border-box; height: calc(var(--bar-h) + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) max(18px, env(safe-area-inset-right, 0px)) 0 max(14px, env(safe-area-inset-left, 0px));
-  display: flex; align-items: center; justify-content: space-between; gap: 16px; background: var(--deep); border-bottom: 1px solid var(--edge); white-space: nowrap }
-.bar-brand { display: flex; align-items: center; gap: 10px; min-width: 0; font: 600 var(--t-lg)/1 var(--font-display); letter-spacing: var(--ls-ui) }
-.mark { display: grid; place-items: center }
-.mark-svg { fill: currentColor; display: block }
-/* the name is cut with an ellipsis when the bar is narrow, and that clips at the line box: the box has to be as
-   tall as the letters reach (Sora's g and y go 4px under the baseline, the fallback fonts further) */
-.bar-name { overflow: hidden; text-overflow: ellipsis; line-height: 1.7 }
-.bar-sub { padding-left: 12px; border-left: 1px solid var(--line); font-size: var(--t-2xs); font-weight: 400; letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--ink-3) }
-.bar-env { display: flex; align-items: center; gap: 14px; font-family: var(--font-display); font-variant-numeric: tabular-nums }
-.bar-date { font: 400 var(--t-xs)/1 var(--font-body); color: var(--ink-3) }
-.bar-time { font-size: var(--t-sm); font-weight: 500; letter-spacing: var(--ls-fig); color: var(--ink-2) }
-.bar-sky { display: flex; align-items: center; gap: 6px; padding-left: 14px; border-left: 1px solid var(--line); font: 500 var(--t-md)/1 var(--font-body) }
-.bar-phase { padding-left: 7px; border-left: 1px solid var(--line); color: var(--ink-2) }
-/* the switch of the music, the one thing in the bar that is pressed: a key with a hairline round it, which sets it
-   apart from the clock and the sky beside it (the button itself is as tall as the bar, so that it is easy to hit).
-   Its picture is a speaker that sounds or one that is crossed out, so that on and off are told by shape; on, the
-   picture, the name and the hairline are ivory, as everything that is chosen is */
-.bar-bgm { position: relative; z-index: 0; display: flex; align-items: center; gap: 6px; height: var(--bar-h); margin: 0 -8px 0 -4px; padding: 0 12px; font: 500 var(--t-xs)/1 var(--font-display); letter-spacing: var(--ls-ui); color: var(--ink-2); transition: color .15s }
-.bar-bgm::before { content: ""; position: absolute; z-index: -1; inset: 6px 2px; border: 1px solid var(--line-strong); border-radius: 8px; transition: background-color .15s, border-color .15s }
-.bar-bgm:hover { color: var(--ink) }
-.bar-bgm:hover::before { background: var(--wash) }
-.bar-bgm:active::before { background: var(--wash-2) }
-.bar-bgm[aria-pressed="true"] { color: var(--paper) }
-.bar-bgm[aria-pressed="true"]::before { border-color: var(--paper-low) }
-.bar-bgm:focus-visible::before { border-color: transparent }
-/* loading shows as a hairline under the bar: as wide as the bytes received when their total is known, a sweep otherwise */
-.bar::after { content: ""; position: absolute; left: 0; bottom: -1px; width: 30%; height: 1px; background: var(--accent); opacity: 0; transform-origin: left }
-:root[data-space="loading"] .bar::after { opacity: 1; animation: sweep 1.6s linear infinite }
-:root[data-space="loading"][data-load="known"] .bar::after { width: 100%; animation: none; transform: scaleX(var(--load, 0)); transition: transform .3s linear }
-@keyframes sweep { from { transform: translateX(-100%) } to { transform: translateX(334%) } }
-
-/* ---------------------------------------------------------------- headings of the two groups on the lobby
-   Plain type on the room, just above what it names. Nearness and a shared left edge do the grouping. */
-.eyebrow { color: var(--on-room); font-size: var(--t-xl); font-weight: 700; line-height: 1; letter-spacing: var(--ls-head) }
-
-/* ---------------------------------------------------------------- lobby */
-.lobby { position: absolute; inset: var(--bar-h) 0 var(--dock-h); pointer-events: none }
+/* ---------------------------------------------------------------- the topics: the banner is the whole message */
+.lobby { position: absolute; inset: 0; pointer-events: none }
 .lobby > * { pointer-events: auto }
-
-/* 最新トピック: the banner is the whole message. It keeps its own colours and type; only its outline is the lobby's. */
-.topics { --inset: clamp(24px, 1.7vw, 32px); position: absolute; left: max(var(--inset), env(safe-area-inset-left, 0px)); top: 30px; width: clamp(360px, 24vw, 540px); display: flex; flex-direction: column; align-items: flex-start; gap: 10px }
-.tp { width: 100% }
-.tp-view { position: relative; isolation: isolate; --cut: 24px; aspect-ratio: 21 / 9; overflow: hidden; touch-action: pan-y; background: rgb(var(--ui-deep));
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%) }
-.tp-view > .frame { z-index: 3 }
-.tp-view > .frame polygon { fill: none }
+.topics { position: absolute; left: calc(var(--m) + var(--safe-l)); top: calc(var(--m) + var(--top-h) + 12px + var(--safe-t)); width: clamp(330px, 24vw, 460px); padding: 6px }
+.tp-view { position: relative; aspect-ratio: 21 / 9; overflow: hidden; border-radius: 5px; touch-action: pan-y; background: var(--well) }
+.tp-view:has(:focus-visible) { outline: 2.5px solid var(--ink); outline-offset: 1px }
+.tp-slide:focus-visible { outline: none }
 .tp-slide { position: absolute; inset: 0; display: block; visibility: hidden }
 .tp-slide.is-on, .tp-slide.is-leaving { visibility: visible }
 .tp-slide.is-on { z-index: 1 }
-.tp-slide img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .6s var(--ease); -webkit-user-drag: none }
+.tp-slide img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .3s var(--ease); -webkit-user-drag: none }
 .tp-slide:hover img { transform: scale(1.03) }
-.tp-slide:active img { transform: scale(1.01) }
-/* the marks and the controls sit on the room itself, in one row as wide as the banner: marks from its left
-   edge, controls to its right edge */
-.tp-bar { display: flex; align-items: center; height: 32px; margin-top: 6px; color: var(--on-room) }
-.tp-dots { display: flex; margin: 0 auto 0 -3px; padding: 0; list-style: none }
-.tp-dots button { display: grid; place-items: center; width: 38px; height: 32px; padding: 0 3px; box-sizing: border-box }
-/* waiting marks are a thin line, the one on show a bar twice as thick: told apart by weight as well as by tone */
-.tp-dots i { position: relative; display: block; width: 100%; height: 3px; background: color-mix(in srgb, currentColor 72%, transparent); overflow: hidden; transition: height .15s var(--ease) }
-.tp-dots i::after { content: ""; position: absolute; inset: 0; background: currentColor; transform: scaleX(0); transform-origin: left }
-.tp-dots button[aria-current] i { height: 6px; background: color-mix(in srgb, currentColor 36%, transparent) }
-.tp-dots button:hover i { height: 6px; background: color-mix(in srgb, currentColor 82%, transparent) }
-.tp-dots button[aria-current]:hover i { background: color-mix(in srgb, currentColor 36%, transparent) }
+.tp-slide:active img { transform: scale(1) }
+.tp-bar { display: flex; align-items: center; height: 32px; margin: 4px 2px -2px }
+.tp-dots { display: flex; flex: 1 }
+.tp-dots button { display: grid; place-items: center; width: 44px; height: 32px; padding: 0 4px; box-sizing: border-box }
+/* the marks that wait are a thin line, the one on show a bar twice as thick: told apart by weight as well as by tone */
+.tp-dots i { position: relative; display: block; width: 100%; height: 3px; border-radius: 2px; background: var(--ink-2); overflow: hidden; transition: height .12s var(--ease) }
+.tp-dots button:hover i { height: 6px }
+.tp-dots button[aria-current] i { height: 6px; background: color-mix(in srgb, var(--cursor) 34%, transparent) }
+.tp-dots i::after { content: ""; position: absolute; inset: 0; background: var(--cursor); transform: scaleX(0); transform-origin: left }
 .tp-dots button[aria-current] i::after { transform: scaleX(1) }
 /* while the banner turns by itself, the mark of the one on show fills up until the turn */
 .topics.is-turning .tp-dots button[aria-current] i::after { animation: fill 8s linear }
 @keyframes fill { from { transform: scaleX(0) } to { transform: scaleX(1) } }
-.tp-pause, .tp-step { display: grid; place-items: center; width: 32px; height: 32px }
-.tp-bar .icon { stroke-width: 2.7; transition: transform .15s var(--ease) }
-.tp-step:last-child { margin-right: -6px }
-.tp-pause:hover .icon, .tp-step:hover .icon { transform: scale(1.2) }
-.tp-pause:active .icon, .tp-step:active .icon { transform: scale(.92) }
+.tp-pause { display: grid; place-items: center; width: 40px; height: 32px; border-radius: 6px; color: var(--ink-2) }
+.tp-pause:hover { background: var(--well); color: var(--ink) }
+.tp-pause:active { background: var(--tint) }
 
-/* 更新情報: one line of what changed last. Quiet by design; the topics are what asks for attention.
-   Heading and the way to the history stand on the room, in one row; the slab under them holds the date and the
-   text side by side. A long text wraps inside its own column, under itself. */
-/* as wide as what it says: a line that names the change is longer than a label, up to a width that leaves the banner alone */
-.updates { position: absolute; right: 0; top: 30px; width: max-content; min-width: clamp(292px, 18vw, 360px); max-width: min(40vw, 520px); display: flex; flex-direction: column; gap: 8px }
-.upd-head { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 0 max(16px, env(safe-area-inset-right, 0px)) 0 22px; color: var(--on-room) }
-/* at night the white words can stand before the curtain and the arches, which are pale as well */
-:root[data-phase="night"] :is(.topics > .eyebrow, .upd-head) { text-shadow: 0 0 2px rgb(8 18 46 / .55), 0 0 8px rgb(8 18 46 / .8), 0 0 14px rgb(8 18 46 / .5) }
-.upd-slab { position: relative; isolation: isolate; --surface: var(--base); --cut: 11px; box-sizing: border-box; width: 100%; padding: 6px max(16px, env(safe-area-inset-right, 0px)) 6px 22px }
-.upd-latest { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 12px }
-.upd-latest time, .upd-list time { font: 500 var(--t-2xs)/1 var(--font-display); letter-spacing: var(--ls-fig); color: var(--ink-3); font-variant-numeric: tabular-nums }
-.upd-latest span { font-size: var(--t-md); font-weight: 700; line-height: 1.5 }
-.more { display: inline-flex; align-items: center; gap: 1px; margin: -7px 0; padding: 7px 0; font-size: var(--t-sm); font-weight: 700; line-height: 1; white-space: nowrap; text-decoration: none }
-.more:hover { text-decoration: underline; text-underline-offset: 4px }
-.more .icon { transition: transform .15s var(--ease) }
-.more:hover .icon { transform: translateX(2px) }
-.upd-latest a, .upd-list a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; text-decoration-color: var(--line-strong) }
-.upd-latest a:hover, .upd-list a:hover { text-decoration-color: currentColor }
-.upd-list { list-style: none; margin: 0; padding: 0 }
-/* the history: a month to a group, a dot for every entry, the newest one lit */
-.upd-month h3 { font-size: var(--t-xs); font-weight: 700; letter-spacing: var(--ls-caps); color: var(--accent) }
-.upd-month + .upd-month { margin-top: 22px }
-.upd-month .upd-list { margin-top: 8px }
-.upd-list li { position: relative; display: grid; grid-template-columns: 30px 1fr; align-items: baseline; gap: 10px; padding: 7px 0 7px 16px; font-size: var(--t-md); line-height: 1.5; color: var(--ink-2) }
-.upd-latest time, .upd-list time { color: var(--ink-2) }
-.upd-list time { text-align: right }
-.upd-month:first-child .upd-list li:first-child time { color: inherit }
-.upd-list a { display: inline-block; margin: -5px 0; padding: 5px 0 }
-.upd-list li::before { content: ""; position: absolute; left: 2px; top: 15px; width: 6px; height: 6px; border-radius: 50%; background: var(--line-strong) }
-.upd-month:first-child .upd-list li:first-child { color: var(--ink); font-weight: 700 }
-.upd-month:first-child .upd-list li:first-child::before { left: 0; top: 13px; width: 10px; height: 10px; background: var(--paper) }
-
-/* ---------------------------------------------------------------- buttons
-   primary  the one thing to do here: an ivory key on a low, darker foot; pressed, it sinks by that foot
-   plain    an alternative: a dark face
-   quiet    a side road: the same, in smaller type */
-.btn { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 10px; background: var(--well); color: var(--ink); font-size: var(--t-sm); font-weight: 500; line-height: 1; text-decoration: none; white-space: nowrap; transition: background-color .15s, color .15s }
-.btn:hover { background: rgb(var(--ui-soft)) }
-.btn:active { background: rgb(var(--ui)) }
-.btn.primary { --face: var(--paper); --foot: 3px; background: linear-gradient(var(--face) calc(100% - var(--foot)), var(--paper-low) 0); color: var(--paper-ink); font-weight: 700; transition: transform .08s }
-.btn.primary:hover { --face: #fffaf0 }
-.btn.primary:active { --foot: 1px; transform: translateY(2px) }
-.btn.big { flex: 1; min-height: 46px; padding: 0 24px; font-size: var(--t-lg); letter-spacing: var(--ls-head) }
-.btn.quiet { font-size: var(--t-xs) }
-.note { font-size: var(--t-xs); color: var(--ink-2) }
-
-/* ---------------------------------------------------------------- dock: one slab that rises from the bottom edge
-   Each entry is a picture that stands half out of the slab, with its name under it. An entry can be: at rest,
-   under the pointer (the picture lifts), pressed (it sinks), the current page, or focused from the keyboard.
-   The current page is told by three things at once (an ivory pad set into the slab behind it, a picture that
-   stands taller, and heavier, dark type), so it does not depend on colour. */
-.dock { position: absolute; left: 0; right: 0; bottom: 0; margin-inline: auto; isolation: isolate; --surface: var(--deep); --cut: 30px; width: min(860px, calc(100% - 128px)); height: calc(var(--dock-h) + env(safe-area-inset-bottom, 0px)) }
-.dock-list { list-style: none; margin: 0; padding: 0 34px; height: var(--dock-h); display: grid; grid-template-columns: repeat(6, 1fr) }
-.dock-list a { position: relative; box-sizing: border-box; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 7px; text-decoration: none; color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; line-height: 1.25; letter-spacing: var(--ls-ui); white-space: nowrap; transition: background-color .15s, color .15s }
-/* the part of the picture above the slab is part of the entry: it takes the pointer and the finger too */
-.dock-list a::before { content: ""; position: absolute; inset: calc(-1 * var(--rise) - 6px) 0 0; border-radius: 12px }
-/* under the pointer, the entry's place in the slab lights up a little */
-.dock-list a::after { content: ""; position: absolute; z-index: -1; inset: 9px 4px 4px; border-radius: 9px; background: var(--wash-2); opacity: 0; transition: opacity .15s }
-.dock-list a:not([aria-current]):hover::after { opacity: 1 }
-.dock-plate { position: absolute; left: 0; top: 6px; width: var(--pw, 0); height: calc(var(--dock-h) - 11px); transform: translateX(var(--px, 0)); background: var(--paper); border-radius: 10px; opacity: 0; pointer-events: none; transition: transform .34s var(--ease), width .34s var(--ease), opacity .12s }
-.dock-plate.is-jump { transition: opacity .12s }
-.dock[data-on] .dock-plate { opacity: 1 }
-/* so the focus ring is drawn on that whole area, round the picture and the name */
-.dock-list a:focus-visible { outline: none; box-shadow: none }
-.dock-list a:focus-visible::before { outline: 2px solid var(--focus) }
-.art { display: block; flex: none; object-fit: contain; user-select: none; -webkit-user-drag: none }
-.dk-art { --s: 64px; position: relative; z-index: 1; display: grid; place-items: center; width: var(--s); height: var(--s); flex: none; margin: calc(-1 * var(--rise)) 0 1px; transform-origin: 50% 85%; transition: transform .14s var(--ease) }
-.dk-art .art { width: 100%; height: 100% }
-/* the label reserves the width of its heavier form, so choosing an entry moves nothing */
-.dock-list a > span[data-label] { display: inline-grid }
-.dock-list a > span[data-label]::after { content: attr(data-label); grid-area: 1 / 1; height: 0; visibility: hidden; font-weight: 700 }
-.dock-list a > span > b { grid-area: 1 / 1; font-weight: inherit }
-/* an entry that leaves the site: a small arrow hangs after its name, outside the name's own width, so that the name
-   stays centred under its picture like the others. Its line is heavier than that of other icons: at this size a
-   line of the usual weight is thinner than a pixel and fades into the slab */
-.dock-list a[data-out] > span[data-label] { position: relative }
-.dock-list a[data-out] > span[data-label] > .icon { position: absolute; left: 100%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 1px; stroke-width: 2.6 }
-.dock-list a:hover { color: var(--ink) }
-.dock-list a:hover .dk-art { transform: translateY(-4px) scale(1.05) }
-.dock-list a:active .dk-art { transform: translateY(1px) scale(.93); transition-duration: .08s }
-.dock-list a[aria-current], .dock-list a[aria-current]:hover { color: var(--paper-ink); font-weight: 700 }
-/* while the plate slides over, the name waits for it before it turns dark */
-.dock[data-move="slide"] .dock-list a[aria-current] { transition-delay: .14s }
-/* the picture of the current page stands taller and a little forward, with one small overshoot on the way */
-.dock-list a[aria-current] .dk-art { transform: translateY(-5px) scale(1.12); transition: transform .24s cubic-bezier(.3, 1.6, .5, 1) }
-
-/* ---------------------------------------------------------------- sheets: areas, profile, history and settings
-   head (what this is) / list (which work) / body (what it is, scrolls) / foot (how to use it, always in reach) */
-/* A sheet is as tall as what it holds, up to the room there is: a short text leaves no empty slab under it. */
-/* A sheet is the dock turned on its side: a wing on the right edge whose top and bottom slant in. Its shell carries the
-   title and the actions; what is read lies on a surface set into the shell. Tone and spacing part the groups, not rules. */
-.sheet { position: absolute; top: calc(var(--bar-h) + 22px); right: 0; max-height: calc(100% - var(--bar-h) - var(--dock-h) - 50px - var(--rise)); width: clamp(384px, 28vw, 470px); isolation: isolate; --surface: rgb(var(--ui-deep) / .9); --cut: 20px; --round: 18px; --inset: 10px; padding-block: var(--cut);
-  display: flex; flex-direction: column; transform: translateX(104%); transition: transform .5s var(--ease) }
-.sheet:has(.sheet-foot) { padding-bottom: 0 }
-:root[data-opaque] .sheet { --surface: rgb(var(--ui-deep)) }
-.sheet.is-in { transform: none }
-/* going from one sheet to another, the sheet stays and its content arrives */
-.sheet.is-swap > :not(.frame) { animation: arrive .3s var(--ease) both }
-@keyframes arrive { from { opacity: 0; transform: translateX(14px) } }
-.sheet[data-area="settings"] { min-height: min(512px, calc(100% - var(--bar-h) - var(--dock-h) - 50px - var(--rise))) }
-.sheet-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px max(18px, env(safe-area-inset-right, 0px)) 14px 30px }
-.sheet-head h2 { display: flex; align-items: center; gap: 11px; font-size: 22px; font-weight: 700; line-height: 1.3; letter-spacing: var(--ls-head); outline-offset: 5px }
-.sheet-head h2 .icon { color: var(--accent) }
-/* the area's picture stands out of the shoulder, as the pictures stand out of the dock */
-.sheet-head h2 .art { width: 68px; height: 68px; margin: -36px 0 -6px -10px }
-.close { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 0 12px 0 8px; border: 1.5px solid var(--line); border-radius: 10px; font-size: var(--t-sm); color: var(--ink-2); text-decoration: none; white-space: nowrap }
-.close:hover { background: var(--wash); color: var(--ink) }
-.close:active { background: var(--wash-2) }
-/* closing a sheet: the mark, and the key that does the same */
-.close-x { gap: 8px; min-height: 40px; padding: 0 10px 0 9px; border-color: transparent; color: var(--ink); transition: background-color .15s, transform .1s }
-.close-x .icon { stroke-width: 2; transition: transform .2s var(--ease) }
-.close-x kbd { font: 600 10px/1 var(--font-display); letter-spacing: .08em }
-.close-x:hover { background: var(--wash-2) }
-.close-x:hover .icon { transform: rotate(90deg) }
-.close-x:active { background: var(--wash-2); transform: scale(.93) }
-/* choosing a work: a row of pictures across the top of the sheet; the one on show is framed and points down at
-   its details */
-.pick { flex: none; margin-left: var(--inset); border-radius: 14px 0 0 0; background: linear-gradient(rgb(var(--ui-deep) / .5), rgb(var(--ui-deep) / .5)), rgb(var(--ui) / .96) }
-.pick ul { list-style: none; margin: 0; padding: 0 }
-.pick a { position: relative; text-decoration: none; color: var(--ink-2) }
-.pk-thumb { display: block; box-sizing: border-box; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; background: rgb(var(--ui-deep)); border-radius: 8px }
-.pk-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 var(--t-sm)/1.5 var(--font-display) }
-.pk-meta { display: flex; align-items: center; gap: 4px; font-size: var(--t-2xs); line-height: 1.5; color: var(--ink-3) }
-.pick { container-type: inline-size; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-inline: 26px 20px }
-.pick ul { display: flex; align-items: stretch; gap: 12px; box-sizing: border-box; width: max-content; min-width: 100%; padding: 16px 20px 18px 26px }
-/* two pictures fill the width of the sheet; with more, the third shows its edge and the row scrolls */
-.pick li { flex: none; width: clamp(120px, calc((100cqi - 68px) / 2), 196px); scroll-snap-align: start }
-.pick a { display: block; box-sizing: border-box; height: 100%; transition: transform .14s var(--ease) }
-.pick .pk-thumb { opacity: .7; transition: opacity .15s }
-.pick .pk-text { display: block; padding-top: 7px }
-.pick a:hover { transform: translateY(-3px); color: var(--ink) }
-.pick a:hover .pk-thumb { opacity: 1 }
-.pick a:active { transform: scale(.96); transition-duration: .08s }
-.pick a { border-radius: 9px }
-.pick a[aria-current], .pick a[aria-current]:hover { background: var(--paper); outline: 5px solid var(--paper); color: var(--paper-ink) }
-.pick a[aria-current] .pk-thumb { opacity: 1 }
-.pick a[aria-current] .pk-meta { color: var(--paper-ink) }
-.pick a[aria-current]::after { content: ""; position: absolute; left: 50%; top: calc(100% + 5px); margin-left: -8px; border: 8px solid transparent; border-top-color: var(--paper) }
-.pick a:focus-visible, .pick a[aria-current]:focus-visible { outline: 2px solid var(--focus); outline-offset: 6px }
-.sheet-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; margin-left: var(--inset); border-radius: 14px 0 0 14px; background: rgb(var(--ui) / .96); padding: 22px max(20px, env(safe-area-inset-right, 0px)) 26px 26px; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent }
-.sheet-foot { container-type: inline-size; flex: none; display: flex; align-items: center; gap: 10px; padding: 14px max(20px, env(safe-area-inset-right, 0px)) 24px 36px }
-:is(.pick, .tabs) ~ .sheet-body { border-radius: 0 0 0 14px }
-.empty { padding: 14px 0; color: var(--ink-2) }
-/* scrolling: a thin bar on a hairline rail where the browser lets it be drawn, the browser's thin bar elsewhere;
-   and the edge of the body fades where more lies beyond it (main.js: scrollCue) */
-@supports selector(::-webkit-scrollbar) {
-  :is(.sheet-body, .pick) { scrollbar-width: auto; scrollbar-color: auto }
-  :is(.sheet-body, .pick)::-webkit-scrollbar { width: 12px; height: 10px }
-  .sheet-body::-webkit-scrollbar-track { background: linear-gradient(to right, transparent 6px, var(--line-faint) 6px, var(--line-faint) 7px, transparent 7px) }
-  .pick::-webkit-scrollbar-track { background: linear-gradient(transparent 4px, var(--line-faint) 4px, var(--line-faint) 5px, transparent 5px) }
-  :is(.sheet-body, .pick)::-webkit-scrollbar-thumb { min-height: 44px; min-width: 44px; border: solid transparent; border-width: 3px 4px; border-radius: 7px; background: rgb(255 255 255 / .46); background-clip: content-box }
-  :is(.sheet-body, .pick)::-webkit-scrollbar-thumb:hover { background-color: rgb(255 255 255 / .82) }
-  :is(.sheet-body, .pick)::-webkit-scrollbar-thumb:active { background-color: var(--paper) }
-}
-.sheet[data-more] .sheet-body { mask-image: linear-gradient(#000 calc(100% - 26px), rgb(0 0 0 / .3)) }
-.sheet[data-scrolled] .sheet-body { mask-image: linear-gradient(rgb(0 0 0 / .25), #000 26px) }
-.sheet[data-more][data-scrolled] .sheet-body { mask-image: linear-gradient(rgb(0 0 0 / .25), #000 26px, #000 calc(100% - 26px), rgb(0 0 0 / .3)) }
-
-/* a work, in the order it is read: its kind and state, its name, the one sentence that says what it is for, the rest */
-.work { display: flex; flex-direction: column }
-.work-visual { display: block; box-sizing: border-box; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; margin-bottom: 18px; border: 1px solid var(--edge) }
-.work-title { font: 600 30px/1.2 var(--font-display); letter-spacing: 0; overflow-wrap: anywhere }
-.work-state { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: var(--t-xs); color: var(--ink-2) }
-.work-lead { margin-top: 16px; font-size: var(--t-lg); line-height: 1.9; text-wrap: pretty }
-.work-note { margin-top: 14px; font-size: var(--t-sm); line-height: 1.8; text-wrap: pretty }
-.work-more { margin-top: 8px }
-.work-more a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; text-decoration: none }
-.work-more a span, .rows a span { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; text-decoration-color: var(--line-strong) }
-.work-more a:hover span, .rows a:hover span { text-decoration-color: currentColor }
-.work-more a .icon { color: var(--ink-2) }
-/* the way in: what it does, and where it leads */
-.go { flex: 1 1 0; min-width: 0; justify-content: flex-start; gap: 10px; min-height: 54px; padding: 0 16px 0 22px }
-.go-label { flex: none; font-size: var(--t-xl) }
-.go-host { flex: 0 1 auto; min-width: 0; margin-left: auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 500 var(--t-2xs)/1 var(--font-display); letter-spacing: var(--ls-ui); opacity: .68 }
-.go .icon { stroke-width: 2; transition: transform .15s var(--ease) }
+/* ---------------------------------------------------------------- keys */
+.btn { position: relative; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 18px; margin-bottom: 3px; border-radius: 9px; background: var(--key); box-shadow: inset 0 0 0 1.5px var(--line), 0 3px 0 var(--key-side); font-size: 14px; font-weight: 700; line-height: 1; white-space: nowrap; transition: transform .08s, box-shadow .08s, background-color .12s }
+.btn:hover { background: var(--tint) }
+.btn:active { transform: translateY(2px); box-shadow: inset 0 0 0 1.5px var(--line), 0 1px 0 var(--key-side) }
+.btn.primary { min-height: 54px; margin-bottom: 5px; padding: 0 22px; background: linear-gradient(var(--citrus-top), var(--citrus) 42%); box-shadow: 0 5px 0 var(--citrus-side), inset 0 1.5px 0 rgb(255 255 255 / .6); color: var(--on-citrus); font-size: 18px; letter-spacing: .06em }
+.btn.primary:hover { --citrus: #ffd257; --citrus-top: #ffe38c; transform: translateY(-1px); box-shadow: 0 6px 0 var(--citrus-side), inset 0 1.5px 0 rgb(255 255 255 / .6) }
+.btn.primary:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--citrus-side), inset 0 1.5px 0 rgb(255 255 255 / .4) }
+.go { justify-content: space-between }
+.go .icon { transition: transform .12s var(--ease) }
 .go:hover .icon { transform: translate(2px, -2px) }
-.sheet-foot .btn.quiet { flex: none; align-self: stretch }
-@container (max-width: 470px) { .go-host { display: none } .go .icon { margin-left: auto } }
-/* the row of pictures already shows the work on show, and its state: the sheet does not repeat them underneath */
-.pick ~ .sheet-body :is(.work-visual, .work-state) { display: none }
-/* on a wide screen with the room on, the terminal beside the sheet shows the key visual; the sheet does not repeat it */
+
+/* ---------------------------------------------------------------- dock */
+.dock { position: absolute; left: 50%; bottom: calc(var(--m) + var(--safe-b)); transform: translateX(-50%); height: var(--dock-h); padding: 6px }
+.dock-list { display: flex; gap: 6px; height: 100% }
+.dock-list li { display: flex }
+.dock-list a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 112px; border-radius: 6px; font-size: 13px; font-weight: 700; line-height: 1.3; white-space: nowrap; color: var(--ink-2); transition: background-color .12s, color .12s }
+.dock-list a:hover { background: var(--well); color: var(--ink) }
+.dock-list a > .icon { transition: transform .12s var(--ease) }
+.dock-list a:hover > .icon { transform: translateY(-2px) }
+.dock-list a:active > .icon { transform: translateY(1px) scale(.94) }
+.dock-list a[aria-current] { background: var(--tint); color: var(--ink) }
+.dock-list a[aria-current] > .icon { color: var(--cursor) }
+/* the links that leave the site stand behind a line: a name and an arrow in one row */
+.dock-list .out a { flex-direction: row; gap: 5px; width: auto; min-width: 44px; padding: 0 14px; font-weight: 600 }
+.dock-list li:not(.out) + .out { position: relative; margin-left: 2px; padding-left: 8px }
+.dock-list li:not(.out) + .out::before { content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 1.5px; background: var(--line) }
+.dock-list .out a:hover > .icon { transform: translate(1px, -1px) }
+
+/* ---------------------------------------------------------------- the panel: head / which one / what it is / the way in
+   It is as tall as what it holds, up to the room there is above the dock. */
+.sheet { position: absolute; right: calc(var(--m) + var(--safe-r)); top: calc(var(--m) + var(--top-h) + 12px + var(--safe-t)); width: 372px; max-height: calc(100% - 2 * var(--m) - var(--top-h) - var(--dock-h) - 24px - var(--safe-t) - var(--safe-b)); display: flex; flex-direction: column; opacity: 0; transform: translateX(28px); transition: transform .2s var(--ease), opacity .14s }
+.sheet.is-in { opacity: 1; transform: none }
+/* going from one page to another, the panel stays and its content arrives */
+.sheet.is-swap > * { animation: arrive .16s var(--ease) both }
+@keyframes arrive { from { opacity: 0; transform: translateX(10px) } }
+.sheet-head { flex: none; display: flex; align-items: center; gap: 10px; height: 54px; padding: 0 10px 0 20px; border-bottom: 1.5px solid var(--line) }
+.sheet-head h2 { flex: 1; font-size: 17px; font-weight: 700; line-height: 1.4; outline-offset: 4px }
+.close { display: grid; place-items: center; width: 40px; height: 34px; margin-bottom: 2px; border-radius: 7px; background: var(--key); box-shadow: inset 0 0 0 1.5px var(--line), 0 2px 0 var(--key-side); transition: transform .08s, box-shadow .08s, background-color .12s }
+.close:hover { background: var(--tint) }
+.close:active { transform: translateY(2px); box-shadow: inset 0 0 0 1.5px var(--line) }
+.close:first-child { margin-left: -10px }
+.sheet-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 18px 20px; scrollbar-width: thin; scrollbar-color: var(--ink-2) transparent }
+.sheet-foot { flex: none; display: flex; align-items: center; gap: 10px; padding: 0 20px 18px }
+.sheet-foot .go { flex: 1 }
+.sheet-foot .more { min-height: 54px; margin-bottom: 5px }
+.sheet-foot .more:only-child { flex: 1; min-height: 46px }
+.empty { color: var(--ink-2) }
+/* the edge of the body fades where more lies beyond it (main.js: scrollCue) */
+.sheet[data-more] .sheet-body { mask-image: linear-gradient(#000 calc(100% - 26px), rgb(0 0 0 / .2)) }
+.sheet[data-scrolled] .sheet-body { mask-image: linear-gradient(rgb(0 0 0 / .2), #000 26px) }
+.sheet[data-more][data-scrolled] .sheet-body { mask-image: linear-gradient(rgb(0 0 0 / .2), #000 26px, #000 calc(100% - 26px), rgb(0 0 0 / .2)) }
+
+/* choosing: the works of an area by name, the tabs of the settings, the choices of a setting. One groove, the chosen
+   one raised out of it with the cursor round it */
+.pick ul, .seg { display: flex; gap: 3px; padding: 3px; border-radius: 8px; background: var(--well) }
+.pick { flex: none; margin: 14px 20px 0 }
+/* (the tabs are a way about, like the dock: they lie on the plate itself, under the title) */
+.tabs { flex: none; display: flex; gap: 3px; padding: 7px 20px; border-bottom: 1.5px solid var(--line) }
+.pick { overflow-x: auto; scrollbar-width: none }
+.pick ul { min-width: max-content }
+.pick li { flex: 1 1 auto }
+.tabs button, .pick a, .seg span { position: relative; box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: 100%; min-height: 38px; padding: 0 8px; border-radius: 6px; font-size: 13px; font-weight: 700; line-height: 1.2; white-space: nowrap; color: var(--ink-2); transition: background-color .12s, color .12s }
+.tabs button { flex: 1 }
+.pick a { padding: 0 14px }
+:is(.tabs button, .pick a):hover, .seg label:hover span { color: var(--ink); background: rgb(var(--plate-rgb) / .6) }
+.tabs button:hover { background: var(--well) }
+.pick a[aria-current], .seg input:checked + span { background: rgb(var(--plate-rgb)) !important; color: var(--ink) }
+.tabs [aria-selected="true"] { background: var(--tint) !important; color: var(--ink) }
+:is(.tabs button, .pick a):active, .seg label:active span { background: var(--tint) }
+
+/* a work */
+.work-visual { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; margin-bottom: 14px; border-radius: 6px }
+.work-title { font-size: 25px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere }
+.work-lead { font-size: 15px; line-height: 1.7; word-break: auto-phrase; text-wrap: pretty }
+.work-title:not(.sr) + .work-lead { margin-top: 6px }
+/* on a wide screen with the room on, the terminal beside the panel shows the key visual */
 @media (min-width: 701px) { :root[data-space="ready"][data-mode="room"] .work-visual { display: none } }
 
-/* settings: four tabs, each as wide as its name asks, with pictures where the setting is something to look at */
-.tabs { flex: none; display: flex; gap: 4px; margin-left: var(--inset); padding: 7px max(20px, env(safe-area-inset-right, 0px)) 0 24px; border-radius: 14px 0 0 0; background: linear-gradient(rgb(var(--ui-deep) / .5), rgb(var(--ui-deep) / .5)), rgb(var(--ui) / .96) }
-.tabs button { position: relative; flex: 1 1 auto; min-height: 44px; border-radius: 11px 11px 0 0; padding: 0 6px; font-size: var(--t-sm); font-weight: 700; letter-spacing: var(--ls-ui); color: var(--ink-3); white-space: nowrap; transition: background-color .15s, color .15s }
-.tabs button > span { display: inline-block; transition: transform .14s var(--ease) }
-.tabs button:hover { background: var(--wash); color: var(--ink) }
-.tabs button:active > span { transform: translateY(1px) }
-.tabs button[aria-selected="true"], .tabs button[aria-selected="true"]:hover { background: var(--paper); color: var(--paper-ink) }
-.set { padding-top: 8px }
-.set-group > h3 { margin-top: 12px; font-size: var(--t-xs); font-weight: 700; letter-spacing: var(--ls-caps); color: var(--accent) }
-.set-group:first-child > h3 { margin-top: 10px }
-.fld { min-width: 0; margin: 0; padding: 12px 0 8px; border: 0 }
-.fld > legend, .fld-label { float: left; width: 100%; padding: 0 0 9px; font-size: var(--t-md); font-weight: 700; line-height: 1.4 }
-.fld .seg, .fld .tiles, .fld .meter { clear: both; margin-top: 0 }
-.fld .seg { width: 100%; box-sizing: border-box }
-.fld .seg label { flex: 1 }
-.fld .seg span { justify-content: center }
-.fld .hint { padding-top: 8px }
-.fld .hint:empty { display: none }
-/* a field that cannot be changed now: its pictures dim, its names stay readable */
-.fld:disabled > :is(.seg, .meter) { opacity: .6 }
-.fld:disabled .tile > :is(img, .tile-sky) { opacity: .35 }
-.fld:disabled .tile-name { color: var(--ink-3) }
-.fld:disabled .tiles input:checked + .tile { outline-color: var(--line-strong) }
-.fld:disabled .tiles input:checked + .tile .tile-name { background: rgb(var(--ui-soft)); color: var(--ink) }
-.fld:disabled input { cursor: not-allowed }
-.fld .btn { margin-top: 0 }
-.fld > div:not([class]) { clear: both }
-.fld .hint.desc { margin-top: 8px; padding: 6px 10px; border-radius: 8px; background: var(--wash); outline: 1px solid transparent; outline-offset: -1px }
-.desc b { margin-right: 9px; color: var(--ink) }
-.fld .hint.desc.is-preview { background: none; outline: 1px dashed var(--line-strong) }
-/* what the music is doing: a plain line while there is nothing to do; framed, with a picture before it, when the
-   music waits for a press or a track could not be read. Its height is the same in every state */
-.fld .hint.now { display: flex; align-items: center; gap: 6px; margin-top: 2px; padding: 3px 0; border-radius: 8px; outline: 1px solid transparent; outline-offset: -1px }
-.fld .hint.now:is([data-state="waiting"], [data-state="failed"]) { padding: 3px 10px; background: var(--wash); outline-color: var(--line-strong); color: var(--ink) }
-.now .icon { flex: none }
-.info { clear: both; margin-top: 4px }
-.info summary { display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 40px; padding: 0 12px; border-radius: 10px; background: var(--well); font-size: var(--t-xs); cursor: pointer; list-style: none; transition: background-color .15s }
-.info summary::-webkit-details-marker { display: none }
-.info summary::before { content: "▸"; transition: transform .15s var(--ease) }
-.info[open] summary::before { transform: rotate(90deg) }
-.info summary:hover { background: rgb(var(--ui-soft)) }
-.info[open] summary { margin-bottom: 6px }
-/* A choice that can be pictured is a tile: what it looks like above, its name on a bar below. The chosen tile has an
-   ivory frame, an ivory bar and a tick, so it is told by more than its colour. */
-.tiles { display: grid; gap: 8px }
-.tiles-scene { grid-template-columns: repeat(3, minmax(0, 1fr)) }
-.tiles-time { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px }
-.tiles label, .meter label { position: relative; display: block }
-.tiles input, .meter input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer }
-.tile { position: relative; display: block; overflow: hidden; border-radius: 10px; transition: transform .14s var(--ease) }
-.tile img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; background: rgb(var(--ui-deep)) }
-.tile-name { position: relative; display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 30px; background: var(--well); font-size: var(--t-sm); line-height: 1; color: var(--ink-2) }
+/* profile, accounts, history */
+.who-name { font-size: 22px; font-weight: 600; line-height: 1.4 }
+.rows { margin: 12px -10px -8px }
+.rows a { display: flex; align-items: center; justify-content: space-between; min-height: 46px; padding: 0 12px; border-radius: 7px; font-weight: 700; transition: background-color .12s }
+.rows li + li { border-top: 1.5px solid var(--line) }
+.rows a:hover { background: var(--tint) }
+.rows a .icon { color: var(--ink-2); transition: transform .12s var(--ease) }
+.rows a:hover .icon { transform: translateX(3px); color: var(--ink) }
+.upd-list li { display: grid; grid-template-columns: 76px 1fr; align-items: baseline; gap: 12px; padding: 9px 0; line-height: 1.55 }
+.upd-list li + li { border-top: 1.5px solid var(--line) }
+.upd-list time { font-size: 12.5px; color: var(--ink-2); font-variant-numeric: tabular-nums }
+.upd-list span { word-break: auto-phrase }
+.upd-list a { display: inline-block; margin: -4px 0; padding: 4px 0; font-weight: 700; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px; text-decoration-color: var(--cursor) }
+.upd-list a:hover { background: var(--tint) }
+@media (pointer: coarse) { .upd-list li { padding: 11.5px 0 } .upd-list a { margin: -11.5px 0; padding: 11.5px 0 } }
+
+/* ---------------------------------------------------------------- settings: a row to each, its name on the left */
+.set { padding-block: 14px 16px }
+.fld + .fld { margin-top: 6px }
+.fld { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 48px; margin: 0; padding: 0; border: 0 }
+.fld-name { float: left; flex: none; min-width: 48px; padding: 0; font-weight: 700 }
+label.fld-name { align-self: stretch; display: flex; align-items: center; cursor: pointer }
+.fld > .sw { margin-left: auto }
+.fld .seg { flex: 1; min-width: 0 }
+.seg label { position: relative; flex: 1 1 auto }
+.seg input, .tiles input { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer }
+.fld .btn { min-height: 40px }
+.fld-now { display: flex; align-items: center; gap: 10px; margin-left: auto; font-size: 13px }
+.fld-now:empty { display: none }
+.fld-now .btn { min-height: 34px; padding: 0 12px; font-size: 13px }
+.fld-now:not(:empty) + .sw { margin-left: 0 }
+/* what cannot be chosen now is faint, and does not take the pointer */
+.fld:disabled > *, .fld:has(> .sw:disabled) > * { opacity: .45 }
+.fld:disabled input, .fld:has(> .sw:disabled) :is(input, label) { cursor: not-allowed }
+/* a switch: the knob is on the right and the track filled when it is on */
+.sw { -webkit-appearance: none; appearance: none; flex: none; position: relative; width: 46px; height: 44px; margin: 0; border-radius: 8px; cursor: pointer }
+.sw::before { content: ""; position: absolute; inset: 9px 0; border-radius: 13px; box-sizing: border-box; border: 2px solid var(--ink-2); background: var(--well); transition: background-color .12s, border-color .12s }
+.sw::after { content: ""; position: absolute; left: 5px; top: 14px; width: 16px; height: 16px; border-radius: 50%; background: var(--ink-2); transition: transform .14s var(--ease), background-color .12s }
+.sw:checked::before { background: var(--cursor); border-color: var(--cursor) }
+.sw:checked::after { transform: translateX(20px); background: rgb(var(--plate-rgb)) }
+.sw:hover:not(:disabled)::before { border-color: var(--ink) }
+.sw:active:not(:disabled)::after { scale: .86 }
+/* pictures to choose from */
+.tiles { flex: 1; display: grid; gap: 12px }
+.tiles-scene { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 4px 0 6px }
+.tiles-time { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; padding: 8px 0 4px }
+.tiles label { position: relative; display: block }
+.tile { position: relative; display: block; padding: 4px 4px 0; border-radius: 6px; background: var(--well); transition: transform .1s var(--ease) }
+.tile img, .tile-sky { display: block; width: 100%; border-radius: 3px }
+.tile img { height: auto; aspect-ratio: 16 / 10; object-fit: cover }
+.tile-sky { height: 40px; background: var(--sky) }
+.tile[data-sky="morning"] > .tile-sky { background: linear-gradient(#4f86c9, #efc4a0) }
+.tile[data-sky="day"] > .tile-sky { background: linear-gradient(#2a72cb, #7fbaf0) }
+.tile[data-sky="evening"] > .tile-sky { background: linear-gradient(#54549f, #dc8f76) }
+.tile[data-sky="night"] > .tile-sky { background: linear-gradient(#0c1840, #38529a) }
+.tile[data-sky="auto"] > .tile-sky { background: linear-gradient(90deg, #efc4a0, #4a93dd 34%, #54549f 67%, #0c1840) }
+.tile-name { display: grid; place-items: center; min-height: 32px; font-size: 13px; font-weight: 700; line-height: 1; white-space: nowrap; color: var(--ink-2) }
 .tiles label:hover .tile { transform: translateY(-2px) }
-.tiles label:active .tile { transform: scale(.97) }
-.tiles input:checked + .tile { outline: 2px solid var(--paper); outline-offset: 0 }
-.tiles input:checked:focus-visible + .tile { outline: 2px solid var(--focus); outline-offset: 2px }
-.tiles input:checked + .tile .tile-name { background: var(--paper); color: var(--paper-ink) }
-.tiles-scene input:checked + .tile::after { content: "✓"; position: absolute; left: 0; top: 0; width: 26px; height: 24px; background: var(--paper); color: var(--paper-ink); font: 700 14px/23px system-ui, sans-serif; text-align: center; border-radius: 0 0 9px 0 }
-.tiles-time .tile { display: flex; flex-direction: column }
-.tile-sky { display: grid; place-items: center; height: 44px; color: #fff; background: var(--sky) }
-.tile-sky .icon { stroke-width: 2 }
-.tile[data-sky="morning"] > .tile-sky { background: linear-gradient(#3f7fd0, #9cc4ee) }
-.tile[data-sky="day"] > .tile-sky { background: linear-gradient(#2f79d0, #7fb4e8) }
-.tile[data-sky="evening"] > .tile-sky { background: linear-gradient(#4a5eae, #d99a9c) }
-.tile[data-sky="night"] > .tile-sky { background: linear-gradient(#060d26, #1d3162) }
-.tile[data-sky="auto"] > .tile-sky { background: rgb(var(--ui-soft)) }
-.tiles-time .tile-name { min-height: 28px; font-size: var(--t-xs) }
-.fld:disabled .tiles label:hover .tile { transform: none }
-/* the levels of drawing as a rising meter */
-.meter { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px }
-.lv { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 7px; box-sizing: border-box; min-height: 64px; padding: 9px 2px 8px; border-radius: 10px; background: var(--well); font-size: var(--t-xs); line-height: 1; color: var(--ink-2); white-space: nowrap; transition: transform .14s var(--ease), background-color .15s }
-.lv i { display: flex; align-items: flex-end; gap: 3px; height: 22px }
-/* all four steps show faintly behind the ones that are lit */
-.lv i:not(.lv-auto) { --g: color-mix(in srgb, currentColor 24%, transparent); width: 29px; background: linear-gradient(var(--g), var(--g)) 0 100% / 5px 7px, linear-gradient(var(--g), var(--g)) 8px 100% / 5px 12px, linear-gradient(var(--g), var(--g)) 16px 100% / 5px 17px, linear-gradient(var(--g), var(--g)) 24px 100% / 5px 22px; background-repeat: no-repeat }
-.lv b { width: 5px; background: currentColor; opacity: .85 }
-.lv b:nth-child(1) { height: 7px } .lv b:nth-child(2) { height: 12px } .lv b:nth-child(3) { height: 17px } .lv b:nth-child(4) { height: 22px }
-.lv-auto { font: 600 19px/22px var(--font-display); font-style: normal }
-.meter label:hover .lv { background: rgb(var(--ui-soft)); outline: 1px dashed var(--line-strong); outline-offset: -1px; color: var(--ink); transform: translateY(-2px) }
-.meter label:active .lv { transform: scale(.96) }
-.meter input:checked + .lv, .meter label:hover input:checked + .lv { background: var(--paper); outline: 0; color: var(--paper-ink) }
-.meter input:checked + .lv b { opacity: 1 }
+.tiles label:active .tile { transform: none }
+.tiles label:hover .tile-name, .tiles input:checked + .tile .tile-name { color: var(--ink) }
+.tiles input:checked + .tile { background: var(--tint) }
+.fld:disabled .tile { transform: none !important }
+/* sound: the names, the switches and the levels stand in three columns */
+.mix { display: grid; grid-template-columns: 48px 46px 1fr; gap: 14px }
+.mute { position: relative; isolation: isolate; display: grid; place-items: center; width: 46px; height: 44px; border-radius: 8px; color: var(--cursor) }
+.mute::before { content: ""; position: absolute; inset: 5px 0; z-index: -1; border-radius: 7px; background: var(--key); box-shadow: inset 0 0 0 1.5px var(--line), 0 2px 0 var(--key-side); transition: background-color .12s, box-shadow .08s }
+.mute[aria-pressed="true"] { color: var(--ink-2) }
+.mute:hover::before { background: var(--tint) }
+.mute:active::before { box-shadow: inset 0 0 0 1.5px var(--line) }
+/* the level of a sound that is off keeps its place, without the colour */
+.mix:has(.sw:not(:checked), .mute[aria-pressed="true"]) .vol { --cursor: var(--ink-2) }
+.vol { -webkit-appearance: none; appearance: none; display: block; width: 100%; min-width: 0; height: 44px; margin: 0; border-radius: 8px; background: none; cursor: pointer }
+.vol::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(var(--cursor) 0 0) 0 0 / var(--v, 0%) 100% no-repeat color-mix(in srgb, var(--ink-2) 38%, transparent) }
+.vol::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: 20px; height: 20px; margin-top: -7px; border: 5px solid var(--cursor); border-radius: 50%; background: rgb(var(--plate-rgb)); transition: transform .1s var(--ease) }
+.vol::-moz-range-track { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--ink-2) 38%, transparent) }
+.vol::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--cursor) }
+.vol::-moz-range-thumb { box-sizing: border-box; width: 20px; height: 20px; border: 5px solid var(--cursor); border-radius: 50%; background: rgb(var(--plate-rgb)) }
+.vol:hover::-webkit-slider-thumb { transform: scale(1.15) }
+.vol:active::-webkit-slider-thumb { transform: scale(.95) }
+.songs { flex: 1; margin: 4px 0; padding: 4px 4px 4px 12px; border-radius: 8px; background: var(--well) }
+.songs li { display: flex; align-items: center; gap: 10px; min-height: 42px }
+.song { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 600; line-height: 1.3; color: var(--ink-2) }
+.songs li:has(input:checked) .song { color: var(--ink) }
+.takes { flex: none !important; padding: 0 }
+.takes span { width: 44px; min-height: 36px; padding: 0 }
+.takes input:not(:checked) + span { background: rgb(var(--plate-rgb) / .8); box-shadow: inset 0 0 0 1px var(--line) }
+/* (the piece stays chosen while the music is off, without the colour, like the level over it) */
+#panel-sound:has(input[name="bgm"]:not(:checked)) .songs { --cursor: var(--ink-2) }
+.song-now { font-size: 12px; font-weight: 700; white-space: nowrap; color: var(--ink) }
+.song-now.is-loading { width: 16px; height: 16px; box-sizing: border-box; border: 2.5px solid color-mix(in srgb, var(--cursor) 30%, transparent); border-top-color: var(--cursor); border-radius: 50%; animation: turn .8s linear infinite }
+@keyframes turn { to { transform: rotate(1turn) } }
 
-.hint:empty { display: none }
-.hint { clear: both; padding-top: 4px; font-size: var(--t-xs); line-height: 1.75; color: var(--ink-2); text-wrap: pretty }
-.seg { clear: both; display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; overflow: hidden; border-radius: 10px; background: var(--well) }
-.seg label { position: relative; display: block; border-left: 1px solid var(--line-faint) }
-.seg label:first-child { border-left: 0 }
-.seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer }
-.seg span { display: flex; align-items: center; min-height: 36px; padding: 0 14px; font-size: var(--t-sm); color: var(--ink-2); transition: background-color .15s }
-.seg label:hover span { background: rgb(var(--ui-soft)); color: var(--ink) }
-.seg label:active span { background: rgb(var(--ui)) }
-.seg input:checked + span, .seg label:hover input:checked + span { background: var(--paper); color: var(--paper-ink) }
-.fld:disabled .seg label:hover input:not(:checked) + span { background: none; color: var(--ink-2) }
-#qualityNow:empty { display: none }
-/* the music. Its level is a rail that is filled, in ivory, up to its knob (main.js sets --v). */
-.vol { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 36px; margin: 0; border-radius: 10px; background: none; cursor: pointer }
-.vol::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: linear-gradient(var(--paper), var(--paper)) 0 0 / var(--v, 0%) 100% no-repeat var(--well) }
-.vol::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -7px; border-radius: 50%; background: var(--paper); transition: transform .14s var(--ease) }
-.vol::-moz-range-track { height: 8px; border-radius: 4px; background: var(--well) }
-.vol::-moz-range-progress { height: 8px; border-radius: 4px; background: var(--paper) }
-.vol::-moz-range-thumb { box-sizing: border-box; width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--paper) }
-.vol:hover::-webkit-slider-thumb { transform: scale(1.12) }
-.vol:active::-webkit-slider-thumb { transform: scale(.94) }
-/* the tracks: a row to a piece, its name and what it pictures on the left, its two takes on the right. The piece
-   whose take is chosen has its name in ivory. */
-.songs { clear: both; list-style: none; margin: -4px 0; padding: 0 }
-/* a row reaches a little past its text on both sides, so that the face of the chosen row has room round it while
-   the names stay in line with the labels above */
-.songs li { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 -10px; padding: 4px 10px; border-radius: 13px }
-.songs li:has(input:checked) { background: var(--wash) }
-.song { display: flex; flex-direction: column; gap: 4px; min-width: 0 }
-.song b { font: 600 var(--t-lg)/1.25 var(--font-display); letter-spacing: var(--ls-ui) }
-.song span { font-size: var(--t-xs); line-height: 1.4; color: var(--ink-2) }
-.songs li:has(input:checked) .song b { color: var(--paper) }
-.fld .takes { flex: none; width: auto }
-.fld .takes label { flex: none }
-.takes span { box-sizing: border-box; min-width: 46px; padding: 0; font: 600 var(--t-md)/1 var(--font-display) }
-/* what each quality level does: the chosen one is read first, the rest stay in reach */
-.about { margin-top: 4px }
-.about div { display: grid; grid-template-columns: 58px 1fr; gap: 10px; padding: 3px 0; font-size: var(--t-xs); line-height: 1.75; color: var(--ink-3) }
-.about dt { white-space: nowrap }
-.about div.is-on { color: var(--ink) }
-.about div.is-on dt { font-weight: 700 }
-
-/* ---------------------------------------------------------------- the room: signs on terminals, notes, restoring the UI */
+/* ---------------------------------------------------------------- the room: signs on terminals */
 #tags { position: absolute; inset: 0; pointer-events: none; overflow: hidden }
-#tags ul { list-style: none; margin: 0; padding: 0 }
-/* A small sign rises from a terminal while the pointer is on it or the keyboard has reached it: its picture, its
-   name, what is on it now, and that it opens; a stem ties it to the terminal. The plate of the sign is the
-   terminal's button for the keyboard (main.js). Signs lie under the slabs of the UI, as the room does; the one
-   the keyboard is on comes over them, so that where the focus is can always be seen. */
-.tag { position: absolute; left: 0; top: 0; z-index: -1; opacity: 0; transition: opacity .2s }
+/* The name of a terminal rises over it while the pointer is on it or the keyboard has reached it, and the cursor closes
+   round its screen. The plate is the terminal's button for the keyboard (main.js). Signs lie under the plates of the UI,
+   as the room does; the one the keyboard is on comes over them, so that where the focus is can always be seen. */
+.tag { position: absolute; left: 0; top: 0; z-index: -1; padding-bottom: 8px; opacity: 0; transition: opacity .1s }
 .tag.is-on, .tag:has(:focus-visible) { opacity: 1 }
 .tag:has(:focus-visible) { z-index: 1 }
-.tag-area { font-size: var(--t-2xs); font-weight: 700; line-height: 1; letter-spacing: var(--ls-caps); color: #3d6ea8 }
-.tag-work { font-size: var(--t-sm); font-weight: 700; line-height: 1.1; color: var(--paper-ink) }
-.tag-in { display: flex; flex-direction: column; align-items: center; transform: translateY(9px); transition: transform .18s var(--ease) }
-.tag:is(.is-on, :has(:focus-visible)) .tag-in { transform: none }
 /* (--shift: stage.js keeps the plate inside the screen) */
-.tag-plate { position: relative; isolation: isolate; --surface: var(--paper); --rim: color-mix(in srgb, var(--paper-ink) 30%, transparent); --round: 12px; display: flex; align-items: center; gap: 9px; padding: 6px 7px 6px 10px; border-radius: var(--round); translate: var(--shift, 0px) 0; text-align: left; white-space: nowrap }
+.tag-plate { position: relative; display: block; min-height: 40px; padding: 0 18px; background: rgb(var(--plate-rgb)); border-color: var(--cursor); border-width: 2px; font-size: 15px; font-weight: 700; line-height: 1; white-space: nowrap; translate: var(--shift, 0px) 0 }
 /* the pointer presses the terminal itself, through its sign; a sign the keyboard has brought up (is-key, set by
    main.js) can be pressed as well */
 .tag.is-key .tag-plate { pointer-events: auto }
-.tag-plate .art { margin: -3px 0 }
-.tag-text { display: flex; flex-direction: column; gap: 3px }
-.tag-go { display: inline-flex; align-items: center; margin-left: 5px; padding: 6px 4px 6px 9px; border-radius: 7px; background: var(--paper-ink); color: var(--paper); font-size: var(--t-2xs); font-weight: 700; line-height: 1 }
-.tag-go .icon { stroke-width: 2 }
-.tag-stem { position: relative; width: 1.5px; height: 16px; background: var(--paper) }
-.tag-stem::after { content: ""; position: absolute; left: -3.25px; bottom: -6px; width: 8px; height: 8px; border-radius: 50%; background: var(--paper) }
-/* Under the keyboard the sign stands higher by what its focus ring takes, so that the ring keeps clear of the
-   terminal; and its stem and dot take the dark edge of the ring, so that the tie to the terminal shows on a bright
-   sky as well. */
-.tag:has(:focus-visible) .tag-stem { height: 22px; outline: 1px solid var(--focus-halo) }
-.tag:has(:focus-visible) .tag-stem::after { outline: 1.5px solid var(--focus-halo) }
+.tag-aim { inset: auto; left: calc(50% + var(--ax, 0px) - 10px); top: calc(100% + var(--ay, 0px) - 10px); width: calc(var(--aw, 0px) + 20px); height: calc(var(--ah, 0px) + 20px); --l: 22px; --w: 4px; filter: drop-shadow(0 0 1.5px rgb(var(--plate-rgb))) drop-shadow(0 0 1px rgb(var(--plate-rgb))); animation: none; transform: scale(1.14); transition: transform .16s var(--ease) }
+.tag:is(.is-on, :has(:focus-visible)) .tag-aim { transform: none }
 /* The signs are there only while the room is on screen with nothing over it. Otherwise they are out of reach of
    the keyboard and of assistive technology too, once they have faded. */
 :root[data-view="sheet"] .tag, :root[data-ui="hidden"] .tag, :root:not([data-space="ready"]) .tag { opacity: 0 }
 :root[data-view="sheet"] #tags, :root[data-ui="hidden"] #tags, :root:not([data-space="ready"]) #tags { visibility: hidden; transition: visibility 0s .2s }
-/* the note about loading: small, in a corner, never in the way of the lobby */
-.space-note { position: absolute; left: 0; bottom: calc(var(--dock-h) + 22px + var(--rise) + env(safe-area-inset-bottom, 0px)); isolation: isolate; --surface: var(--deep); --cut: 14px; box-sizing: border-box; max-width: min(520px, calc(100% - 32px));
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 30px 9px max(16px, env(safe-area-inset-left, 0px)); font-size: var(--t-sm); line-height: 1.5 }
-.note-mark { width: 8px; height: 8px; border: 1px solid var(--accent); box-sizing: border-box }
-:root[data-space="loading"] .note-mark { animation: turn 2.4s var(--ease) infinite }
-@keyframes turn { 0% { transform: rotate(0) } 50% { transform: rotate(90deg); background: var(--accent) } 100% { transform: rotate(180deg) } }
-.note-pct { font: 500 var(--t-xs)/1 var(--font-display); font-variant-numeric: tabular-nums; color: var(--ink-2) }
-.note-pct:empty { display: none }
-.note-action { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 0 11px; border: 1px solid var(--line-strong); font-size: var(--t-xs) }
-.note-action:hover { background: var(--wash) }
-.note-action:active { background: var(--wash-2) }
-:root[data-ui="hidden"] .space-note { display: none }
-.restore { position: fixed; right: max(14px, env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); min-height: 44px; padding: 0 16px; background: var(--deep); border: 1px solid var(--edge); font-size: var(--t-sm); opacity: .62; transition: opacity .2s }
-.restore:hover, .restore:focus-visible { opacity: 1 }
-.noscript { position: fixed; inset: auto 0 0; margin: 0; padding: 14px; background: rgb(34 58 98); text-align: center }
-/* the lobby could not be read (main.js: showBroken): what happened, and the two ways on */
-.broken { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 14px; padding: 24px; overflow: auto; background: rgb(var(--ui-deep)); text-align: center; text-wrap: balance; word-break: auto-phrase }
-.broken h1 { font-size: var(--t-2xl); line-height: 1.4 }
-.broken h1:focus-visible { outline: none; box-shadow: none }
-.broken p { max-width: 34em; color: var(--ink-2) }
-.broken-do { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 8px }
 
-/* ---------------------------------------------------------------- slabs slide out of their edges, and back in */
-.bar, .dock, .topics, .updates { transition: transform .65s var(--ease) }
-.topics { transition-delay: .08s }
-.updates { transition-delay: .14s }
-:root:not([data-ready]) .bar, :root[data-ui="hidden"] .bar { transform: translateY(-110%) }
-/* the dock takes the pictures that stand out of it along */
-:root:not([data-ready]) .dock, :root[data-ui="hidden"] .dock { transform: translateY(calc(100% + var(--rise) + 20px)) }
-:root:not([data-ready]) .topics, :root[data-ui="hidden"] .topics, :root[data-view="sheet"] .topics { transform: translateX(calc(-100% - 56px)) }
-:root:not([data-ready]) .updates, :root[data-ui="hidden"] .updates, :root[data-view="sheet"] .updates { transform: translateX(106%) }
-:root[data-view="sheet"] .topics, :root[data-view="sheet"] .updates { transition-delay: 0s; transition-duration: .45s }
+/* ---------------------------------------------------------------- when something is wrong, and the way back to the UI */
+.space-note { position: absolute; left: calc(var(--m) + var(--safe-l)); bottom: calc(var(--m) + var(--dock-h) + 12px + var(--safe-b)); display: flex; align-items: center; gap: 14px }
+/* (a button without words needs no plate under it) */
+.space-note[data-on]:not(:has(.sr)) { padding: 8px 8px 8px 16px; background: var(--plate); border: 1.5px solid var(--line); border-radius: 10px; box-shadow: var(--drop); font-weight: 700 }
+.space-note .btn { min-height: 40px }
+:root[data-ui="hidden"] .space-note { display: none }
+.restore { position: fixed; right: calc(var(--m) + var(--safe-r)); bottom: calc(var(--m) + var(--safe-b)) }
+.noscript { position: fixed; inset: auto 0 0; margin: 0; padding: 14px; background: #fbfcfe; color: #16233f; text-align: center }
+/* the lobby could not be read (main.js: showBroken): what happened, and the two ways on */
+.broken { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 26px 30px 24px; text-align: center }
+.broken h1 { font-size: 20px; line-height: 1.4 }
+.broken h1:focus-visible { outline: none }
+.broken-do { display: flex; align-items: center; gap: 12px; margin-top: 18px }
+.broken-do .btn { min-height: 48px; margin-bottom: 5px; font-size: 15px }
+
+/* ---------------------------------------------------------------- the plates step aside, and come back */
+.bar, .dock, .topics { transition: transform .24s var(--ease), opacity .16s, visibility 0s }
+:root[data-ui="hidden"] :is(.bar, .dock, .topics), :root[data-view="sheet"] .topics { opacity: 0; visibility: hidden; transition-delay: 0s, 0s, .2s }
+:root[data-ui="hidden"] .bar { transform: translateY(-24px) }
+:root[data-ui="hidden"] .dock { transform: translate(-50%, 24px) }
+:root[data-ui="hidden"] .topics, :root[data-view="sheet"] .topics { transform: translateX(-28px) }
+
+/* a low screen of a desk: the longest page of the settings (the sound) closes up, to be seen whole */
+@media (min-width: 701px) and (min-height: 461px) and (max-height: 820px) {
+  .set { padding-block: 10px 12px }
+  .fld { min-height: 44px }
+  .fld + .fld { margin-top: 3px }
+  .songs li { min-height: 37px }
+}
 
 /* tablets and narrow windows */
 @media (max-width: 980px) {
-  .dock { width: calc(100% - 48px) }
-  .dock-list { padding: 0 30px }
-  .topics { width: 340px }
+  :root { --m: 16px }
+  .dock-list a { width: 96px }
 }
 
-/* ---------------------------------------------------------------- phones: the same slabs, laid out for a thumb */
+/* ---------------------------------------------------------------- phones: the same plates, laid out for a thumb */
 @media (max-width: 700px) {
-  :root { --bar-h: 44px; --rise: 16px; --t-3xl: 24px }
-  .bar { padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px)); gap: 10px }
-  .bar-brand { font-size: var(--t-md); gap: 8px }
-  .bar-sub, .bar-date { display: none }
-  .bar-env { gap: 10px }
-  .bar-sky { padding-left: 10px; font-size: var(--t-sm) }
-  /* the switch of the music is its picture alone, as wide as a finger */
-  .bar-bgm { justify-content: center; width: 44px; margin: 0 -8px; padding: 0 }
-  .bar-bgm::before { inset: 7px 5px }
-  .bar-bgm > span { display: none }
-  .vol { height: 44px }
-  .lobby { bottom: calc(var(--dock-h) + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; padding-bottom: 24px }
-  .topics, .updates { position: relative; top: auto }
-  .topics { left: 0; box-sizing: border-box; width: 100%; padding: 0 max(14px, env(safe-area-inset-right, 0px)) 0 max(14px, env(safe-area-inset-left, 0px)) }
-  .tp-pause, .tp-step { width: 38px }
-  .updates { align-self: flex-end; width: calc(100% - 84px); min-width: 0; max-width: none }
-  .more { margin: -15px 0; padding: 15px 0 }
-  .btn, .close { min-height: 44px }
-  .btn.big { min-height: 50px }
-  .seg span { min-height: 44px }
-  /* the dock spans the screen: a band with no slanted ends */
-  .dock { width: 100%; --cut: 0px }
-  /* each entry is as wide as its name asks, so that the names can be read (six equal shares would leave the longest too little) */
-  .dock-list { display: flex; padding: 0 6px }
-  .dock-list li { flex: 1 1 auto; min-width: 44px }
-  .dock-list a { padding-bottom: 6px; font-size: var(--t-xs); letter-spacing: 0 }
-  .dk-art { --s: 46px }
-  /* the sheet stands free here, closed all round, clear of the title bar and of the picture that stands tallest */
-  .sheet { --shape: soft; left: max(8px, env(safe-area-inset-left, 0px)); right: max(8px, env(safe-area-inset-right, 0px)); width: auto; top: auto; bottom: calc(var(--dock-h) + var(--rise) + 20px + env(safe-area-inset-bottom, 0px)); max-height: calc(100% - var(--bar-h) - var(--dock-h) - var(--rise) - 30px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); --round: 16px; transform: translateY(calc(100% + var(--dock-h) + var(--rise) + 40px)) }
-  .sheet { --inset: 8px; padding-block: 0 var(--inset) }
-  :is(.pick, .tabs, .sheet-body) { margin-right: var(--inset) }
-  :is(.pick, .tabs) { border-radius: 12px 12px 0 0 }
-  .sheet-body { border-radius: 12px }
-  :is(.pick, .tabs) ~ .sheet-body { border-radius: 0 0 12px 12px }
-  .sheet-head h2 .art { width: 34px; height: 34px; margin: -6px -2px -6px -6px }
-  .sheet[data-area="settings"] { min-height: 0 }
-  .sheet-head { padding: 20px 14px 14px 20px }
-  .sheet-head h2 { font-size: var(--t-2xl) }
-  .pick ul { padding: 14px 14px 18px 14px }
-  .pick li { width: clamp(120px, calc((100cqi - 46px) / 2), 152px) }
-  .close-x { width: 46px; min-height: 44px; padding: 0; justify-content: center }
-  .close-x kbd { display: none }
-  .tabs { padding: 7px 14px 0 12px }
-  .tabs button { min-height: 48px }
-  .lv { min-height: 66px }
-  .info summary { min-height: 44px }
-  .sheet-body { padding: 18px 16px 24px 16px }
-  .sheet-foot { padding: 12px 14px calc(12px + env(safe-area-inset-bottom, 0px)) 20px }
-  .work-title { font-size: 26px }
-  .space-note { bottom: auto; top: calc(var(--bar-h) + env(safe-area-inset-top, 0px) + 12px) }
+  :root { --m: 10px; --dock-h: 66px }
+  .bar-brand { padding: 0 14px; font-size: 14px }
+  .topics { top: auto; right: calc(var(--m) + var(--safe-r)); bottom: calc(var(--m) + var(--dock-h) + 10px + var(--safe-b)); width: auto }
+  .tp-bar { height: 44px; margin-bottom: -4px }
+  .tp-dots button { width: 52px; height: 44px }
+  .tp-pause { width: 48px; height: 44px }
+  .dock { left: calc(var(--m) + var(--safe-l)); right: calc(var(--m) + var(--safe-r)); transform: none; padding: 5px }
+  :root[data-ui="hidden"] .dock { transform: translateY(24px) }
+  .dock-list { gap: 2px }
+  .dock-list li { flex: 1 1 auto }
+  .dock-list a { width: 100%; min-width: 44px; padding: 0 3px; box-sizing: border-box; font-size: 11.5px }
+  .dock-list a > .icon { width: 24px; height: 24px }
+  .dock-list a::before { --l: 7px !important }
+  .dock-list .out a { gap: 3px; padding: 0 5px; font-size: 12px }
+  .dock-list .out a > .icon { width: 10px; height: 10px }
+  .dock-list li:not(.out) + .out { margin-left: 1px; padding-left: 3px }
+  .sheet { left: calc(var(--m) + var(--safe-l)); top: auto; bottom: calc(var(--m) + var(--dock-h) + 10px + var(--safe-b)); width: auto; max-height: calc(100% - 2 * var(--m) - var(--top-h) - var(--dock-h) - 20px - var(--safe-t) - var(--safe-b)); transform: translateY(24px) }
+  .sheet-head { padding-left: 18px }
+  .close { width: 46px; height: 44px }
+  .close:first-child { margin-left: -9px }
+  .sheet-body { padding: 16px 18px }
+  .sheet-foot { padding: 0 18px 16px }
+  .pick { margin: 12px 18px 0 }
+  .tabs { padding: 5px 18px }
+  .tabs button, .pick a, .seg span { min-height: 44px }
+  .takes span { width: 48px }
+  .songs li { min-height: 48px }
+  /* one height for every tab: the panel stands on the dock, and the tabs would jump under the finger */
+  .sheet[data-area="settings"] { height: 438px }
+  .fld-now .btn, .fld .btn { min-height: 44px }
+  .fld .seg:not(.takes) span { padding: 0 6px; min-width: 44px }
 }
-@media (hover: none) { .close-x { width: 46px; min-height: 44px; padding: 0; justify-content: center } .close-x kbd { display: none } }
-/* the window's picture says the hour itself: on a phone its name gives way to the name of the place */
-@media (max-width: 399px) { .bar-phase { display: none } }
-@media (max-width: 379px) { .dock-list { padding: 0 3px } .dock-list a { font-size: var(--t-2xs); letter-spacing: -.02em } .tabs button { padding: 0 2px; letter-spacing: 0 } }
-/* on the narrowest phones the bar closes up, so that the name still stands whole beside the switch of the music */
-@media (max-width: 359px) {
-  .bar { gap: 6px; padding-left: max(10px, env(safe-area-inset-left, 0px)); padding-right: max(10px, env(safe-area-inset-right, 0px)) }
-  .bar-brand { gap: 6px; font-size: var(--t-sm) }
-  .bar-env { gap: 6px }
-  .bar-sky { padding-left: 0; border-left: 0 }
-  .bar-bgm { margin: 0 -8px 0 -6px }
-  /* the short tab is still as wide as a finger */
-  .tabs button { min-width: 44px }
-}
-/* on a phone the entries stand shoulder to shoulder: the arrow of a link that leaves the site is smaller, and the name
-   moves aside by half of it, so that name and arrow sit in the middle of their entry together */
-@media (max-width: 700px) {
-  .dock-list a[data-out] > span[data-label] { translate: -5px 0 }
-  /* the two long names stand next to each other: they take their air from the short ones */
-  .dock-list :is(#dock-youtube, #dock-profile) { padding-inline: 5px }
-  .dock-list a[data-out] > span[data-label] > .icon { width: 9px; height: 9px; margin: -4px 0 0 1px; stroke-width: 3 }
-}
-/* laptops: less air round the row of pictures, so that more of the text is in view */
-@media (min-width: 701px) and (max-height: 820px) { .sheet-head { padding-bottom: 10px } .pick ul { padding-top: 12px; padding-bottom: 16px } .pick li { width: clamp(120px, calc((100cqi - 68px) / 2), 150px) } }
-/* On a phone the picture behind can be anything at the height of the headings: a bright cloud, a dark sea, glitter. So
-   nothing is written on it: the heading of the topics is a tab on their banner, their controls close it below, and
-   the heading of the update closes its slab above, all on the tone of the small labels. */
-@media (max-width: 700px), (max-height: 460px) and (orientation: landscape) {
-  .topics, .updates { --on-room: var(--ink); gap: 0 }
-  .topics > .eyebrow { padding: 10px 20px 9px 14px; background: var(--deep); clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%); font-size: var(--t-lg) }
-  .tp-view { --cut: 0px }
-  .tp-bar { height: 40px; margin-top: 0; padding: 0 8px 0 14px; background: var(--deep); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%) }
-  .tp-dots button, .tp-pause, .tp-step { height: 40px }
-  .upd-head { padding-block: 10px; background: var(--deep); clip-path: polygon(14px 0, 100% 0, 100% 100%, 0 100%, 0 14px) }
-  .upd-head .eyebrow { font-size: var(--t-lg) }
-  .upd-slab { --cut: 0px }
+@media (max-width: 379px) {
+  :root { --m: 6px }
+  .bar-brand { font-size: 13.5px }
+  .dock { padding: 4px 1px }
+  .dock-list { gap: 0 }
+  .dock-list a { padding: 0 1px; font-size: 10.5px; letter-spacing: -.04em }
+  .dock-list .out a { padding: 0 1px; gap: 0; font-size: 11px }
+  .dock-list .out:last-child a { padding-right: 4px; letter-spacing: -.05em }
+  .dock-list li:not(.out) + .out { margin-left: 0; padding-left: 0 }
+  .sheet-body, .sheet-foot { padding-inline: 14px }
+  .pick { margin-inline: 14px }
+  .tabs { padding-inline: 14px }
+  .fld { gap: 8px }
+  .fld .seg span { font-size: 12.5px }
+  /* five choices want the whole width: the name of the setting stands over them */
+  .fld:has(> .seg > label:nth-child(5)) { flex-direction: column; align-items: stretch; gap: 4px; margin-top: 14px }
+  /* (the longest name fills its key: shorter corners stay clear of the letters) */
+  .dock-list a[aria-current]::before { --l: 6px }
+  .mix { gap: 8px }
 }
 /* A phone on its side: wide, and too low to stack anything (main.js: `low`). The dock closes up to one line, with each
-   name beside its picture. A sheet stands free and lies in two columns: on the left what it is, which one and the way
-   in, on the right what is read, over the whole height. The works are chosen by name. The topics stay, with their
-   controls on a slab of their own; the update is left to its page. */
-@media (max-height: 460px) and (orientation: landscape) {
-  :root { --bar-h: 38px; --dock-h: 46px; --rise: 0px }
-  .dock { width: 100%; --cut: 0px }
-  .dock-list { padding: 0 max(8px, env(safe-area-inset-right, 0px)) 0 max(8px, env(safe-area-inset-left, 0px)) }
-  .dock-list a { flex-direction: row; justify-content: center; gap: 5px; padding-bottom: 0; font-size: var(--t-xs); letter-spacing: 0 }
-  .dock-list a::before { inset: 0 }
-  .dk-art { --s: 30px; margin: 0 }
-  .dock-list a[aria-current] .dk-art, .dock-list a:hover .dk-art { transform: none }
-  .updates { display: none }
-  .lobby { display: block; padding: 0 }
-  .topics { position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); top: 12px; width: min(44vw, 380px); padding: 0 }
-  .sheet { --shape: soft; --round: 14px; --inset: 8px; display: grid; grid-template: auto minmax(0, 1fr) auto / clamp(180px, 31%, 220px) minmax(0, 1fr); left: auto; right: max(8px, env(safe-area-inset-right, 0px)); width: min(660px, calc(100% - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
-    top: calc(var(--bar-h) + env(safe-area-inset-top, 0px) + 8px); bottom: calc(var(--dock-h) + env(safe-area-inset-bottom, 0px) + 8px); max-height: none; padding-block: 0; transform: translateX(calc(100% + 20px)) }
-  .sheet[data-area="settings"] { min-height: 0 }
-  .sheet-head { grid-area: 1 / 1; gap: 6px; padding: 6px 4px 6px 14px }
-  .sheet-head h2 { gap: 7px; font-size: var(--t-xl); letter-spacing: var(--ls-ui) }
-  .sheet-head h2 .art { width: 30px; height: 30px; margin: 0 0 0 -5px }
-  /* (the way back from a page under another one: its mark alone, as the closing of the others) */
-  .sheet-head .close:not(.close-x) { min-height: 44px; padding: 0 10px; border-color: transparent }
-  .sheet-body, :is(.pick, .tabs) ~ .sheet-body { grid-area: 1 / 2 / -1 / 3; margin: var(--inset) var(--inset) var(--inset) 0; border-radius: 10px; padding: 14px 16px 18px }
-  .sheet-foot { grid-area: 3 / 1; flex-direction: column; align-items: stretch; gap: 8px; padding: 8px 12px 10px }
-  .sheet-foot .btn { flex: none; min-height: 40px }
-  .sheet-foot .btn.go { min-height: 46px; padding: 0 14px 0 18px }
-  .go-label { font-size: var(--t-lg) }
-  .pick { grid-area: 2 / 1; margin: 0; background: none; border-radius: 0; overflow: hidden auto; scroll-snap-type: none }
-  .pick ul { flex-direction: column; gap: 2px; width: auto; min-width: 0; padding: 2px 10px }
-  .pick li { width: auto; max-width: none }
-  .pick a { display: flex; align-items: center; min-height: 40px; padding: 0 12px }
-  .pick a:hover { transform: none; background: var(--wash) }
-  /* (not the ivory of the button that opens the work, which stands right under it) */
-  .pick a[aria-current], .pick a[aria-current]:hover { outline: 1.5px solid var(--paper); outline-offset: -1.5px; background: var(--wash-2); color: var(--ink) }
-  .pick a[aria-current]::after, .pick .pk-thumb, .pick .pk-meta { display: none }
-  .pick a:focus-visible, .pick a[aria-current]:focus-visible { outline: 2px solid var(--focus); outline-offset: -4px; box-shadow: inset 0 0 0 2px var(--focus-halo), inset 0 0 0 6px var(--focus-halo) }
-  .pick .pk-text { min-width: 0; padding: 0 }
-  .tabs { grid-area: 2 / 1; flex-direction: column; gap: 2px; margin: 0; padding: 2px 10px; overflow: hidden auto; background: none; border-radius: 0 }
-  .tabs button { flex: none; min-height: 42px; padding: 0 12px; border-radius: 9px; text-align: left }
-  .work-title { font-size: 24px }
-  .work-lead { margin-top: 10px; line-height: 1.75 }
-  /* the words first: a picture of the work comes under them. (The list beside them has names only, so the state and the
-     picture stand here also where there are several works, and where the room is on: the sheet covers its terminal.) */
-  .work-visual { order: 1; margin: 14px 0 0 }
-  .sheet .sheet-body .work-visual.work-visual { display: block }
-  .pick ~ .sheet-body .work-state.work-state { display: flex; margin-top: 4px }
+   name beside its picture. The panel lies in two columns: on the left what it is, which one and the way in, on the right
+   what is read, over the whole height. */
+@media (max-height: 460px) and (min-width: 501px) and (orientation: landscape) {
+  :root { --m: 8px; --top-h: 44px; --dock-h: 54px }
+  .topics { left: calc(var(--m) + var(--safe-l)); right: auto; top: calc(var(--m) + var(--top-h) + 8px + var(--safe-t)); bottom: auto; width: min(44vw, 360px, calc((100vh - 194px) * 2.3)) }
+  .tp-bar { height: 44px; margin-bottom: -4px }
+  .tp-dots button { width: 48px; height: 44px }
+  .tp-pause { width: 48px; height: 44px }
+  .dock { left: 50%; right: auto; transform: translateX(-50%); max-width: calc(100% - 2 * var(--m) - var(--safe-l) - var(--safe-r)); padding: 4px }
+  .dock-list { gap: 4px }
+  .dock-list a { flex-direction: row; gap: 7px; width: auto; min-width: 44px; padding: 0 14px; font-size: 13px }
+  .dock-list a > .icon { width: 22px; height: 22px }
+  .dock-list .out a { padding: 0 12px }
+  .dock-list .out a > .icon { width: 11px; height: 11px }
+  /* two columns: on the left what the page shows, on the right its name, the way out and what can be done */
+  .sheet { --side: clamp(206px, 40%, 228px); display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) var(--side); left: auto; right: calc(var(--m) + var(--safe-r)); top: calc(var(--m) + var(--top-h) + 8px + var(--safe-t)); bottom: calc(var(--m) + var(--dock-h) + 8px + var(--safe-b)); width: min(600px, calc(100% - 2 * var(--m) - var(--safe-l) - var(--safe-r))); height: auto !important; max-height: none; transform: translateX(24px) }
+  .sheet-head { grid-area: 1 / 2; height: 52px; padding: 0 6px 0 16px }
+  .close { width: 46px; height: 44px }
+  .close:first-child { margin-left: -8px }
+  .sheet-body { grid-area: 1 / 1 / -1 / 2; padding: 14px 16px; border-right: 1.5px solid var(--line) }
+  .sheet-foot { grid-area: 3 / 2; gap: 8px; padding: 8px 10px 8px 12px }
+  .sheet-foot .btn { min-height: 48px; padding: 0 11px }
+  .sheet-foot .more { flex: none }
+  /* a work with its picture: the picture fills the left, and the words stand over the keys */
+  .sheet:has(.work-visual) .sheet-body { display: contents }
+  .work:has(.work-visual) { grid-area: 2 / 2; align-self: start; padding: 10px 12px 0 16px }
+  .work-visual { position: absolute; left: 0; top: 0; width: calc(100% - var(--side)); height: 100%; aspect-ratio: auto; margin: 0; border-radius: 8px 0 0 8px }
+  .work-title { font-size: 20px }
+  .work-lead { font-size: 14px }
+  /* works chosen by name: the names stand over the line about the chosen one, and the panel is no higher than that */
+  .sheet:has(> .pick) { grid-template-rows: auto auto; bottom: auto; width: min(560px, calc(100% - 2 * var(--m) - var(--safe-l) - var(--safe-r))) }
+  .sheet:has(> .pick) .sheet-foot { grid-area: 2 / 2 }
+  .pick { grid-area: 1 / 1; z-index: 1; margin: 8px 12px 0 }
+  .pick a { min-height: 44px }
+  .pick ~ .sheet-body { padding-top: 76px }
+  /* what is only a name and a way on, or a list, needs no second column */
+  .sheet:is([data-area="x"], [data-area="youtube"], [data-area="profile"], [data-area="updates"], :has(.empty)) { display: flex; width: 320px }
+  .sheet:is([data-area="x"], [data-area="youtube"], [data-area="profile"], :has(.empty)) { bottom: auto; max-height: calc(100% - 2 * var(--m) - var(--top-h) - var(--dock-h) - 16px - var(--safe-t) - var(--safe-b)) }
+  .sheet:is([data-area="x"], [data-area="youtube"], [data-area="profile"], :has(.empty)) .sheet-body { padding-block: 8px 10px; border: 0 }
+  .sheet[data-area="updates"] { width: min(460px, calc(100% - 2 * var(--m) - var(--safe-l) - var(--safe-r))) }
+  .sheet[data-area="updates"] .sheet-body { border: 0 }
+  .sheet-foot:has(.go:only-child) { padding-inline: 16px }
+  .sheet[data-area="profile"] { width: 440px }
+  .rows { display: flex; gap: 4px; margin-top: 4px }
+  .rows li { flex: 1; border: 0 !important }
+  .rows a { justify-content: flex-start; gap: 7px }   /* (side by side, an arrow stays with its own word) */
+  .tabs { grid-area: 2 / 2; align-self: start; flex-direction: column; min-width: 0; max-height: 100%; padding: 6px 12px 0 14px; border: 0; overflow: hidden auto }
+  .tabs button { flex: none; min-height: 44px; padding: 0 14px; justify-content: flex-start }
+  .seg span, .fld .btn, .fld-now .btn { min-height: 44px }
+  .set { padding-block: 8px }
+  .space-note { bottom: calc(var(--m) + var(--dock-h) + 8px + var(--safe-b)) }
 }
-/* the smallest of them: every work and both buttons still stand in the left column at once */
-@media (max-height: 340px) and (orientation: landscape) {
-  .sheet-head { padding-block: 2px }
-  .pick a { min-height: 34px }
-  .tabs button { min-height: 36px }
-  .sheet-foot { gap: 6px; padding-bottom: 8px }
-  .sheet-foot .btn { min-height: 34px }
-  .sheet-foot .btn.go { min-height: 40px }
+@media (max-height: 460px) and (min-width: 501px) and (max-width: 700px) and (orientation: landscape) {
+  .dock-list { gap: 1px }
+  .dock-list a { gap: 4px; padding: 0 7px; font-size: 12px }
+  .dock-list a > .icon { width: 19px; height: 19px }
+  .dock-list .out a { padding: 0 7px }
 }
-@media (max-width: 700px) and (max-height: 460px) and (orientation: landscape) { .dock-list a { gap: 3px; font-size: var(--t-2xs) } .dk-art { --s: 24px } }
+
+@media (max-height: 460px) and (min-width: 701px) and (orientation: landscape) {
+  :root[data-space="ready"][data-mode="room"] .sheet:has(.work-visual) { display: flex; bottom: auto; width: 320px }
+  :root[data-space="ready"][data-mode="room"] .sheet:has(.work-visual) .work { align-self: auto; padding: 0 16px 6px }
+}
+/* a small window, or a page zoomed far in: the whole panel scrolls, under a title that stays */
+@media (max-height: 460px) and (max-width: 500px) {
+  .topics { display: none }
+  .sheet { display: block; height: auto !important; max-height: calc(100% - 2 * var(--m) - var(--dock-h) - 8px); overflow: auto; overscroll-behavior: contain }
+  .sheet-head { position: sticky; top: 0; z-index: 2; background: rgb(var(--plate-rgb)); border-radius: 8px 8px 0 0 }
+  .sheet .sheet-body { overflow: visible; mask-image: none }
+}
+/* where the panel takes the place of the note, the note waits until the panel is closed */
+@media (max-width: 700px), (max-height: 460px) { :root[data-view="sheet"] .space-note { visibility: hidden } }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important } }
 :root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before, :root[data-motion="reduce"] *::after { transition: none !important; animation: none !important }
 /* photographing a still (scripts/render-stills.mjs): the room alone */
-:root[data-shoot] .ui, :root[data-shoot] .restore, :root[data-shoot] #tags, :root[data-shoot] .backdrop { display: none }
-
-/* ---- profile: a caption beside an exhibit (the mark, who, a sentence), then where to go next as plain rows */
-.who-mark { display: block; width: 34px; height: 34px; color: var(--accent) }
-.who-mark svg { width: 100%; height: 100% }
-.who-cap { margin-top: 14px; font-size: var(--t-xs); letter-spacing: var(--ls-head) }
-.who-name { margin-top: 2px; font: 600 24px/1.3 var(--font-display); letter-spacing: 0 }
-.who-text { margin-top: 10px; font-size: var(--t-lg); line-height: 1.9; text-wrap: pretty }
-.rows { list-style: none; margin: 20px 0 0 -2px; padding: 0 }
-.rows a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding-right: 10px; font-weight: 500; text-decoration: none; transition: transform .14s var(--ease), color .15s }
-.rows a .icon { color: var(--ink-2); transition: color .15s }
-.rows a:hover { transform: translateX(3px); color: var(--paper) }
-.rows a:hover .icon { color: var(--paper) }
-
-/* short lines break between phrases where the browser can tell them apart, and no line is left with a word or two */
-.work-lead, .work-note, .who-text, .hint { word-break: auto-phrase }
-.upd-list span, .upd-latest span { word-break: auto-phrase; text-wrap: balance }
-
-/* ---------------------------------------------------------------- the way in (intro.js, intro/system.js)
-   A dark veil over the lobby, in the blue of the lobby's own slabs (darker at night), on which a system starts:
-   a line on the horizon, a ring, the name, the hour and the six entries. The ring opens onto the room, grows
-   into the whole screen, and everything that was shown goes to its place in the lobby. No blur, no glow, no
-   shadow: lines, flat shapes and the light of the room itself. */
-#intro { position: fixed; inset: 0; z-index: 60; overflow: hidden; --in-veil: #152844; --in-ink: #e9f5fc; --in-line: #8bb9d8; --in-dim: #35527c; background: var(--in-veil); color: var(--in-ink); font-family: var(--font-display); line-height: 1; user-select: none; -webkit-user-select: none }
-:root[data-phase="night"] #intro { --in-veil: #050b18; --in-dim: #2a4668 }
-/* once the veil with the porthole is in place the plain cover under it goes */
-#intro[data-on] { background: none }
-#intro i { display: inline-block; font-style: normal }
-#intro svg { display: block; overflow: visible }
-#intro img { display: block }
-/* the veil: a ring so wide that it covers the screen, the porthole being its hole. It opens by growing, which is a
-   transform and so keeps going while the page is busy (a mask that changes would not) */
-.in-veil { position: absolute; left: calc(var(--in-cx) - var(--in-far)); top: calc(var(--in-cy) - var(--in-far)); width: calc(var(--in-far) * 2); height: calc(var(--in-far) * 2); box-sizing: border-box; border: calc(var(--in-far) - var(--in-r)) solid var(--in-veil); border-radius: 50% }
-/* the lids that keep the porthole shut until there is something to see */
-.in-lid { position: absolute; left: calc(var(--in-cx) - var(--in-r) - 1px); top: calc(var(--in-cy) - var(--in-r) - 1px); width: calc(var(--in-r) * 2 + 2px); height: calc(var(--in-r) * 2 + 2px); border-radius: 50%; overflow: hidden }
-.in-lid b { position: absolute; left: 0; right: 0; height: calc(50% + .5px); background: var(--in-veil) }
-.in-lid b:first-child { top: 0 }
-.in-lid b:last-child { bottom: 0 }
-.in-horizon { position: absolute; left: 0; right: 0; top: var(--in-cy); height: 1px; background: var(--in-line) }
-.in-fig { position: absolute; inset: 0 }
-.in-fig > * { fill: none; vector-effect: non-scaling-stroke }
-.in-ring { fill: none; stroke: var(--in-ink); stroke-width: 1.5; vector-effect: non-scaling-stroke; transform-box: fill-box; transform-origin: center }
-.in-ghost { stroke: var(--in-dim); stroke-width: 1; stroke-dasharray: 1 }
-/* shown only while the room is being waited for: a short arc going round the ring */
-.in-wait { stroke: var(--in-line); stroke-width: 3; stroke-dasharray: .08 .92; opacity: 0 }
-.is-waiting .in-wait { opacity: 1; animation: in-wait 1.2s linear infinite }
-@keyframes in-wait { to { stroke-dashoffset: -1 } }
-/* a box that is uncovered by moving it over its one child (kit.js wipe) */
-.in-first { position: absolute }
-.in-wipe { overflow: hidden }
-.in-wipe > * { display: block; width: 100%; height: 100% }
-/* the name and the hour stand on the line, on either side of the ring */
-.in-fly { display: block }
-.in-rise { display: block; overflow: hidden }
-.in-left, .in-right { position: absolute; bottom: calc(100% - var(--in-cy) + 2px); display: flex; align-items: flex-end; gap: 12px; white-space: nowrap }
-.in-left { right: calc(100% - var(--in-cx) + var(--in-r) + clamp(28px, 4vw, 72px)) }
-.in-right { left: calc(var(--in-cx) + var(--in-r) + clamp(28px, 4vw, 72px)) }
-.in-name, .in-time { font: 600 clamp(20px, 2.15vw, 31px)/1.2 var(--font-display); letter-spacing: var(--ls-ui) }
-.in-time { font-weight: 500; letter-spacing: var(--ls-fig); font-variant-numeric: tabular-nums }
-/* the mark stands level with the capitals of the name, as it does in the title bar; its box is the drawing alone, so that it lands on the bar's mark exactly */
-.in-at-mark { align-self: center }
-.in-mark { display: block; width: 21px; height: 27px }
-.in-mark svg { width: 100%; height: 100%; fill: currentColor }
-.in-sub { position: absolute; top: calc(100% + 14px); font: 400 var(--t-xs)/1 var(--font-display); letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--in-line) }
-.in-left .in-sub { left: 33px }
-.in-sub > span { display: block }
-.in-right .in-sub { left: 0; font: 500 var(--t-sm)/1 var(--font-body); letter-spacing: var(--ls-ui) }
-.in-right .in-sub > span { display: flex; align-items: center; gap: 9px }
-.in-right .in-sub i { width: 1px; height: 11px; background: var(--in-line); opacity: .6 }
-/* where the name does not fit beside the ring (a phone, a narrow window) it stands under it */
-.is-stacked .in-left { left: 0; right: 0; bottom: auto; top: calc(var(--in-cy) + var(--in-r) + 30px); justify-content: center; align-items: center; gap: 10px }
-.is-stacked .in-left .in-sub { left: 0; right: 0; top: calc(100% + 12px); text-align: center }
-.in-icons { position: absolute; inset: 0 }
-.in-icons img { position: absolute }
-.in-hint { position: absolute; left: 0; right: 0; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); margin: 0; text-align: center; font: 400 var(--t-md)/1 var(--font-body); letter-spacing: var(--ls-head); color: var(--in-line) }
-.in-hint span { display: block }
-/* the title bar and the dock come in under what the intro carries onto them (kit.js frameIn); the cards follow
-   once the name has landed */
-:root[data-intro] :is(.bar, .dock) { transition: none }
-:root[data-intro="full"] .topics { transition-delay: .5s }
-:root[data-intro="full"] .updates { transition-delay: .58s }
-:root[data-intro="short"] .topics { transition-delay: .24s }
-:root[data-intro="short"] .updates { transition-delay: .32s }
-/* where the parts of the UI will stand is read with their entrance undone for a moment (kit.js uiRects) */
-:root[data-intro-measure] :is(.bar, .dock, .topics, .updates) { transform: none !important; transition: none !important }
-/* the note about loading waits until the veil is gone */
-:root[data-intro] .space-note { visibility: hidden }
+:root[data-shoot] :is(.ui, .restore, .backdrop) { display: none }

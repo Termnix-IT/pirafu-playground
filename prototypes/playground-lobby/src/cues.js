@@ -1,4 +1,4 @@
-// The moments of the lobby that a sound may answer: what the visitor has just done, and what the way in is showing.
+// The moments of the lobby that a sound may answer: what the visitor has just done.
 // The lobby only says what happened, at the point where it is settled (a page is shown, a setting is kept), not where
 // a key or a button was pressed: the keyboard, the pointer and Back then say the same thing once. Whoever makes
 // the sound listens here (main.js hands the cues to sfx.js).
@@ -10,8 +10,6 @@
 //   change           a setting is changed        on off  a switch is turned
 //   tick             a tab of the settings, or the topics turned by hand
 //   hover  camera    the pointer of a mouse comes over an entry of the dock; the camera sets off
-//   boot-power  boot-ring  boot-name  boot-icons  boot-open  boot-expand  boot-land  boot-skip
-//                    the way in (intro/system.js says when each comes)
 //   step             a foot of the resident comes down on the floor of the room (stage.js says how far away and to
 //                    which side; footsteps.js makes it heard)
 //   bgm  sky         not moments but news: the state of the music and its track; the hour and the view outside
