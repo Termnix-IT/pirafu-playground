@@ -111,6 +111,39 @@ test('メニューは選択中の項目だけを示し、切り替えても文�
   await expect(page.getByRole('heading', { name: '更新履歴' })).toBeVisible()
 })
 
+test('更新履歴のURLを直接開くと、見出しがヘッダーに隠れずに見える', async ({ page }) => {
+  const heading = page.getByRole('heading', { name: '更新履歴' })
+  const clearOfHeader = () => heading.evaluate((element) => {
+    const { top } = element.getBoundingClientRect()
+    return top >= document.querySelector('.site-header')!.getBoundingClientRect().bottom && top < window.innerHeight / 2
+  })
+  await page.goto('/about#changelog')
+  await expect(heading).toBeFocused()
+  await expect.poll(clearOfHeader).toBe(true)
+  await page.reload()
+  await expect(heading).toBeFocused()
+  await expect.poll(clearOfHeader).toBe(true)
+  await page.goto('/')
+  await page.getByRole('link', { name: 'すべて見る' }).click()
+  await expect(heading).toBeFocused()
+  await expect.poll(clearOfHeader).toBe(true)
+})
+
+test('幅320pxでもヘッダーのメニューが1行に収まる', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.goto('/')
+  await page.evaluate(() => document.fonts.ready)
+  const items = page.getByRole('navigation', { name: 'メインナビゲーション' }).getByRole('link')
+  const lines = await items.evaluateAll((links) => links.map((link) => {
+    const text = document.createRange()
+    text.selectNodeContents(link.querySelector('.nav-label')!)
+    return { rows: new Set([...text.getClientRects()].map((line) => Math.round(line.top))).size, height: link.getBoundingClientRect().height }
+  }))
+  expect(lines).toHaveLength(3)
+  for (const { rows, height } of lines) { expect(rows).toBe(1); expect(height).toBeGreaterThanOrEqual(44) }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+})
+
 test('テーマは未選択ならOSの設定に従い、切り替えた選択は再読み込み後も保たれる', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.goto('/')

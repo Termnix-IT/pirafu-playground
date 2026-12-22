@@ -461,9 +461,16 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
   // ---------------------------------------------------------------- losing the graphics context
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; contexts += 1; shown = false; report() })
   canvas.addEventListener('webglcontextrestored', () => {
-    // three.js rebuilds its own state; the programs are compiled again before drawing resumes
+    // three.js rebuilds its own state and sends the textures again. What was drawn on the graphics card itself is
+    // gone, though, and is made anew here before drawing resumes: the light of the sky (without it the room is
+    // almost black) and the shadows; then the programs are compiled again. The reflection of the floor is drawn
+    // anew with every frame. The first frames after it say nothing of how the machine draws.
     lost = false
-    warm().then(() => wake())
+    held = true
+    pace.reset()
+    room?.forceEnv()
+    renderer.shadowMap.needsUpdate = true
+    warm().then(() => { renderer.shadowMap.needsUpdate = true; wake(); judge() })
     report()
   })
 

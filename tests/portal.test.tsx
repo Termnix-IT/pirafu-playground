@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { App } from '../src/app/App'
+import { ErrorBoundary } from '../src/app/ErrorBoundary'
 import type { Catalog, CatalogProject } from '../src/features/catalog/types'
 
 const base: CatalogProject = {
@@ -14,6 +15,9 @@ function open(path = '/', project: CatalogProject = base) {
   const catalog: Catalog = { schemaVersion: 1, categories: [{ id: 'apps', label: 'Webアプリ' }], projects: [project] }
   return render(<MemoryRouter initialEntries={[path]}><App catalog={catalog} /></MemoryRouter>)
 }
+
+// jsdom has no layout, so it has no scrolling either.
+beforeAll(() => { Element.prototype.scrollIntoView = vi.fn() })
 
 describe('Portal user flows', () => {
   it('restores a bookmarked category and counts the matching works', () => {
@@ -127,6 +131,35 @@ describe('Portal user flows', () => {
     open('/about')
     expect(screen.getByRole('heading', { level: 2, name: '更新履歴' })).toBeVisible()
     expect(screen.getByRole('link', { name: 'このサイトについて', current: 'page' })).toBeVisible()
+  })
+  it('treats an address with a trailing slash as the same page', () => {
+    const view = open('/about/')
+    expect(document.title).toBe('このサイトについて | Pirafu2411 Playground')
+    expect(screen.getByRole('link', { name: 'このサイトについて', current: 'page' })).toBeVisible()
+    view.unmount()
+    open('/projects/demo/')
+    expect(document.title).toBe('ノート | Pirafu2411 Playground')
+  })
+  it('moves focus to the section named in the address, also on the first load', () => {
+    const view = open('/about#changelog')
+    expect(screen.getByRole('heading', { level: 2, name: '更新履歴' })).toHaveFocus()
+    view.unmount()
+    open('/?category=apps#works')
+    expect(screen.getByRole('heading', { level: 2, name: 'すべての作品' })).toHaveFocus()
+  })
+  it('shows the page as usual when the hash is malformed', () => {
+    open('/about#%E0%A4%A')
+    expect(screen.getByRole('heading', { level: 1, name: 'このサイトについて' })).toBeVisible()
+  })
+  it('offers the way back to the works when a page fails to draw', () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const Broken = () => { throw new Error('broken') }
+    const view = render(<ErrorBoundary resetKey="/a"><Broken /></ErrorBoundary>)
+    expect(screen.getByRole('alert')).toHaveTextContent('ページを表示できませんでした')
+    expect(screen.getByRole('link', { name: '作品一覧へ' })).toHaveAttribute('href', '/')
+    view.rerender(<ErrorBoundary resetKey="/b"><p>次のページ</p></ErrorBoundary>)
+    expect(screen.getByText('次のページ')).toBeVisible()
+    quiet.mockRestore()
   })
   it('uses Not Found for missing projects and preserves text instead of rendering HTML', () => {
     const view = open('/projects/missing')

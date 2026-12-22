@@ -1,5 +1,4 @@
-import { useEffect, useRef } from 'react'
-import { Link, useLocation, useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { ProjectList } from '../components/ProjectList'
 import { changelog, changelogText } from '../data/changelog'
 import { readFilters, selectProjects, writeFilters } from '../features/catalog/selectors'
@@ -14,11 +13,9 @@ const toSearch = (filters: CatalogFilters) => {
 
 export function CatalogPage({ catalog }: { catalog: Catalog }) {
   const [params] = useSearchParams()
-  const location = useLocation()
   const filters = readFilters(params)
   const projects = selectProjects(catalog.projects, filters)
   const listed = selectProjects(catalog.projects, noFilters)
-  const worksRef = useRef<HTMLElement>(null)
 
   // The page offers the category chips only. A search word or a development status can still arrive in the URL
   // (an old bookmark, a hand-written link); the note under the chips says so and offers the way out.
@@ -29,17 +26,13 @@ export function CatalogPage({ catalog }: { catalog: Catalog }) {
     .map((category) => ({ ...category, count: listed.filter((project) => project.category === category.id).length }))
     .filter((category) => category.count > 0 || category.id === filters.category)
 
-  useEffect(() => {
-    if (location.hash === '#works') worksRef.current?.scrollIntoView({ block: 'start' })
-  }, [location.key, location.hash])
-
   return <div className="container home">
     <section className="intro" aria-labelledby="home-title">
       <h1 id="home-title" tabIndex={-1}>作ったゲームとツール</h1>
       <p>Pirafu2411が個人で作ったものを置いています。ブラウザでそのまま開けるものもあります。</p>
     </section>
 
-    <section id="works" ref={worksRef} className="works" aria-labelledby="works-title">
+    <section id="works" className="works" aria-labelledby="works-title">
       <h2 id="works-title" className="visually-hidden">すべての作品</h2>
       <nav aria-label="カテゴリー" className="category-nav">
         <ul>
