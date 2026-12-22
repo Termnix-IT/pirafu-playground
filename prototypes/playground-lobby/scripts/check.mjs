@@ -2,7 +2,7 @@
 // carousel, routes, keyboard, settings, the music and the seam of its loops, the still-image mode, the terminals of
 // the 3D room (by pointer and by keyboard), the resident of the room, her two settings and what becomes of the lobby
 // when she cannot be fetched, and what a phone downloads.
-// Start the dev server first (npm run dev), then:  node scripts/check.mjs [--url http://127.0.0.1:5175/] [--only pc|tablet|context|phone|intro]
+// Start the dev server first (npm run dev), then:  node scripts/check.mjs [--url http://127.0.0.1:5175/] [--only pc|tablet|context|phone|first]
 // Exits with 1 if any check fails. Do not edit sources while it runs.
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -38,11 +38,29 @@ const hash = (page) => page.evaluate(() => location.hash)
 const topicIndex = (page) => page.evaluate(() => [...document.querySelectorAll('.tp-slide')].findIndex((s) => s.classList.contains('is-on')))
 // The settings are spread over tabs: the tab that holds a control is opened before the control is used.
 const openTabOf = (page, selector) => page.evaluate((sel) => { const panel = document.querySelector(sel).closest('[role="tabpanel"]'); if (panel?.hidden) document.getElementById(panel.getAttribute('aria-labelledby')).click() }, selector)
-const choose = async (page, name, value) => { const sel = `input[name="${name}"][value="${value}"]`; await openTabOf(page, sel); await page.locator(sel).check({ force: true }) }
+// A choice of a few is a row of radio buttons; one of two is a switch.
+const choose = async (page, name, value) => {
+  const flip = page.locator(`input[name="${name}"][role="switch"]`)
+  if (await flip.count()) { await openTabOf(page, `input[name="${name}"]`); await flip.setChecked(value === 'on', { force: true }); return }
+  const sel = `input[name="${name}"][value="${value}"]`
+  await openTabOf(page, sel)
+  await page.locator(sel).check({ force: true })
+}
 const clearPrefs = (page) => page.evaluate(() => { localStorage.clear(); sessionStorage.clear() })
 // The signs of the room's terminals are buttons. They may take the focus only while the room is on screen with
 // nothing over it: this asks each of them to take it, and says whether one did.
 const signsReachable = (page) => page.evaluate(() => [...document.querySelectorAll('#tags button')].some((b) => { b.focus(); return document.activeElement === b }))
+// Whether the cursor of a terminal stands round its screen as the room draws it: every corner of the screen inside it,
+// and no more than 24 px of anything else.
+const aims = (page) => page.evaluate(() => {
+  window.__aimed = (term) => {
+    const { room, camera } = window.__lobby.debug, ids = { game: 'games', tool: 'tools', experiment: 'x', media: 'youtube' }
+    const r = document.getElementById(`term-${ids[term]}`).closest('.tag').querySelector('.tag-aim').getBoundingClientRect()
+    const at = room.terms[term].corners.map((p) => { const v = p.clone().project(camera); return [(v.x * 0.5 + 0.5) * innerWidth, (-v.y * 0.5 + 0.5) * innerHeight] })
+    const xs = at.map((p) => p[0]), ys = at.map((p) => p[1])
+    return [Math.min(...xs) - r.left, Math.min(...ys) - r.top, r.right - Math.max(...xs), r.bottom - Math.max(...ys)].every((gap) => gap >= 0 && gap <= 24)
+  }
+})
 const signsNamed = (page) => page.getByRole('navigation', { name: '部屋の端末' }).count()
 
 // ------------------------------------------------------------------ PC
@@ -66,7 +84,7 @@ if (!only || only === 'pc') {
   })
 
   // loading never blocks: the UI is there and usable before the room is
-  await page.goto(`${url}?intro=off&t=12.5&scene=sky#/`, { waitUntil: 'commit' })
+  await page.goto(`${url}?greet=off&t=12.5&scene=sky#/`, { waitUntil: 'commit' })
   await page.waitForSelector('.dock a')
   // (the dev server puts the styles in by script, some time after the page is there, and the signs are hidden with a
   // delay of 0.2 s, which a page busy with the room may stretch: until then they are as a page without styles has them)
@@ -86,33 +104,18 @@ if (!only || only === 'pc') {
 
   // layout and wording
   check('the site name appears once', await page.getByText('Pirafu2411 Playground', { exact: true }).count() === 1)
-  check('the lobby is labelled in Japanese', await page.locator('#topicsTitle').textContent() === '最新トピック' && await page.locator('#updatesTitle').textContent() === '更新情報'
-    && (await page.locator('.dock a').allTextContents()).join() === 'ゲーム,ツール,X（新しいタブで開きます）,YouTube（新しいタブで開きます）,プロフィール,設定')
-  const dock = await page.locator('.dock').boundingBox()
-  check('the dock touches the bottom edge', Math.abs(dock.y + dock.height - 1080) < 0.5, `bottom ${dock.y + dock.height}`)
-  check('no blur, glow or shadow on the UI', await page.evaluate(() => [...document.querySelectorAll('.ui *, .restore, .tag')].every((el) => {
-    const s = getComputedStyle(el)
-    return s.backdropFilter === 'none' && s.filter === 'none' && s.textShadow === 'none' && (s.boxShadow === 'none' || s.boxShadow.includes('inset'))
-  })))
-  check('one latest update, with a way to the history', await page.locator('.upd-latest').count() === 1 && await page.locator('.updates li').count() === 0 && await page.locator('.updates .more').getAttribute('href') === '#/updates')
+  check('the dock names every way on, the links out at its end', (await page.locator('.dock a').allTextContents()).join() === 'ゲーム,ツール,プロフィール,設定,X（新しいタブで開きます）,YouTube（新しいタブで開きます）')
+  // what the lobby at rest shows in words: the name of the site and the names of the dock, and nothing besides
+  const words = await page.evaluate(() => [...document.querySelectorAll('.ui *, .restore')].filter((e) => !e.closest('.sr, svg') && e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).flatMap((e) => [...e.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim()).map((n) => n.textContent.trim())))
+  check('the lobby at rest writes nothing but the name of the site and the names of the dock', words.join() === 'Pirafu2411 Playground,ゲーム,ツール,プロフィール,設定,X,YouTube', words.join(' / '))
+  check('every plate stands in from the edges of the screen', await page.evaluate(() => [...document.querySelectorAll('.ui .plate')].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).every((e) => { const r = e.getBoundingClientRect(); return r.left >= 20 && r.top >= 20 && r.right <= innerWidth - 20 && r.bottom <= innerHeight - 20 })))
+  // (what a plate leaves to be seen of the room is shown as it is: blurring it would cost a pass over the screen for every frame)
+  check('nothing on the UI blurs the room behind it', await page.evaluate(() => [...document.querySelectorAll('.ui *, .restore')].every((el) => { const c = getComputedStyle(el); return c.backdropFilter === 'none' && !c.filter.includes('blur') })))
 
   // 最新トピック
   const slides = await page.locator('.tp-slide').count()
   check('topics: every banner is one link holding one image', slides >= 2 && await page.evaluate(() => [...document.querySelectorAll('.tp-slide')].every((a) => a.tagName === 'A' && a.children.length === 1 && a.querySelector('img').alt.length > 0 && a.getAttribute('aria-label').includes('：'))))
-  check('topics: the heading stands outside the banner', await page.evaluate(() => !document.querySelector('.tp-view').contains(document.getElementById('topicsTitle')) && !document.getElementById('topicsTitle').closest('.tp')))
-  check('the headings and the carousel controls are plain marks on the room, with no slab drawn under them', await page.evaluate(() => ['#topicsTitle', '#updatesTitle', '.tp-bar'].every((s) => { const el = document.querySelector(s); return !el.querySelector(':scope > .frame') && getComputedStyle(el).backgroundColor === 'rgba(0, 0, 0, 0)' })))
-  check('topics: the banner stands in from the left edge, in line with its heading and its marks', await page.evaluate(() => {
-    const left = (s) => document.querySelector(s).getBoundingClientRect().left
-    const banner = left('.tp-view')
-    return banner >= 24 && Math.abs(left('#topicsTitle') - banner) <= 1 && Math.abs(left('.tp-dots i') - banner) <= 1
-      && Math.abs(document.querySelector('.tp-step:last-child .icon').getBoundingClientRect().right - document.querySelector('.tp-view').getBoundingClientRect().right) <= 2
-  }))
-  check('updates: heading and the way to the history share one row above the slab; date and text share one row inside it', await page.evaluate(() => {
-    const box = (s) => document.querySelector(s).getBoundingClientRect()
-    const head = box('.upd-head'), title = box('#updatesTitle'), more = box('.updates .more'), slab = box('.upd-slab'), date = box('.upd-latest time'), text = box('.upd-latest span')
-    return more.left > title.right && more.bottom <= slab.top + 8 && head.bottom <= slab.top && text.left > date.right && Math.abs(text.top - date.top) < 8 && slab.height <= 44
-  }))
-  check('updates: the slab still reaches the right edge of the screen', await page.evaluate(() => document.querySelector('.upd-slab').getBoundingClientRect().right >= innerWidth - 1))
+  check('topics: the carousel has a name for assistive technology', await page.getByRole('group', { name: '最新トピック' }).count() === 1)
   check('topics: one mark per banner', await page.locator('.tp-dots button').count() === slides)
   check('topics: only the banner on show can be reached', await page.evaluate(() => [...document.querySelectorAll('.tp-slide')].filter((s) => !s.inert).length === 1))
   await page.mouse.move(960, 560)
@@ -174,7 +177,7 @@ if (!only || only === 'pc') {
   // choosing areas faster than the camera travels
   for (const key of ['games', 'tools', 'games', 'profile', 'tools']) { await page.click(`#dock-${key}`); await page.waitForTimeout(120) }
   await page.waitForTimeout(1600)
-  check('quick changes of area end on the last one', await hash(page) === '#/tools' && await page.locator('#sheetTitle > span').textContent() === 'ツール' && await page.locator('.work-title').isVisible())
+  check('quick changes of area end on the last one', await hash(page) === '#/tools' && await page.locator('#sheetTitle > span').textContent() === 'ツール' && await page.locator('.work-lead').isVisible())
   await page.click('.pick a:not([aria-current])')
   await page.waitForTimeout(500)
   const shown = await page.locator('.work').getAttribute('data-work')
@@ -182,38 +185,38 @@ if (!only || only === 'pc') {
   await page.keyboard.press('Escape')
 
   // a work can be reached by its address alone
-  await page.goto(`${url}?intro=off&t=12.5&scene=sky#/tools/poseref`)
+  await page.goto(`${url}?greet=off&t=12.5&scene=sky#/tools/poseref`)
   await settled(page)
   check('a work opens from its URL', await page.locator('.work-title').textContent() === 'PoseRef')
   const launch = page.locator('.sheet-foot .btn.primary')
   check('the main action opens the real work in a new tab', await launch.getAttribute('href') === 'https://pirafu-poseref.pages.dev' && await launch.getAttribute('target') === '_blank' && (await launch.getAttribute('rel')).includes('noopener'))
   check('the main action stands out from the side one', await page.evaluate(() => {
-    const [main, side] = [document.querySelector('.sheet-foot .btn.primary'), document.querySelector('.sheet-foot .btn.quiet')]
-    return main.getBoundingClientRect().width > side.getBoundingClientRect().width * 1.5 && Number(getComputedStyle(main).fontWeight) > Number(getComputedStyle(side).fontWeight)
+    const [main, side] = [document.querySelector('.sheet-foot .btn.primary'), document.querySelector('.sheet-foot .btn.more')]
+    return main.getBoundingClientRect().width > side.getBoundingClientRect().width * 1.5 && parseFloat(getComputedStyle(main).fontSize) > parseFloat(getComputedStyle(side).fontSize) && getComputedStyle(main).backgroundImage !== getComputedStyle(side).backgroundImage
   }))
   check('with the room on, the sheet leaves the key visual to the terminal', !(await page.locator('.work-visual').isVisible()))
   // Lab and Media left the dock for X and YouTube. Their addresses still open, as the empty lists they always were
   for (const [key, label] of [['lab', 'ラボ'], ['media', 'メディア']]) {
-    await page.goto(`${url}?intro=off&t=12.5#/${key}`)
+    await page.goto(`${url}?greet=off&t=12.5#/${key}`)
     await settled(page)
     check(`the old address #/${key} still opens its list, which says it is empty`, await page.locator('#sheetTitle > span').textContent() === label && await page.locator('.empty').count() === 1 && await page.locator('.dock a[aria-current]').count() === 0)
   }
-  // the notes on the two accounts, which the terminals of the room open
-  for (const [key, cap, go, href] of [['x', 'Xのアカウント', 'Xをひらく', 'https://x.com/Pirafu2411'], ['youtube', 'YouTubeのチャンネル', 'YouTubeをひらく', 'https://www.youtube.com/@Pirafu2411']]) {
-    await page.goto(`${url}?intro=off&t=12.5#/${key}`)
+  // the pages of the two accounts, which the terminals of the room open
+  for (const [key, href] of [['x', 'https://x.com/Pirafu2411'], ['youtube', 'https://www.youtube.com/@Pirafu2411']]) {
+    await page.goto(`${url}?greet=off&t=12.5#/${key}`)
     await settled(page)
     const out = page.locator('.sheet-foot .btn.primary')
-    check(`#/${key} says whose account it is and leads out in a new tab`, await page.locator('.who-cap').textContent() === cap && await page.locator('.who-name').textContent() === '@Pirafu2411' && await out.locator('.go-label').textContent() === go
+    check(`#/${key} says whose account it is and leads out in a new tab`, await page.locator('.who-name').textContent() === '@Pirafu2411' && await out.textContent() === 'ひらく（新しいタブで開きます）'
       && await out.getAttribute('href') === href && await out.getAttribute('target') === '_blank' && (await out.getAttribute('rel')).includes('noopener'))
     check(`#/${key} marks no entry of the dock as the current page`, await page.locator('.dock a[aria-current]').count() === 0)
   }
-  await page.goto(`${url}?intro=off&t=12.5#/updates`)
+  await page.goto(`${url}?greet=off&t=12.5#/updates`)
   await settled(page)
-  check('the history has every update', await page.locator('.upd-list li').count() >= 10 && await page.locator('#sheetTitle').textContent() === '更新履歴')
+  check('the history has every update', await page.locator('.upd-list li').count() >= 10 && await page.locator('#sheetTitle').textContent() === '更新履歴' && await page.locator('#sheetClose').getAttribute('aria-label') === 'プロフィールへ戻る')
 
 
   // the settings are tabs: the arrow keys move between them, and only the chosen tab's controls are shown
-  await page.goto(`${url}?intro=off#/settings`)
+  await page.goto(`${url}?greet=off#/settings`)
   await settled(page)
   await page.focus('#tab-look')
   await page.keyboard.press('ArrowRight')
@@ -222,15 +225,15 @@ if (!only || only === 'pc') {
   check('settings: End goes to the last tab', await active(page) === 'tab-sound' && await page.locator('#bgmVolume').isVisible() && !(await page.locator('#hideUi').isVisible()))
   check('settings: the pictures of the scenes are the view out of the window', await page.evaluate(() => [...document.querySelectorAll('img[data-scene]')].length === 3 && [...document.querySelectorAll('img[data-scene]')].every((img) => /-t\.webp$/.test(img.getAttribute('src')))))
   // settings
-  await page.goto(`${url}?intro=off#/settings`)
+  await page.goto(`${url}?greet=off#/settings`)
   await settled(page)
   await choose(page, 'scene', 'cloud')
   await page.waitForTimeout(1900)
-  check('the scene setting changes the window view', (await page.locator('#barSky').textContent()).includes('雲') && await page.evaluate(() => window.__lobby.debug.S.scene) === 1)
+  check('the scene setting changes the window view', await page.evaluate(() => window.__lobby.debug.S.scene) === 1)
   await choose(page, 'time', 'night')
   await page.waitForTimeout(800)
   check('the time setting changes the phase', await page.evaluate(() => document.documentElement.dataset.phase) === 'night')
-  await choose(page, 'opaque', 'on')
+  await choose(page, 'glass', 'off')
   check('the UI can be made opaque', await page.evaluate(() => 'opaque' in document.documentElement.dataset))
   await choose(page, 'quality', 'low')
   await page.waitForTimeout(600)
@@ -242,7 +245,7 @@ if (!only || only === 'pc') {
   check('quality: nothing is drawn in the still-image mode', drawn === 0, `${drawn} frames`)
   await page.click('#dock-tools')
   await page.waitForTimeout(500)
-  check('quality: works stay within reach in the still-image mode', await page.locator('.sheet-foot .btn.primary').isVisible() && await page.locator('.pick a[aria-current] .pk-thumb').isVisible())
+  check('quality: works stay within reach in the still-image mode', await page.locator('.sheet-foot .btn.primary').isVisible() && await page.locator('.pick a[aria-current]').isVisible())
   await page.click('#dock-settings')
   await choose(page, 'quality', 'auto')
   await page.waitForTimeout(1500)
@@ -371,7 +374,7 @@ if (!only || only === 'pc') {
   await page.waitForTimeout(900)
   check('the display mode can drop to the sky alone', await space(page) === 'sky')
   check('settings are remembered', await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('pirafu-lobby-prefs')); return p.scene === 'cloud' && p.motion === 'reduce' && p.view === 'sky' }))
-  await page.goto(`${url}?intro=off#/`)
+  await page.goto(`${url}?greet=off#/`)
   await settled(page)
   const still = await topicIndex(page)
   await page.mouse.move(960, 560)
@@ -381,14 +384,14 @@ if (!only || only === 'pc') {
 
   // the music: silent, and not even downloaded, until the visitor turns it on; then it follows the settings
   const tunes = []
-  // (the short sounds and the air are MP3 files as well: ui-*.mp3, boot-*.mp3, air-*.mp3; they are checked further down)
+  // (the short sounds and the air are MP3 files as well: ui-*.mp3, air-*.mp3, step-*.mp3; they are checked further down)
   const noises = []
-  page.on('request', (r) => { if (/\/(?:ui|boot|air|step)-[^/]*\.mp3$/.test(r.url())) noises.push(r.url()); else if (/\.mp3$/.test(r.url())) tunes.push(r.url()) })
+  page.on('request', (r) => { if (/\/(?:ui|air|step)-[^/]*\.mp3$/.test(r.url())) noises.push(r.url()); else if (/\.mp3$/.test(r.url())) tunes.push(r.url()) })
   const noisesOf = (kind) => noises.filter((u) => u.includes(`/${kind}-`)).length
   const music = () => page.evaluate(() => document.documentElement.dataset.bgm)
   const sounding = () => page.waitForFunction(() => document.documentElement.dataset.bgm === 'playing', null, { timeout: 10000 }).then(() => true, () => false)
   const lit = () => page.locator('#barBgm').getAttribute('aria-pressed')
-  await page.goto(`${url}?intro=off#/`)
+  await page.goto(`${url}?greet=off#/`)
   await settled(page)
   check('music: off at first, and none of it is downloaded', await music() === 'off' && await lit() === 'false' && tunes.length === 0)
   await page.click('#barBgm')
@@ -399,8 +402,10 @@ if (!only || only === 'pc') {
   const songsBelow = () => page.evaluate(() => document.querySelector('.songs').getBoundingClientRect().top - document.querySelector('input[name="bgm"]').closest('.fld').getBoundingClientRect().top)
   const songsAt = await songsBelow()
   await choose(page, 'track', 'creative-days-2')
-  await page.waitForFunction(() => document.getElementById('bgmNow').textContent.includes('Creative Days 2'), null, { timeout: 10000 }).catch(() => {})
-  check('music: a track chosen in the settings is the one that plays', await music() === 'playing' && tunes.at(-1).includes('creative-days-2') && (await page.locator('#bgmNow').textContent()).includes('Creative Days 2'))
+  // (what is to be said of the music stands in the row of the track: nothing while it plays)
+  const rowSays = () => page.locator('.songs li:has(input:checked) .song-now').textContent()
+  await sounding()
+  check('music: a track chosen in the settings is the one that plays', await music() === 'playing' && tunes.at(-1).includes('creative-days-2') && await page.locator('input[value="creative-days-2"]').isChecked() && await rowSays() === '')
   await page.locator('#bgmVolume').fill('25')
   check('music: the level is kept', await page.evaluate(() => JSON.parse(localStorage.getItem('pirafu-lobby-prefs')).volume) === 25)
   await choose(page, 'bgm', 'off')
@@ -412,25 +417,25 @@ if (!only || only === 'pc') {
   await choose(page, 'bgm', 'off')
   // a track is chosen while the music is off: it plays
   await choose(page, 'track', 'midnight-observatory-1')
-  check('music: choosing a track turns the music on', await sounding() && await page.evaluate(() => document.getElementById('settings').elements.bgm.value) === 'on')
+  check('music: choosing a track turns the music on', await sounding() && await page.evaluate(() => document.getElementById('settings').elements.bgm.checked))
   // the next visit: the browser lets no page start sound by itself, so the music waits for the first press
   const asked = tunes.length
   await page.reload()
   await settled(page)
-  check('music: kept for the next visit, and held back until the page is touched', await music() === 'waiting' && await lit() === 'true' && tunes.length === asked && (await page.locator('#bgmNow').textContent()).includes('押すと') && await page.locator('#bgmNow svg').count() === 1)
+  check('music: kept for the next visit, and held back until the page is touched', await music() === 'waiting' && await lit() === 'true' && tunes.length === asked && await page.locator('#bgmNow').textContent() === 'クリックで再生' && await rowSays() === 'クリックで再生')
   await page.click('#sheetTitle')
-  check('music: the first press starts it', await sounding() && tunes.at(-1).includes('midnight-observatory-1') && await page.locator('#bgmNow svg').count() === 0)
+  check('music: the first press starts it', await sounding() && tunes.at(-1).includes('midnight-observatory-1') && await rowSays() === '')
   // a track that cannot be read: the music goes off again, and the settings say why
   await openTabOf(page, '#bgmVolume')
   const heard = errors.length
   await page.route(/\.mp3$/, (route) => route.abort())
   await choose(page, 'track', 'digital-sanctuary-2')
   await page.waitForFunction(() => document.documentElement.dataset.bgm === 'failed', null, { timeout: 10000 }).catch(() => {})
-  check('music: a track that cannot be read turns the music off and says so', await music() === 'failed' && await lit() === 'false' && (await page.locator('#bgmNow').textContent()).includes('読み込めません') && await page.locator('#bgmNow svg').count() === 1)
+  check('music: a track that cannot be read turns the music off and says so', await music() === 'failed' && await lit() === 'false' && await page.locator('#bgmNow').textContent() === '再生失敗' && await rowSays() === '再生失敗')
   await page.unroute(/\.mp3$/)
   // the browser's own complaint about the track that was kept from it is expected, and no error of the page
   for (let i = errors.length - 1; i >= heard; i -= 1) if (/Failed to load resource/.test(errors[i])) errors.splice(i, 1)
-  await page.goto(`${url}?intro=off&bgm=off#/`)
+  await page.goto(`${url}?greet=off&bgm=off#/`)
   await settled(page)
   check('music: a checking URL can keep it silent', await music() === 'off' && await lit() === 'false')
   await clearPrefs(page)
@@ -442,7 +447,7 @@ if (!only || only === 'pc') {
   const opening = loops['ocean-atelier-1']
   // (without the resident: her steps, which she also makes turning where she stands, keep the sound going after the
   // music is turned off)
-  await page.goto(`${url}?intro=off&bgm=seam&character=off#/`)
+  await page.goto(`${url}?greet=off&bgm=seam&character=off#/`)
   await settled(page)
   const fetched = tunes.length
   await page.click('#barBgm')
@@ -513,7 +518,7 @@ if (!only || only === 'pc') {
   const toldSince = async (count) => (await sounded()).sfx.told.slice(count).map((t) => t.name)
   const near = (a, b, by = 0.02) => Math.abs(a - b) <= by
   noises.length = 0
-  await page.goto(`${url}?intro=off&t=12.5&scene=sky#/`)
+  await page.goto(`${url}?greet=off&t=12.5&scene=sky#/`)
   await settled(page)
   await page.waitForFunction(() => window.__lobby?.sfx.probe().ready.filter((name) => name.startsWith('ui-')).length >= 12, null, { timeout: 10000 }).catch(() => {})
   let now = await sounded()
@@ -554,9 +559,9 @@ if (!only || only === 'pc') {
   await page.locator('#masterVolume').fill('80')
   now = await sounded()
   check('sound: the levels follow their sliders and are kept', near(now.audio.levels.sfx, 0.35, 1e-9) && near(now.audio.levels.master, 0.8, 1e-9) && await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('pirafu-lobby-prefs')); return p.volSfx === 35 && p.volMaster === 80 }))
-  await choose(page, 'mute', 'on')
-  check('sound: muted, everything is silent and nothing else changes', (await sounded()).audio.levels.master === 0 && (await sounded()).sfx.on)
-  await choose(page, 'mute', 'off')
+  await page.click('#mute')
+  check('sound: muted, everything is silent and nothing else changes', (await sounded()).audio.levels.master === 0 && (await sounded()).sfx.on && await page.locator('#mute').getAttribute('aria-pressed') === 'true')
+  await page.click('#mute')
   await choose(page, 'sfx', 'off')
   count = (await sounded()).sfx.told.length
   await page.click('#tab-draw')
@@ -578,7 +583,7 @@ if (!only || only === 'pc') {
   check('air: by day under the open sky the wind is nearer than the sea', near(now.air.layers.sea.gain, db(-8), 0.01) && near(now.air.layers.wind.gain, db(0), 0.02) && near(now.air.layers.sea.cut, 8000, 80), JSON.stringify(now.air.layers))
   // (the next visit, at another hour and with another view: the air is on from the start, and begins with the first press)
   noises.length = 0
-  await page.goto(`${url}?intro=off&t=22&scene=water#/`)
+  await page.goto(`${url}?greet=off&t=22&scene=water#/`)
   await settled(page)
   await page.click('#dock-games')
   await page.waitForFunction(() => window.__lobby.air.probe().layers.hum, null, { timeout: 15000 }).catch(() => {})
@@ -601,7 +606,7 @@ if (!only || only === 'pc') {
   check('sound: back in sight, it goes on', !now.audio.away && now.audio.context === 'running' && near(now.air.layers.sea.gain, db(-7), 0.02))
   await page.click('#dock-settings')
   await page.waitForTimeout(700)
-  await choose(page, 'away', 'keep')
+  await choose(page, 'away', 'on')
   await sight(true)
   await page.waitForTimeout(1200)
   now = await sounded()
@@ -614,7 +619,7 @@ if (!only || only === 'pc') {
   check('sound: the switches are kept', await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('pirafu-lobby-prefs')); return p.sfx === 'off' && p.air === 'off' && p.away === 'keep' && p.mute === 'off' }))
   await clearPrefs(page)
   noises.length = 0
-  await page.goto(`${url}?intro=off&sound=off#/`)
+  await page.goto(`${url}?greet=off&sound=off#/`)
   await settled(page)
   await page.waitForTimeout(2000)
   check('sound: a checking URL can keep every sound silent, and then none is fetched', !(await sounded()).sfx.on && noises.length === 0 && await music() === 'off')
@@ -636,7 +641,7 @@ if (!only || only === 'pc') {
     check('steps: none that is heard is one of the two heard before it, whatever was refused in between, and every sound of the list comes up',
       chosen.length > 300 && chosen.every((name, i) => name !== chosen[i - 1] && name !== chosen[i - 2]) && new Set(chosen).size === Object.keys(sounds.step).length, `${chosen.length} heard, ${new Set(chosen).size} sounds`)
     noises.length = 0
-    await page.goto(`${url}?intro=off&t=12.5&scene=sky&seed=11#/`)
+    await page.goto(`${url}?greet=off&t=12.5&scene=sky&seed=11#/`)
     await settled(page)
     const there = await page.waitForFunction(() => window.__lobby?.debug.character?.shown && window.__lobby.sfx.probe().ready.filter((name) => name.startsWith('step-')).length >= 5, null, { timeout: 120000 }).then(() => true, () => false)
     check('steps: they are fetched when she has come into the room', there && noisesOf('step') === Object.keys(sounds.step).length, `${noisesOf('step')} files`)
@@ -705,7 +710,7 @@ if (!only || only === 'pc') {
   }
 
   // hiding the UI
-  await page.goto(`${url}?intro=off&t=18.2&scene=cloud#/settings`)
+  await page.goto(`${url}?greet=off&t=18.2&scene=cloud#/settings`)
   await settled(page)
   await openTabOf(page, '#hideUi')
   await page.click('#hideUi')
@@ -717,7 +722,7 @@ if (!only || only === 'pc') {
   check('Escape brings the UI back', await page.evaluate(() => !document.getElementById('ui').inert && document.getElementById('restore').hidden))
 
   // the terminals of the room lead to the same places as the dock
-  await page.goto(`${url}?intro=off&t=12.5&scene=sky#/`)
+  await page.goto(`${url}?greet=off&t=12.5&scene=sky#/`)
   await settled(page)
   await page.waitForTimeout(2000)
   await page.mouse.move(960, 400)
@@ -751,7 +756,7 @@ if (!only || only === 'pc') {
     const v = room.terms[key].center.clone().project(camera)
     return [(v.x * 0.5 + 0.5) * innerWidth, (-v.y * 0.5 + 0.5) * innerHeight]
   }, key)
-  for (const [term, key, name, cap] of [['experiment', 'x', 'X', 'Xのアカウント'], ['media', 'youtube', 'YouTube', 'YouTubeのチャンネル']]) {
+  for (const [term, key, name] of [['experiment', 'x', 'X'], ['media', 'youtube', 'YouTube']]) {
     await page.waitForTimeout(1800)   // the camera is back at its place
     await page.mouse.move(960, 400)
     await page.mouse.move(...await screenOf(term), { steps: 8 })
@@ -759,11 +764,11 @@ if (!only || only === 'pc') {
     const at = await screenOf(term)   // the view leans a little towards the pointer
     await page.mouse.move(...at)
     await page.waitForTimeout(300)
-    const tag = page.locator('.tag.is-on .tag-area')
+    const tag = page.locator('.tag.is-on .tag-plate')
     const tagged = await tag.count() === 1 ? await tag.textContent() : null
     await page.mouse.click(...at)
     await page.waitForTimeout(400)
-    check(`the terminal of ${name} shows its label and opens the note on the account, not the service`, tagged === name && await hash(page) === `#/${key}` && await page.locator('.who-cap').textContent() === cap, `label "${tagged}", ${await hash(page)}`)
+    check(`the terminal of ${name} shows its label and opens the page of the account, not the service`, tagged === name && await hash(page) === `#/${key}` && await page.locator('.who-name').textContent() === '@Pirafu2411', `label "${tagged}", ${await hash(page)}`)
     await page.keyboard.press('Escape')
   }
   // their screens: a standby picture drawn by the room. A dark ground with light drawing on it, not an empty canvas
@@ -781,10 +786,11 @@ if (!only || only === 'pc') {
   await page.waitForTimeout(1800)   // the camera is back at its place
   const SIGNS = [['game', 'games', 'ゲーム', 'Games'], ['tool', 'tools', 'ツール', 'Tools'], ['experiment', 'x', 'X', 'X'], ['media', 'youtube', 'YouTube', 'YouTube']]
   const signs = page.getByRole('navigation', { name: '部屋の端末' })
-  const named = await Promise.all(SIGNS.map(([, key, label]) => signs.getByRole('button', { name: new RegExp(`^${label} .+ ひらく$`) }).evaluateAll((found, id) => found.length === 1 && found[0].id === id && found[0].tagName === 'BUTTON', `term-${key}`)))
+  const named = await Promise.all(SIGNS.map(([, key, label]) => signs.getByRole('button', { name: label, exact: true }).evaluateAll((found, id) => found.length === 1 && found[0].id === id && found[0].tagName === 'BUTTON', `term-${key}`)))
   check('every terminal has a real button whose name says which terminal it is', await signs.getByRole('button').count() === 4 && named.every(Boolean), (await signs.getByRole('button').evaluateAll((all) => all.map((b) => b.innerText.replace(/\s+/g, ' ')))).join(' / '))
   // Tab goes through them from left to right as they stand in the room, after the cards and before the dock
   const leftToRight = (await Promise.all(SIGNS.map(async ([term, key]) => [(await screenOf(term))[0], `term-${key}`]))).sort((a, b) => a[0] - b[0]).map(([, id]) => id)
+  await aims(page)
   await page.focus('#dock-games')
   const backwards = []
   for (let i = 0; i < 5; i++) { await page.keyboard.press('Shift+Tab'); backwards.push(await page.evaluate(() => (document.activeElement.closest('#lobby') ? 'cards' : document.activeElement.id))) }
@@ -799,11 +805,11 @@ if (!only || only === 'pc') {
         id: b.id, shown: !!tag && getComputedStyle(tag).opacity === '1', ring: s.outlineStyle === 'solid' && parseFloat(s.outlineWidth) >= 2,
         inside: r.left >= 6 && r.top >= 6 && r.right <= innerWidth - 6 && r.bottom <= innerHeight - 6,
         onTop: b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)),
-        lit: window.__lobby.debug.S.hover === term, shownSigns: document.querySelectorAll('.tag:has(:focus-visible)').length,
+        lit: window.__lobby.debug.S.hover === term, shownSigns: document.querySelectorAll('.tag:has(:focus-visible)').length, aimed: window.__aimed(term),
       }
     }, term)
-    const reached = seen.id === id && seen.shown && seen.ring && seen.inside && seen.onTop && seen.lit && seen.shownSigns === 1
-    check(`Tab reaches the terminal of ${name}: its sign shows with a focus ring, whole and over everything else, and the terminal lights up`, reached, reached ? '' : JSON.stringify(seen))
+    const reached = seen.id === id && seen.shown && seen.ring && seen.inside && seen.onTop && seen.lit && seen.shownSigns === 1 && seen.aimed
+    check(`Tab reaches the terminal of ${name}: its sign shows with a focus ring, whole and over everything else, the terminal lights up, and the cursor closes round its screen`, reached, reached ? '' : JSON.stringify(seen))
   }
   await page.keyboard.press('Tab')
   check('after the last terminal, Tab goes on to the dock', await active(page) === 'dock-games')
@@ -852,14 +858,14 @@ if (!only || only === 'pc') {
   check('shadows are as soft at every quality level', edges.every((e) => Math.abs(e.edge - edges[0].edge) < 1e-6 && e.edge > 0.08 && e.map <= 2048), JSON.stringify(edges))
   await page.evaluate(() => window.__lobby.debug.room.setQuality(window.__lobby.stage.level))
   // screens at night: a white picture stays under the level where the tone mapping presses light colours into one white
-  await page.goto(`${url}?intro=off&t=22&scene=sky#/`)
+  await page.goto(`${url}?greet=off&t=22&scene=sky#/`)
   await settled(page)
   await page.mouse.move(960, 400)
   await page.waitForTimeout(1500)
   const white = await page.evaluate(() => { const { room, renderer } = window.__lobby.debug; return Math.max(...Object.values(room.terms).filter((t) => t.shown || t.standby).map((t) => t.mat.color.r)) * renderer.toneMappingExposure })
   check('at night a screen is not driven into white', white > 0.6 && white <= 1.0, white.toFixed(2))
   // (roam=off: she stays where she arrives, so that she can be looked at standing; her strolls are checked below)
-  await page.goto(`${url}?intro=off&t=12.5&scene=sky&roam=off#/`)
+  await page.goto(`${url}?greet=off&t=12.5&scene=sky&roam=off#/`)
   await settled(page)
 
   // the resident of the room: she comes after the room, stands on its floor in its light, and is quiet when asked to be
@@ -920,7 +926,7 @@ if (!only || only === 'pc') {
   const bare = await context.newPage()
   const bareRequests = []
   bare.on('request', (r) => bareRequests.push(r.url()))
-  await bare.goto(`${url}?intro=off&character=off&t=12.5&scene=sky#/`)
+  await bare.goto(`${url}?greet=off&character=off&t=12.5&scene=sky#/`)
   await settled(bare)
   await bare.waitForTimeout(2500)
   check('asked to stay away, the resident is not fetched, and the room is as it was', await space(bare) === 'ready' && await bare.evaluate(() => window.__lobby.debug.character === null) && !bareRequests.some((u) => /\/character|\.vrm|three-vrm/.test(u)), bareRequests.filter((u) => /\/character|\.vrm|three-vrm/.test(u)).slice(0, 2).join(' '))
@@ -964,7 +970,7 @@ if (!only || only === 'pc') {
   host.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
   const models = []
   host.on('request', (r) => { if (/\.vrm(\?|$)/.test(r.url())) models.push(r.url()) })
-  await host.goto(`${url}?intro=off&t=12.5&scene=sky&seed=11#/`)
+  await host.goto(`${url}?greet=off&t=12.5&scene=sky&seed=11#/`)
   await clearPrefs(host)
   await host.reload()
   await settled(host)
@@ -1059,7 +1065,7 @@ if (!only || only === 'pc') {
     await choose(host, 'resident', 'off')
     await host.waitForTimeout(400)
     const gone = await host.evaluate(holds)
-    const sent = await host.evaluate(() => ({ character: window.__lobby.debug.character === null, saved: JSON.parse(localStorage.getItem('pirafu-lobby-prefs')).resident, strolls: document.querySelector('[data-field="roam"]').disabled }))
+    const sent = await host.evaluate(() => ({ character: window.__lobby.debug.character === null, saved: JSON.parse(localStorage.getItem('pirafu-lobby-prefs')).resident, strolls: document.querySelector('input[name="roam"]').disabled }))
     check('the setting sends the resident away: she is no longer in the room, and it is remembered', sent.character && await inRoom() === 0 && sent.saved === 'off' && sent.strolls, JSON.stringify(sent))
     // (two programs stay: those three.js draws the shadow of a skinned figure with, which it keeps for itself and
     // uses again when she comes back)
@@ -1133,13 +1139,14 @@ if (!only || only === 'pc') {
     const absent = await host.evaluate(() => ({ character: window.__lobby.debug.character === null, space: document.documentElement.dataset.space }))
     await toSettings()
     await openTabOf(host, 'input[name="resident"]')
-    const shownOff = await host.evaluate(() => document.querySelector('input[name="resident"][value="off"]').checked && document.querySelector('[data-field="roam"]').disabled)
+    const shownOff = await host.evaluate(() => !document.querySelector('input[name="resident"]').checked && document.querySelector('input[name="roam"]').disabled)
     check('left turned off, the resident is not fetched when the lobby is opened again, and the room is there as ever', absent.character && absent.space === 'ready' && models.length === asked && shownOff, JSON.stringify(absent))
-    const why = await host.evaluate(() => document.getElementById('roamNote').textContent)
+    const roamOf = () => host.evaluate(() => { const el = document.querySelector('input[name="roam"]'); return { disabled: el.disabled, why: el.title } })
+    const why = await roamOf()
     // her strolls turned off while she is on her way in: she comes in keeping to her place
     await choose(host, 'resident', 'on')
-    const told = await host.evaluate(() => document.getElementById('roamNote').textContent)
-    check('the setting of her strolls says why it cannot be chosen while there is no resident, and what it does once there is', why.includes('選べません') && told.includes('過ごします') && why !== told, `"${why}" / "${told}"`)
+    const told = await roamOf()
+    check('the setting of her strolls cannot be chosen while there is no resident, and says why in its tooltip alone; once there is one, it can', why.disabled && why.why.length > 0 && !told.disabled && told.why === '', JSON.stringify({ why, told }))
     await choose(host, 'roam', 'off')
     const early = await host.evaluate(() => window.__lobby.debug.character === null)
     const late = await comes() && await host.evaluate(() => window.__lobby.debug.character.roam.lingers)
@@ -1183,34 +1190,35 @@ if (!only || only === 'pc') {
     } else check('the resident comes back for the check of a frame that fails', false)
     await clearPrefs(host)
   } else check('the resident arrives for the checks of her settings', false)
-  // opened with ?character=off the setting is left alone, and says why it cannot be changed
+  // opened with ?character=off the setting is left alone, and cannot be changed
   await host.evaluate(() => localStorage.setItem('pirafu-lobby-prefs', JSON.stringify({ resident: 'on', roam: 'off' })))
-  await host.goto(`${url}?intro=off&character=off&t=12.5&scene=sky#/settings`)
+  await host.goto(`${url}?greet=off&character=off&t=12.5&scene=sky#/settings`)
   await settled(host)
   await openTabOf(host, 'input[name="resident"]')
-  await choose(host, 'opaque', 'on')      // (another setting is saved meanwhile)
-  await choose(host, 'opaque', 'off')
+  await choose(host, 'glass', 'off')      // (another setting is saved meanwhile)
+  await choose(host, 'glass', 'on')
   await openTabOf(host, 'input[name="resident"]')
   const fixed = await host.evaluate(() => {
     const saved = JSON.parse(localStorage.getItem('pirafu-lobby-prefs') ?? '{}')
-    return { disabled: document.querySelector('[data-field="resident"]').disabled && document.querySelector('[data-field="roam"]').disabled, note: document.getElementById('residentNote').textContent, saved: [saved.resident ?? null, saved.roam ?? null, 'opaque' in saved] }
+    return { disabled: ['resident', 'roam'].every((name) => document.querySelector(`input[name="${name}"]`).disabled), saved: [saved.resident ?? null, saved.roam ?? null, 'opaque' in saved] }
   })
-  check('opened with ?character=off, the setting of the resident cannot be changed and is not overwritten', fixed.disabled && fixed.note.length > 0 && fixed.saved.join() === 'on,off,true', JSON.stringify(fixed))
+  check('opened with ?character=off, the setting of the resident cannot be changed and is not overwritten', fixed.disabled && fixed.saved.join() === 'on,off,true', JSON.stringify(fixed))
   await clearPrefs(host)
-  // where no room is drawn, the setting says that she is only ever in the room
-  await host.goto(`${url}?intro=off&t=12.5&scene=sky#/settings`)
+  // where no room is drawn, she cannot be chosen: she is only ever in the room
+  await host.goto(`${url}?greet=off&t=12.5&scene=sky#/settings`)
   await settled(host)
   await choose(host, 'view', 'sky')
   await host.waitForTimeout(300)
-  const noRoom = await host.evaluate(() => document.getElementById('residentNote').textContent)
+  const residentOf = () => host.evaluate(() => { const el = document.querySelector('input[name="resident"]'); return { disabled: el.disabled, why: el.title } })
+  const noRoom = await residentOf()
   await choose(host, 'view', 'auto')
   await host.waitForTimeout(300)
-  const withRoom = await host.evaluate(() => document.getElementById('residentNote').textContent)
-  check('where the room is not drawn, the setting says that the resident is only ever in the room', noRoom.length > 0 && withRoom === '', `"${noRoom}" / "${withRoom}"`)
+  const withRoom = await residentOf()
+  check('where the room is not drawn, the resident cannot be chosen, and the tooltip says why', noRoom.disabled && noRoom.why.length > 0 && !withRoom.disabled && withRoom.why === '', JSON.stringify({ noRoom, withRoom }))
   await clearPrefs(host)
   // Whatever else is changed in the settings, she stays the one she was: the still-image mode, every level of
   // quality, the sky alone and every scene neither fetch her again nor make another of her.
-  await host.goto(`${url}?intro=off&t=12.5&scene=sky&seed=11#/settings`)
+  await host.goto(`${url}?greet=off&t=12.5&scene=sky&seed=11#/settings`)
   await settled(host)
   if (await comes()) {
     await host.waitForTimeout(600)
@@ -1232,18 +1240,18 @@ if (!only || only === 'pc') {
   // ---------------------------------------------------------------- when she cannot be fetched
   // Whatever of hers does not arrive, the lobby is what it is without her, and the settings say that she could not
   // be shown. (The browser itself writes a refused request to the console: these pages are not listened to for it.)
-  const noted = (of) => of.waitForFunction(() => document.getElementById('residentNote')?.textContent.length > 0, null, { timeout: 60000 }).then(() => true, () => false)
+  const noted = (of) => of.waitForFunction(() => document.getElementById('residentLost')?.textContent.startsWith('読込失敗'), null, { timeout: 60000 }).then(() => true, () => false)
   const toDraw = async (of) => { await of.evaluate(() => { location.hash = '#/settings' }); await of.waitForTimeout(900); await openTabOf(of, 'input[name="resident"]') }
   {
     const lone = await context.newPage()
     const thrown = []
     lone.on('pageerror', (e) => thrown.push(e.message))
     await lone.route(/hiyori\.vrm/, (route) => route.abort())
-    await lone.goto(`${url}?intro=off&t=12.5&scene=sky&seed=11#/`)
+    await lone.goto(`${url}?greet=off&t=12.5&scene=sky&seed=11#/`)
     await settled(lone)
     await toDraw(lone)
     const said = await noted(lone)
-    const without = { ...(await lone.evaluate(holds)), character: await lone.evaluate(() => window.__lobby.debug.character === null), space: await space(lone), note: await lone.locator('#residentNote').textContent() }
+    const without = { ...(await lone.evaluate(holds)), character: await lone.evaluate(() => window.__lobby.debug.character === null), space: await space(lone), note: await lone.locator('#residentLost').textContent() }
     await lone.evaluate(() => { location.hash = '#/' })
     await lone.waitForTimeout(600)
     await lone.click('#dock-games')
@@ -1251,20 +1259,19 @@ if (!only || only === 'pc') {
     await lone.keyboard.press('Escape')
     check('when her model cannot be fetched, the room is as it is without her, the works are within reach, and the settings say that she could not be shown',
       said && without.character && without.space === 'ready' && without.geometries === bareHolds.geometries && without.textures === bareHolds.textures && used && thrown.length === 0, JSON.stringify({ ...without, bare: bareHolds, used, thrown: thrown.slice(0, 2) }))
-    // the line mended, and the setting turned off and on: she is asked for anew
+    // the line mended, and the button beside the news pressed: she is asked for anew
     await lone.unroute(/hiyori\.vrm/)
     await toDraw(lone)
-    await choose(lone, 'resident', 'off')
-    await choose(lone, 'resident', 'on')
+    await lone.click('#residentRetry')
     const came = await lone.waitForFunction(() => window.__lobby.debug.character?.shown, null, { timeout: 60000 }).then(() => true, () => false)
-    check('asked for anew once she can be fetched, she comes into the room, and the settings no longer say that she could not be shown', came && await lone.locator('#residentNote').textContent() === '', `came ${came}`)
+    check('asked for anew once she can be fetched, she comes into the room, and the settings no longer say that she could not be shown', came && await lone.locator('#residentLost').textContent() === '', `came ${came}`)
     await clearPrefs(lone)
     await lone.close()
 
     // one of her pictures missing: she is not shown without it, and nothing of her is left behind
     const torn = await context.newPage()
     await torn.route(/hiyori-head\.webp/, (route) => route.abort())
-    await torn.goto(`${url}?intro=off&t=12.5&scene=sky&seed=11#/`)
+    await torn.goto(`${url}?greet=off&t=12.5&scene=sky&seed=11#/`)
     await settled(torn)
     await toDraw(torn)
     const tornSaid = await noted(torn)
@@ -1277,7 +1284,7 @@ if (!only || only === 'pc') {
     // her model on its way for a long time: the lobby is used meanwhile, and she comes in when it is there
     const slow = await context.newPage()
     await slow.route(/hiyori\.vrm/, async (route) => { await new Promise((next) => setTimeout(next, 5000)); await route.continue().catch(() => {}) })
-    await slow.goto(`${url}?intro=off&t=12.5&scene=sky&seed=11#/`)
+    await slow.goto(`${url}?greet=off&t=12.5&scene=sky&seed=11#/`)
     await settled(slow)
     const yet = await slow.evaluate(() => window.__lobby.debug.character === null)
     await slow.click('#dock-games')
@@ -1292,7 +1299,7 @@ if (!only || only === 'pc') {
   const walker = await context.newPage()
   walker.on('pageerror', (e) => errors.push(e.message))
   walker.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
-  await walker.goto(`${url}?intro=off&t=12.5&scene=sky&seed=11#/`)
+  await walker.goto(`${url}?greet=off&t=12.5&scene=sky&seed=11#/`)
   await settled(walker)
   const roams = await walker.waitForFunction(() => window.__lobby.debug.character?.shown, null, { timeout: 60000 }).then(() => walker.evaluate(() => !!window.__lobby.debug.character.roam), () => false)
   check('the resident is one who goes about the room by herself', roams)
@@ -1594,7 +1601,7 @@ if (!only || only === 'pc') {
   const plain = await browser.newContext({ viewport: { width: 1366, height: 768 } })
   const noGl = await plain.newPage()
   await noGl.addInitScript(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (type, ...rest) { return /webgl/.test(type) ? null : get.call(this, type, ...rest) } })
-  await noGl.goto(`${url}?intro=off&t=12.5&scene=sky#/games`)
+  await noGl.goto(`${url}?greet=off&t=12.5&scene=sky#/games`)
   await settled(noGl)
   check('without WebGL: the still is shown and works can be opened', await space(noGl) === 'none' && await noGl.locator('.sheet-foot .btn.primary').isVisible() && await noGl.evaluate(() => document.getElementById('still').naturalWidth > 0))
   await noGl.keyboard.press('Escape')
@@ -1608,7 +1615,7 @@ if (!only || only === 'pc') {
   // drawn whether anything moves or not, and a step down asks for the next level to be judged at once.
   const weak = await browser.newContext({ viewport: { width: 1366, height: 768 } })
   const slowed = await weak.newPage()
-  await slowed.goto(`${url}?intro=off&sound=off&character=off&t=12.5&scene=sky#/`)
+  await slowed.goto(`${url}?greet=off&sound=off&character=off&t=12.5&scene=sky#/`)
   await slowed.waitForFunction(() => document.documentElement.dataset.space === 'ready', null, { timeout: 120000 })
   await slowed.waitForTimeout(5000)
   const levelBefore = await slowed.evaluate(() => window.__lobby.stage.level)
@@ -1672,7 +1679,7 @@ if (!only || only === 'pc') {
     window.cancelAnimationFrame = (n) => { waiting = waiting.filter(([m]) => m !== n) }
   }, 75)
   const pacedPage = await paced.newPage()
-  await pacedPage.goto(`${url}?intro=off&sound=off&character=off&t=12.5&scene=sky#/`)
+  await pacedPage.goto(`${url}?greet=off&sound=off&character=off&t=12.5&scene=sky#/`)
   await pacedPage.waitForFunction(() => document.documentElement.dataset.space === 'ready', null, { timeout: 120000 })
   const on75 = await pacedPage.evaluate(async () => {
     const { stage } = window.__lobby, wait = (ms) => new Promise((next) => setTimeout(next, ms))
@@ -1691,32 +1698,34 @@ if (!only || only === 'pc') {
 // ------------------------------------------------------------------ tablet
 if (!only || only === 'tablet') {
   const page = await browser.newPage({ viewport: { width: 768, height: 1024 }, hasTouch: true })
-  await page.goto(`${url}?intro=off&t=12.5&scene=sky#/`)
+  await page.goto(`${url}?greet=off&t=12.5&scene=sky#/`)
   await settled(page)
   await page.waitForTimeout(1500)
   check('tablet: the dock entries fit', !(await page.evaluate(() => [...document.querySelectorAll('.dock a')].some((a) => a.scrollWidth > a.clientWidth + 1))))
   check('tablet: nothing scrolls sideways', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   // the room is on at this width, and the terminals at the sides stand close to the edges of the screen; closer
-  // still on a narrower, taller tablet. Every sign shows whole, with room for its focus ring, and its stem under it
+  // still on a narrower, taller tablet. Every sign shows whole, with room for its focus ring, and the cursor
+  // stays round the screen of the terminal
   const signsWhole = async () => {
+    await aims(page)
     await page.focus('#dock-games')
     const reached = []
     for (let i = 0; i < 4; i++) {
       await page.keyboard.press('Shift+Tab')
       await page.waitForTimeout(350)
       reached.push(await page.evaluate(() => {
-        const b = document.activeElement, tag = b.closest('.tag'), r = b.getBoundingClientRect(), stem = tag?.querySelector('.tag-stem').getBoundingClientRect()
-        return { id: b.id, shown: !!tag && getComputedStyle(tag).opacity === '1', inside: r.left >= 6 && r.top >= 6 && r.right <= innerWidth - 6 && r.bottom <= innerHeight - 6, stem: !!stem && stem.left >= r.left + 12 && stem.right <= r.right - 12 }
+        const b = document.activeElement, tag = b.closest('.tag'), r = b.getBoundingClientRect()
+        return { id: b.id, shown: !!tag && getComputedStyle(tag).opacity === '1', inside: r.left >= 6 && r.top >= 6 && r.right <= innerWidth - 6 && r.bottom <= innerHeight - 6, aimed: !!tag && window.__aimed(window.__lobby.debug.S.hover) }
       }))
     }
-    return { reached, whole: new Set(reached.map((s) => s.id)).size === 4 && reached.every((s) => s.id.startsWith('term-') && s.shown && s.inside && s.stem) }
+    return { reached, whole: new Set(reached.map((s) => s.id)).size === 4 && reached.every((s) => s.id.startsWith('term-') && s.shown && s.inside && s.aimed) }
   }
   const tablet = await signsWhole()
   check('tablet: Tab reaches the four terminals, and every sign shows whole inside the screen', tablet.whole, tablet.whole ? '' : JSON.stringify(tablet.reached))
   await page.setViewportSize({ width: 744, height: 1133 })
   await page.waitForTimeout(1200)
   const narrow = await signsWhole()
-  check('narrow tablet: the signs at the sides move in, whole inside the screen, each with its stem under it', narrow.whole, narrow.whole ? '' : JSON.stringify(narrow.reached))
+  check('narrow tablet: the signs at the sides move in, whole inside the screen, each with the cursor round its terminal', narrow.whole, narrow.whole ? '' : JSON.stringify(narrow.reached))
   await page.close()
 }
 
@@ -1730,7 +1739,7 @@ if (!only || only === 'context') {
   for (const level of ['high', 'standard', 'low', 'sky']) {
     const page = await context.newPage()
     if (level === 'sky') await page.addInitScript(() => localStorage.setItem('pirafu-lobby-prefs', JSON.stringify({ view: 'sky' })))
-    await page.goto(`${url}?intro=off&t=12.5&scene=sky&debug&seed=7&roam=off${level === 'sky' ? '' : `&quality=${level}`}#/`)
+    await page.goto(`${url}?greet=off&t=12.5&scene=sky&debug&seed=7&roam=off${level === 'sky' ? '' : `&quality=${level}`}#/`)
     await settled(page)
     // (not the still picture, which stands in for a room that failed and looks the same before and after)
     const live = () => page.evaluate((space) => document.documentElement.dataset.space === space, level === 'sky' ? 'sky' : 'ready')
@@ -1756,7 +1765,7 @@ if (!only || only === 'phone') {
   const page = await context.newPage()
   const requests = []
   page.on('request', (r) => requests.push(r.url()))
-  await page.goto(`${url}?intro=off&t=12.5&scene=sky#/`)
+  await page.goto(`${url}?greet=off&t=12.5&scene=sky#/`)
   await settled(page)
   await page.waitForTimeout(1500)
   check('phone: the 3D room and its resident are not downloaded', !requests.some((u) => /space\.glb|ao_.*\.webp|room\.js|\.vrm|\/character/.test(u)))
@@ -1766,7 +1775,7 @@ if (!only || only === 'phone') {
   await page.keyboard.press('Shift+Tab')
   check('phone: with no room there are no terminals to stop at: before the dock, Tab is on the cards', await page.evaluate(() => !!document.activeElement.closest('#lobby')) && !(await signsReachable(page)) && await signsNamed(page) === 0)
   const sizes = await page.evaluate(() => [...document.querySelectorAll('.dock a, .tp-slide.is-on, .tp-bar button, .more, #barBgm')].map((a) => { const r = a.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)] }))
-  check('phone: every target is at least 30 px wide and 40 px tall', sizes.every(([w, h]) => w >= 30 && h >= 40), JSON.stringify(sizes))
+  check('phone: every target is at least 44 px wide and 44 px tall', sizes.length >= 12 && sizes.every(([w, h]) => w >= 44 && h >= 44), JSON.stringify(sizes))
   check('phone: nothing scrolls sideways', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   const before = await topicIndex(page)
   const box = await page.locator('.tp-view').boundingBox()
@@ -1810,7 +1819,7 @@ if (!only || only === 'phone') {
   const lightPage = await light.newPage()
   const lightRequests = []
   lightPage.on('request', (r) => lightRequests.push(r.url()))
-  await lightPage.goto(`${url}?intro=off&t=18.2&scene=water&quality=still#/`)
+  await lightPage.goto(`${url}?greet=off&t=18.2&scene=water&quality=still#/`)
   await settled(lightPage)
   await lightPage.waitForTimeout(800)
   check('still-image mode: three.js and the 3D assets are not requested', !lightRequests.some((u) => /three|stage\.js|space\/|\.glb|\.vrm|\/character/.test(u)), lightRequests.filter((u) => /three|stage|glb|vrm|character/.test(u)).slice(0, 2).join(' '))
@@ -1819,77 +1828,43 @@ if (!only || only === 'phone') {
   await light.close()
 }
 
-// ------------------------------------------------------------------ the way in
-// Every check above opens the lobby with ?intro=off. Here the intro plays as a visitor meets it.
-if (!only || only === 'intro') {
+// ------------------------------------------------------------------ the first visit
+// Every check above opens the lobby with ?greet=off. Here it is opened as a visitor meets it.
+if (!only || only === 'first') {
   const size = { viewport: { width: 1366, height: 768 } }
+  // The terminals light up one after the other, once: whether that has been seen on a page is noted by the page itself.
+  const watch = (context) => context.addInitScript(() => { window.__greeted = false; setInterval(() => { if (window.__lobby?.debug?.S.greet !== null && window.__lobby?.debug) window.__greeted = true }, 60) })
   const open = async (context, tail = '?t=12.5&scene=sky#/') => { const page = await context.newPage(); await page.goto(url + tail, { waitUntil: 'commit' }); await page.waitForSelector('.dock a'); return page }
-  const intro = (page) => page.evaluate(() => { const el = document.getElementById('intro'); return el ? ('short' in el.dataset ? 'short' : 'full') : null })
-  const over = (page, timeout) => page.waitForFunction(() => !document.getElementById('intro') && 'ready' in document.documentElement.dataset && !('intro' in document.documentElement.dataset), null, { timeout }).then(() => true, () => false)
+  const greeted = async (page) => { await settled(page); await page.waitForTimeout(3000); return page.evaluate(() => window.__greeted) }
 
   const context = await browser.newContext(size)
+  await watch(context)
   const first = await open(context)
-  check('intro: the first visit gets the whole of it', await intro(first) === 'full')
-  check('intro: it ends by itself and the UI is there', await over(first, 8000) && await first.locator('#dock-games').isVisible())
-  await first.reload({ waitUntil: 'commit' }); await first.waitForSelector('.dock a')
-  check('intro: not again on a reload', await intro(first) === null && await over(first, 1500))
-  const again = await open(context)
-  check('intro: a later visit in a new tab gets the brief version', await intro(again) === 'short' && await over(again, 5000))
+  check('first: nothing stands before the lobby: its menu can be used at once', await first.locator('#dock-games').isVisible() && await first.evaluate(() => document.elementFromPoint(innerWidth / 2, innerHeight - 60)?.closest('.dock') !== null))
+  check('first: on a first visit the terminals light up one after the other', await greeted(first))
+  await first.reload({ waitUntil: 'commit' })
+  check('first: not again on a later visit', !(await greeted(first)))
   await context.close()
-
   const linked = await browser.newContext(size)
-  const work = await open(linked, '?t=12.5&scene=sky#/games')
-  check('intro: a link to a page opens the page at once', await intro(work) === null && await work.locator('#sheet.is-in').isVisible())
+  await watch(linked)
+  check('first: nor for whoever comes by a link to a page', !(await greeted(await open(linked, '?t=12.5&scene=sky#/games'))))
   await linked.close()
-
-  const keys = await browser.newContext(size)
-  const byKey = await open(keys, '?intro=full&t=12.5&scene=sky#/')
-  await byKey.keyboard.press('Escape')
-  check('intro: a key cuts it short', await over(byKey, 900))
-  const byTab = await open(keys, '?intro=full&t=12.5&scene=sky#/')
-  await byTab.keyboard.press('Tab')
-  check('intro: Tab goes into the lobby and cuts it short', await over(byTab, 900) && await byTab.evaluate(() => !!document.activeElement?.closest('#ui, .skip, a, button')))
-  const byClick = await open(keys, '?intro=full&t=12.5&scene=sky#/')
-  await byClick.mouse.click(683, 384)
-  check('intro: a click cuts it short', await over(byClick, 900))
-  // The room late (&slow): while it is waited for, the lids of the porthole are shut and the lobby is not shown.
-  // After the 1.5 s the gate allows it opens anyway and ends about 4 s in; the 4 s given here from the moment the
-  // wait was seen (about 1.1 s in) end before the watchdog would step in (6.5 s in), so a gate that never opens fails.
-  const late = await open(keys, '?intro=full&slow=4000&t=12.5&scene=sky#/')
-  const held = await late.waitForFunction(() => {
-    if (!document.querySelector('#intro .in-fig.is-waiting')) return false
-    const shut = [...document.querySelectorAll('#intro .in-lid b')].every((b) => ['none', 'matrix(1, 0, 0, 1, 0, 0)'].includes(getComputedStyle(b).transform))
-    return { shut, shown: 'ready' in document.documentElement.dataset }
-  }, null, { timeout: 4000 }).then((handle) => handle.jsonValue(), () => null)
-  check('intro: while the room is late the porthole stays shut', !!held && held.shut && !held.shown)
-  check('intro: it opens by itself when the room stays away', await over(late, 4000))
-  // a key pressed while the page is still starting (before the intro is handed the lobby): the lobby is shown all the same
-  const hasty = await keys.newPage()
-  await hasty.addInitScript(() => {
-    new MutationObserver((_, o) => { if (document.getElementById('intro')) { o.disconnect(); dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) } }).observe(document, { childList: true, subtree: true })
-  })
-  await hasty.goto(url + '?intro=full&t=12.5&scene=sky#/', { waitUntil: 'commit' })
-  check('intro: cut short before the page has started, the lobby is shown all the same', await over(hasty, 3000) && await hasty.locator('#dock-games').isVisible())
-  await keys.close()
+  const calm = await browser.newContext({ ...size, reducedMotion: 'reduce' })
+  await watch(calm)
+  check('first: nor with motion reduced', !(await greeted(await open(calm))))
+  await calm.close()
 
   // storage that cannot even be reached (a browser set to block it): the lobby opens all the same
   const sealed = await browser.newContext(size)
   await sealed.addInitScript(() => { for (const area of ['localStorage', 'sessionStorage']) Object.defineProperty(window, area, { get() { throw new DOMException('The operation is insecure.', 'SecurityError') } }) })
   const bare = await open(sealed).catch(() => null)
-  check('intro: with storage blocked the lobby opens all the same', !!bare && await intro(bare) === 'full' && await over(bare, 8000) && await bare.locator('#dock-games').isVisible())
+  check('first: with storage blocked the lobby opens all the same', !!bare && await bare.locator('#dock-games').isVisible() && await settled(bare).then(() => true, () => false))
   await sealed.close()
 
-  const calm = await browser.newContext({ ...size, reducedMotion: 'reduce' })
-  const still = await open(calm)
-  check('intro: with reduced motion the veil only fades', await over(still, 900))
-  await calm.close()
-
-  // The notes of the way in (src/sfx.js). A page that is opened by its address may not sound: the way in is silent
-  // then, and nothing complains. A page that is reached by a link of the same site may: so the lobby is opened
-  // here from a link, pressed, on a page of its own. (Looking into a page from here counts, for the browser, as the
-  // visitor's doing, and lets the page sound: the page that is opened by its address is left alone until its way in
-  // is over.)
-  const sounds = JSON.parse(await readFile(path.join(here, '..', 'sound', 'sounds.json'), 'utf8'))
+  // Sound. A page that is opened by its address may not sound: nothing is heard then, and nothing complains. A page
+  // that is reached by a link of the same site may: so the lobby is opened here from a link, pressed, on a page of
+  // its own. (Looking into a page from here counts, for the browser, as the visitor's doing, and lets the page sound:
+  // the page that is opened by its address is left alone meanwhile.)
   const probe = (page) => page.waitForFunction(() => window.__lobby, null, { timeout: 60000 }).then(() => page.evaluate(() => ({ audio: window.__lobby.audio.probe(), sfx: window.__lobby.sfx.probe(), bgm: document.documentElement.dataset.bgm })))
   const quiet = await browser.newContext(size)
   const quietErrors = []
@@ -1898,12 +1873,13 @@ if (!only || only === 'intro') {
   direct.on('console', (m) => { if (m.type() === 'error') quietErrors.push(m.text()) })
   await direct.goto(url + '?t=12.5&scene=sky#/', { waitUntil: 'commit' })
   await direct.waitForTimeout(7000)
-  const silentWay = await direct.evaluate(() => ({ audio: window.__lobby?.audio.probe(), sfx: window.__lobby?.sfx.probe(), over: !document.getElementById('intro') && 'ready' in document.documentElement.dataset }))
-  check('boot: opened by its address, the way in is silent and nothing complains', silentWay.over && silentWay.audio?.context === 'suspended' && silentWay.sfx.told.length === 0 && quietErrors.length === 0, `${silentWay.audio?.context} ${quietErrors.join(' / ')}`)
+  const silent = await direct.evaluate(() => ({ audio: window.__lobby?.audio.probe(), sfx: window.__lobby?.sfx.probe() }))
+  check('sound: opened by its address, the lobby is silent and nothing complains', !!silent.audio && silent.audio.context !== 'running' && silent.sfx.told.length === 0 && quietErrors.length === 0, `${silent.audio?.context} ${quietErrors.join(' / ')}`)
   await direct.click('#dock-games')
   await direct.waitForTimeout(400)
   const woken = await probe(direct)
-  // Her steps on such a page: the way in has made the sound, the browser has not let it run, and she does not ask.
+  check('sound: the first press then sets it going', woken.audio.context === 'running' && woken.sfx.told.some((t) => t.name === 'ui-open'), woken.sfx.told.map((t) => t.name).join(' '))
+  // Her steps on such a page: nothing has sounded yet, and she does not ask the browser for sound.
   // (Nothing may be asked of the page while it waits: a question from here counts as the visitor doing something.
   // What happens is noted by the page itself, and read once at the end.)
   const paced = await quiet.newPage()
@@ -1913,7 +1889,7 @@ if (!only || only === 'intro') {
     AudioContext.prototype.resume = function (...rest) { window.__paced.asked += 1; return resume.apply(this, rest) }
     const look = setInterval(() => {
       const c = window.__lobby?.debug.character
-      if (!c?.shown || !('ready' in document.documentElement.dataset) || document.getElementById('intro')) return
+      if (!c?.shown || !('ready' in document.documentElement.dataset)) return
       clearInterval(look)
       c.body.on((what) => { if (what === 'step') window.__paced.feet += 1 })
       setTimeout(() => { window.__paced.since = window.__paced.asked; c.manner.still = true; c.roam.state.more = true; c.roam.state.until = c.roam.clock }, 2000)
@@ -1922,71 +1898,36 @@ if (!only || only === 'intro') {
   await paced.goto(url + '?t=12.5&scene=sky&seed=11#/', { waitUntil: 'commit' })
   await paced.waitForTimeout(60000)
   const unasked = await paced.evaluate(() => ({ ...window.__paced, context: window.__lobby?.audio.probe().context, heard: window.__lobby?.sfx.probe().told.filter((t) => t.kind === 'step').length }))
-  check('steps: where the sound is there but has not been let run, she walks in silence and the browser is not asked for it', unasked.feet >= 4 && unasked.heard === 0 && unasked.context === 'suspended' && unasked.asked === unasked.since, JSON.stringify(unasked))
+  check('steps: where nothing has been let sound yet, she walks in silence and the browser is not asked for it', unasked.feet >= 4 && unasked.heard === 0 && unasked.context !== 'running' && unasked.asked === unasked.since, JSON.stringify(unasked))
   await paced.close()
-  check('boot: the first press then sets the sound going', woken.audio.context === 'running' && woken.sfx.told.some((t) => t.name === 'ui-open'), woken.sfx.told.map((t) => t.name).join(' '))
   await quiet.close()
 
+  // reached from a link of the site, with the music on: it begins by itself
   const loud = await browser.newContext(size)
-  const from = async (tail, prefs = null) => {
-    const page = await loud.newPage()
-    await page.goto(url + '?intro=off&sound=off#/profile')
-    await page.waitForSelector('.dock a')
-    await page.evaluate(({ href, prefs }) => {
-      if (prefs) localStorage.setItem('pirafu-lobby-prefs', JSON.stringify(prefs))
-      const a = document.createElement('a'); a.id = 'way'; a.href = href; a.textContent = 'lobby'; a.className = 'skip'
-      document.body.prepend(a)
-    }, { href: url + tail, prefs })
-    await page.focus('#way')
-    await Promise.all([page.waitForNavigation({ waitUntil: 'commit' }), page.keyboard.press('Enter')])
-    await page.waitForSelector('.dock a')
-    return page
-  }
-  const steps = (kind) => Object.values(sounds.boot[kind]).flat()
-  const whole = await from('?intro=full&t=12.5&scene=sky#/')
-  await over(whole, 8000)
-  const full = await probe(whole)
-  const at = (told, name) => told.find((t) => t.name === `boot-${name}`)?.at
-  const gaps = (told, kind) => Object.values(sounds.boot[kind]).every((list) => list.every(([name, after]) => Math.abs(at(told, name) - at(told, list[0][0]) - (after - list[0][1])) < 0.002))
-  check('boot: reached from a link of the site, the whole way in plays its notes, each once', full.audio.context === 'running' && full.sfx.told.filter((t) => t.kind === 'boot').map((t) => t.name).sort().join() === steps('full').map(([name]) => `boot-${name}`).sort().join(), full.sfx.told.map((t) => t.name).join(' '))
-  check('boot: the notes are set on the clock of the sound, at the distances the list gives', gaps(full.sfx.told, 'full'), JSON.stringify(full.sfx.told.map((t) => [t.name, +t.at.toFixed(3)])))
-  await whole.close()
-  const brief = await from('?intro=short&t=12.5&scene=sky#/')
-  await over(brief, 6000)
-  const short = await probe(brief)
-  check('boot: the brief way in plays its own notes', short.sfx.told.filter((t) => t.kind === 'boot').map((t) => t.name).sort().join() === steps('short').map(([name]) => `boot-${name}`).sort().join() && gaps(short.sfx.told, 'short'), short.sfx.told.map((t) => t.name).join(' '))
-  await brief.close()
-  // cut short: the notes fall silent, and those that had not begun never do
-  const cut = await from('?intro=full&t=12.5&scene=sky#/')
-  await cut.waitForFunction(() => 'on' in (document.getElementById('intro')?.dataset ?? {}), null, { timeout: 6000, polling: 50 }).catch(() => {})
-  await cut.waitForTimeout(500)
-  await cut.keyboard.press('Escape')
-  await cut.waitForTimeout(500)
-  const afterCut = await probe(cut)
-  check('boot: cut short, the notes fall silent, and those of the porthole never begin', afterCut.sfx.boot === 0 && afterCut.sfx.told.some((t) => t.kind === 'boot') && !afterCut.sfx.told.some((t) => /open|land/.test(t.name)), `${afterCut.sfx.boot} still sounding; ${afterCut.sfx.told.map((t) => t.name).join(' ')}`)
-  await cut.close()
-  // the music is held back until the way in has landed, and is moved into by its notes
-  const tune = await from('?intro=full&t=12.5&scene=sky#/', { bgm: 'on', track: 'creative-days-1' })
-  const during = await tune.evaluate(() => document.documentElement.dataset.bgm)
-  await over(tune, 8000)
-  const played = await tune.waitForFunction(() => document.documentElement.dataset.bgm === 'playing', null, { timeout: 15000 }).then(() => true, () => false)
-  const then = await probe(tune)
-  check('boot: with the music on, it waits for the way in and then begins by itself', during === 'off' && played, `${during} -> ${then.bgm}`)
-  check('boot: the notes are in the key of the music that follows', then.sfx.told.filter((t) => t.kind === 'boot').length > 0 && then.sfx.told.filter((t) => t.kind === 'boot').every((t) => Math.abs(t.rate - 2 ** (sounds.keys['creative-days-1'] / 12)) < 1e-6))
-  await tune.close()
+  const tune = await loud.newPage()
+  await tune.goto(url + '?sound=off#/profile')
+  await tune.waitForSelector('.dock a')
+  await tune.evaluate((href) => {
+    localStorage.setItem('pirafu-lobby-prefs', JSON.stringify({ bgm: 'on', track: 'creative-days-1' }))
+    const a = document.createElement('a'); a.id = 'way'; a.href = href; a.textContent = 'lobby'
+    document.body.prepend(a)
+  }, url + '?t=12.5&scene=sky#/')
+  await tune.focus('#way')
+  await Promise.all([tune.waitForNavigation({ waitUntil: 'commit' }), tune.keyboard.press('Enter')])
+  check('sound: reached from a link of the site with the music on, it begins by itself', await tune.waitForFunction(() => document.documentElement.dataset.bgm === 'playing', null, { timeout: 15000 }).then(() => true, () => false))
   await loud.close()
 
   // opened in a tab behind (from a link of the site, so the browser would let it sound): silent until it is looked at
   const behind = await browser.newContext(size)
   await behind.addInitScript(() => Object.defineProperty(Document.prototype, 'hidden', { get: () => true, configurable: true }))
   const back = await behind.newPage()
-  await back.goto(url + '?intro=off&sound=off#/profile')
+  await back.goto(url + '?sound=off#/profile')
   await back.waitForSelector('.dock a')
   await back.evaluate((href) => {
     localStorage.setItem('pirafu-lobby-prefs', JSON.stringify({ bgm: 'on', air: 'on' }))
-    const a = document.createElement('a'); a.id = 'way'; a.href = href; a.textContent = 'lobby'; a.className = 'skip'
+    const a = document.createElement('a'); a.id = 'way'; a.href = href; a.textContent = 'lobby'
     document.body.prepend(a)
-  }, url + '?intro=off&t=12.5&scene=sky#/')
+  }, url + '?t=12.5&scene=sky#/')
   await back.focus('#way')
   await Promise.all([back.waitForNavigation({ waitUntil: 'commit' }), back.keyboard.press('Enter')])
   await back.waitForSelector('.dock a')

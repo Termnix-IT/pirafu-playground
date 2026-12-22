@@ -47,7 +47,7 @@ for (const run of RUNS) {
   // WebKit says so in the console: pictures are taken only when asked for, and that line is not counted)
   const shot = async (name) => { if (shots) await page.screenshot({ path: path.join(shots, `${run.name}-${name}.png`) }) }
   try {
-    await page.goto(`${url}?intro=off&t=12.5&scene=sky&seed=11&debug#/`, { timeout: 120000 })
+    await page.goto(`${url}?greet=off&t=12.5&scene=sky&seed=11&debug#/`, { timeout: 120000 })
     const gl = await page.evaluate(() => {
       const canvas = document.createElement('canvas'), gl = canvas.getContext('webgl2')
       return { webgl2: !!gl, renderer: gl ? gl.getParameter(gl.RENDERER) : null, sound: typeof AudioContext !== 'undefined', browser: navigator.userAgent.replace(/^.*?(Firefox\/[\d.]+|Version\/[\d.]+).*$/, '$1') }

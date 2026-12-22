@@ -442,7 +442,7 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2()
   let down = null, pointed = null, marked = null
   function pick(e) {
-    if (!showsRoom() || !S.picking || !shown) return null
+    if (paused || !showsRoom() || !S.picking || !shown) return null
     const r = canvas.getBoundingClientRect()
     ndc.set((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height * 2 - 1))
     ray.setFromCamera(ndc, camera)
@@ -563,8 +563,20 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
         if (!el) continue
         const t = room.terms[k]
         v3.set(t.center.x, t.center.y + t.sh * 0.5 + 0.2, t.center.z).project(camera)   // just above the screen
-        const x = (v3.x * 0.5 + 0.5) * W
-        el.style.transform = `translate(-50%,-100%) translate(${x.toFixed(1)}px,${((-v3.y * 0.5 + 0.5) * H).toFixed(1)}px)`
+        const x = (v3.x * 0.5 + 0.5) * W, y = (-v3.y * 0.5 + 0.5) * H
+        el.style.transform = `translate(-50%,-100%) translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`
+        // the cursor of the lobby closes round the screen of the terminal that is pointed at: where that is, seen from
+        // the point under the sign (the corners of the screen as they are drawn; only where a sign is up: the pointer and
+        // the keyboard may each be on a terminal of their own)
+        if (k === pointed || k === marked) {
+          let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity
+          for (const p of t.corners) {
+            v3.copy(p).project(camera)
+            const px = (v3.x * 0.5 + 0.5) * W, py = (-v3.y * 0.5 + 0.5) * H
+            x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py)
+          }
+          for (const [name, v] of [['--ax', x0 - x], ['--ay', y0 - y], ['--aw', x1 - x0], ['--ah', y1 - y0]]) el.style.setProperty(name, `${v.toFixed(1)}px`)
+        }
         // Near a side of the screen the plate of the sign moves in: as far as leaves room for a focus ring round it
         // (need), and on to a margin like that of the UI (want) while its stem, which stays on the terminal, is
         // still under the straight part of its lower edge.
@@ -643,11 +655,11 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
     /** The resident strolls from place to place, or keeps to the place she is at. */
     setStrolls(on) { strolls = !!on; character?.linger(!strolls); arriving?.linger(!strolls) },
     /** Stops drawing altogether (the still-image mode), or resumes it. The loaded space is kept, so coming back is immediate. */
-    pause(on) { paused = on; held = true; if (!on) wake() },
+    pause(on) { paused = on; held = true; if (on) hover(null); else wake() },
     /** Terminals react to the pointer only in the lobby view. */
     setPicking(on) { S.picking = on; if (!on) hover(null) },
     /** Lights a terminal up as the pointer does, for the keyboard: the key of the terminal whose sign has the focus, or null. */
-    mark(key) { marked = key; light() },
+    mark(key) { marked = key; light(); wake() },
     /** Lights the terminals up one after the other, from left to right, once: they are there to be chosen. */
     greet() { if (!showsRoom() || S.sel) return; S.greet = 0; wake(3000) },
     wake,

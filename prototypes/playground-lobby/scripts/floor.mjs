@@ -105,13 +105,13 @@ export function clearanceAt(floor, x, z, ground, { reach = 0.6, step = 0.05, edg
 }
 
 /**
- * What the lobby shows that she must not stand in front of: the lobby's camera, and the screens and signposts of
- * the terminals, each as the points of its face (room coordinates). `before` is the line from a screen to where the
+ * What the lobby shows that she must not stand in front of: the lobby's camera, and the screens of the
+ * terminals, each as the points of its face (room coordinates). `before` is the line from a screen to where the
  * camera comes to stand when that terminal is opened.
  */
 export async function sights(page) {
   return page.evaluate(() => {
-    const d = window.__lobby.debug, T = d.THREE, box = new T.Box3()
+    const d = window.__lobby.debug, T = d.THREE
     const camera = d.camera.position.toArray()
     const targets = []
     for (const [key, t] of Object.entries(d.room.terms)) {
@@ -121,13 +121,6 @@ export async function sights(page) {
       for (const u of [-0.5, 0, 0.5]) for (const v of [-0.5, 0.5]) points.push([t.center.x + along.x * t.sw * u, t.center.y + t.sh * v, t.center.z + along.z * t.sw * u])
       // as far as the camera ever stands from it (stage.js: aim), on a wide screen with the sheet open
       targets.push({ name: key + ' screen', points, before: [[t.center.x, t.center.z], [t.center.x + t.normal.x * 3.6, t.center.z + t.normal.z * 3.6]] })
-      const sign = d.scene.getObjectByName('Terminal_sign-' + key)
-      if (sign) {
-        box.setFromObject(sign)
-        const plate = []
-        for (const x of [box.min.x, box.max.x]) for (const y of [box.max.y - 0.4, box.max.y]) plate.push([x, y, (box.min.z + box.max.z) / 2])
-        targets.push({ name: key + ' sign', points: plate })
-      }
     }
     // the picture the lobby shows: a point of the room goes to (x, y) of it, each from -1 to 1, by this matrix
     const picture = new T.Matrix4().multiplyMatrices(d.camera.projectionMatrix, d.camera.matrixWorldInverse).elements
