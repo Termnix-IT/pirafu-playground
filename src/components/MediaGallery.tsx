@@ -4,8 +4,9 @@ import type { ProjectMedia } from '../features/catalog/types'
 import { ArrowLeftIcon, ArrowRightIcon, CloseIcon, ExpandIcon } from './Icons'
 import { WorkImage } from './WorkImage'
 
-// The images of a row share one height: this many CSS px at the most, and no more than the lowest of them has.
-const rowHeight = (images: ProjectMedia[]) => Math.max(240, Math.min(432, ...images.map(({ height }) => height)))
+// The images of a row share one height: this many CSS px at the most (more where there is only one, which has the
+// row to itself), and no more than the lowest of them has.
+const rowHeight = (images: ProjectMedia[]) => Math.max(240, Math.min(images.length > 1 ? 432 : 576, ...images.map(({ height }) => height)))
 
 // Shows one image as large as the window allows, with the others an arrow key away. A native modal dialog: the
 // browser keeps the focus inside, closes it on Escape, and gives the focus back to the image that opened it.
@@ -18,6 +19,7 @@ function MediaViewer({ images, start, onClose }: { images: ProjectMedia[]; start
   const [fits, setFits] = useState(true)
   const media = images[index]
   const many = images.length > 1
+  const atOwnSize = zoomed && !fits
 
   // Before the measuring below: a closed dialog has no size.
   useLayoutEffect(() => { dialog.current?.showModal() }, [])
@@ -41,25 +43,25 @@ function MediaViewer({ images, start, onClose }: { images: ProjectMedia[]; start
       {!fits && <button type="button" className="button" onClick={() => setZoomed(!zoomed)}>{zoomed ? '全体を見る' : '元の大きさで見る'}</button>}
       <button type="button" className="button viewer__close" onClick={() => dialog.current?.close()}><CloseIcon size={18} />閉じる</button>
     </div>
-    <div ref={stage} className="viewer__stage" data-zoomed={zoomed && !fits ? '' : undefined} tabIndex={zoomed && !fits ? 0 : undefined}
+    <div ref={stage} className="viewer__stage" data-zoomed={atOwnSize ? '' : undefined} tabIndex={atOwnSize ? 0 : undefined}
       onClick={(event) => { if (event.target === event.currentTarget) dialog.current?.close() }}>
       <div className="viewer__image" style={{ '--width': `${media.width}px`, '--ratio': media.width / media.height } as CSSProperties}>
-        <WorkImage key={media.src} media={media} alt={media.alt} sizes={`min(100vw, ${Math.round(media.width * 1.6)}px)`} eager />
+        <WorkImage key={media.src} media={media} alt={media.alt} sizes={atOwnSize ? `${media.width}px` : `min(100vw, ${Math.round(media.width * 1.6)}px)`} eager />
       </div>
     </div>
-    <div className="viewer__foot">
+    {(many || !atOwnSize) && <div className="viewer__foot">
       {many && <button type="button" className="button" onClick={() => go(-1)}><ArrowLeftIcon size={18} />前の画像</button>}
-      <p aria-hidden="true">{media.alt}</p>
+      {!atOwnSize && <p aria-hidden="true">{media.alt}</p>}
       {many && <button type="button" className="button" onClick={() => go(1)}>次の画像<ArrowRightIcon size={18} /></button>}
-    </div>
+    </div>}
   </dialog>
 }
 
-function MediaImage({ media, eager = false, onOpen }: { media: ProjectMedia; eager?: boolean; onOpen: () => void }) {
+function MediaImage({ media, row, eager = false, onOpen }: { media: ProjectMedia; row: number; eager?: boolean; onOpen: () => void }) {
   const [failed, setFailed] = useState(false)
   if (failed) return <p role="status" className="media-error">画像を表示できません：{media.alt}</p>
   return <button type="button" className="media-open" onClick={onOpen}>
-    <WorkImage media={media} alt={media.alt} sizes={`min(100vw, ${Math.round(Math.min(media.width, 432 * media.width / media.height))}px)`} eager={eager} onError={() => setFailed(true)} />
+    <WorkImage media={media} alt={media.alt} sizes={`(max-width: 40rem) 100vw, min(100vw, ${Math.round(row * media.width / media.height)}px)`} eager={eager} onError={() => setFailed(true)} />
     <span className="media-open__mark"><ExpandIcon size={16} /></span><span className="visually-hidden">（拡大する）</span>
   </button>
 }
@@ -70,11 +72,12 @@ export function MediaGallery({ thumbnail, screenshots, transitionName }: { thumb
   const [opened, setOpened] = useState<number | null>(null)
   const images = thumbnail ? [thumbnail, ...screenshots] : screenshots
   if (!images.length) return null
+  const row = rowHeight(images)
   return <section aria-labelledby="media-title" className="media-section">
     <h2 id="media-title" className="section-title">紹介画像</h2>
-    <div className="media-gallery" style={{ '--row': `${rowHeight(images)}px` } as CSSProperties}>
+    <div className="media-gallery" style={{ '--row': `${row}px` } as CSSProperties}>
       {images.map((media, index) => <figure key={media.src} className="media-figure" style={{ '--ratio': media.width / media.height } as CSSProperties}>
-        {index === 0 ? <ViewTransition name={transitionName}><div><MediaImage media={media} eager onOpen={() => setOpened(index)} /></div></ViewTransition> : <MediaImage media={media} onOpen={() => setOpened(index)} />}
+        {index === 0 ? <ViewTransition name={transitionName}><div><MediaImage media={media} row={row} eager onOpen={() => setOpened(index)} /></div></ViewTransition> : <MediaImage media={media} row={row} onOpen={() => setOpened(index)} />}
         <figcaption>{media.alt}</figcaption>
       </figure>)}
     </div>

@@ -92,7 +92,7 @@ async function verifyDist() {
 
   // The sitemap names every listed work and nothing else, and robots.txt points at it.
   assert(files.includes('sitemap.xml') && (await fs.readFile(path.join(dist, 'sitemap.xml'), 'utf8')) === sitemapOf(expected.catalog), 'sitemap.xmlが掲載中の作品と一致しません');
-  assert((await fs.readFile(path.join(root, 'public/robots.txt'), 'utf8')).includes(`Sitemap: ${SITE}/sitemap.xml`), 'robots.txtがsitemap.xmlを指していません');
+  assert((await fs.readFile(path.join(root, 'public/robots.txt'), 'utf8')).split(/\r?\n/u).includes(`Sitemap: ${SITE}/sitemap.xml`), 'robots.txtがsitemap.xmlを指していません');
 
   // The 3D lobby (scripts/build-lobby.mjs) sits under lobby/. Its 3D space must be the copy kept in the
   // repository, byte for byte, and hold nothing but what the lobby loads. Its key visuals and banners must be

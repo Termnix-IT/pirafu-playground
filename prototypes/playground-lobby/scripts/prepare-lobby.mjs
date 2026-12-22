@@ -149,7 +149,7 @@ const updateOf = (entry) => ({
   ...(entry.kind === 'project' && areaOf[entry.projectId] ? { workId: entry.projectId, area: areaOf[entry.projectId] } : {}),
 })
 const updates = changelog.map(updateOf)
-const latest = latestUpdates(1).map(updateOf)[0] ?? null
+const latest = latestUpdates(1, catalog.projects).map(updateOf)[0] ?? null
 
 const counts = catalog.categories
   .map(({ id, label }) => ({ label, count: listed.filter((project) => project.category === id).length }))

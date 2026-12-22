@@ -1732,6 +1732,9 @@ if (!only || only === 'context') {
     if (level === 'sky') await page.addInitScript(() => localStorage.setItem('pirafu-lobby-prefs', JSON.stringify({ view: 'sky' })))
     await page.goto(`${url}?intro=off&t=12.5&scene=sky&debug&seed=7&roam=off${level === 'sky' ? '' : `&quality=${level}`}#/`)
     await settled(page)
+    // (not the still picture, which stands in for a room that failed and looks the same before and after)
+    const live = () => page.evaluate((space) => document.documentElement.dataset.space === space, level === 'sky' ? 'sky' : 'ready')
+    const drawn = await live()
     await page.waitForTimeout(3000)
     const was = await light(page)
     await page.evaluate(() => { window.__lose = document.getElementById('gl').getContext('webgl2').getExtension('WEBGL_lose_context'); window.__lose.loseContext() })
@@ -1741,7 +1744,7 @@ if (!only || only === 'context') {
     await settled(page)
     await page.waitForTimeout(1800)
     const now = await light(page)
-    check(`context (${level}): lost and back, the lobby is as bright as before`, was.every((v, i) => Math.abs(v - now[i]) <= 4), `${was} -> ${now}`)
+    check(`context (${level}): lost and back, the lobby is drawn again, as bright as before`, drawn && await live() && was.every((v, i) => Math.abs(v - now[i]) <= 4), `${was} -> ${now}`)
     await page.close()
   }
   await context.close()

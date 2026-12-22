@@ -25,10 +25,10 @@ npm run catalog:check  # 作品レコードと画像だけを検査
 - `src/data/changelog.ts`：「このサイトについて」に出す更新履歴。新しい順に手書きする。
 - `catalog/`：作品レコード（`projects/<id>.json`）と元画像（`media/<id>/`）。`contracts/v1/`のJSON Schemaで検証する。
 - `prototypes/playground-lobby/`：3Dのロビー。`npm run build`は`scripts/build-lobby.mjs`でロビーを`dist/lobby/`へ出力する。本番では`/lobby/`で公開する。Portalとは別のページで、Portalのヘッダーにある「ロビー」から`<a>`でリンクしている。公開する3D空間と静止画には、Gitで管理している`space/`の写しを使う。3D空間を作り直したら、`node scripts/publish-space.mjs`で`space/`へ写してcommitする。ロビーのBGMには、Gitで管理している`bgm/`のMP3と、曲の一覧（`tracks.json`）を使う。`tracks.json`には、曲を切れ目なくくり返すためのループの場所（`loops`）も書く。元のWAVはGitに入れず、`node scripts/bgm.mjs`で、ループに合わせて切ったMP3に変換してcommitする。`loops`を書き換えたら、MP3も作り直す。作り直さないと、配信物の検査で落ちる。ロビーの効果音と環境音には、Gitで管理している`sound/`のMP3と、音の一覧（`sounds.json`）を使う。元のWAVはGitに入れず、`node scripts/sound.mjs`でMP3に変換してcommitする。`sound/`に置く音のファイルは、一覧にあるものだけにする。BGMも効果音も環境音も、`src/audio.js`の1つの出力を通して鳴らすので、音を足すときに別の出力を作らない。ロビーの部屋の住人（VRMのキャラクター）には、Gitで管理している`character/`のWeb用モデルを使う。元のVRMはGitに入れず、`node prototypes/playground-character/tools/build-web.mjs`でWeb用モデルに変換したものをcommitする。手順は`prototypes/playground-lobby/運用手順.md`にある。
-- `src/assets/`：トップの「ロビー」に出す部屋の写真。`node prototypes/playground-lobby/scripts/render-room.mjs`（ロビーの開発サーバーが必要）で撮る。部屋や住人の見た目を変えたら撮り直す。
-- `scripts/sitemap.mjs`：`sitemap.xml`の内容を作る。一覧に掲載している作品だけを載せる。ビルド時に`vite.config.ts`が書き出し、`verify-dist.mjs`が照合する。
+- `src/assets/`：トップにあるロビーへの案内に使う、部屋の写真を置く。`node prototypes/playground-lobby/scripts/render-room.mjs`（ロビーの開発サーバーが必要）で撮る。部屋や住人の見た目を変えたら撮り直す。
+- `scripts/sitemap.mjs`：`sitemap.xml`の内容を作る。載せるのは、トップ、「このサイトについて」、一覧に掲載している作品のページだけにする。ビルド時に`vite.config.ts`が書き出し、`verify-dist.mjs`が照合する。
 - `scripts/verify-dist.mjs`：配信物を許可リストで検査する。非掲載作品の文字列や停止中のURLが配信物に紛れ込んでいないかも確かめる。
-- `public/`：`_headers`（CSPなど）、ファビコン、ホーム画面用アイコン、OGP画像、`robots.txt`、テーマの初期化スクリプト（`theme.js`）だけを置く固定ファイル。
+- `public/`：固定ファイルとして、`_headers`（CSPなど）、ファビコン、ホーム画面用アイコン、OGP画像、`robots.txt`、テーマの初期化スクリプト（`theme.js`）だけを置く。
 
 ## 作品の掲載と更新
 

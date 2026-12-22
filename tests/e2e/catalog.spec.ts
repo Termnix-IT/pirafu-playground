@@ -111,7 +111,8 @@ test('メニューは選択中の項目だけを示し、切り替えても文�
   await expect(page.getByRole('heading', { name: '更新履歴' })).toBeVisible()
 })
 
-test('更新履歴のURLを直接開くと、見出しがヘッダーに隠れずに見える', async ({ page }) => {
+for (const width of [1280, 390, 320]) test(`更新履歴のURLを直接開くと、見出しがヘッダーに隠れずに見える（幅${width}px）`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 800 })
   const heading = page.getByRole('heading', { name: '更新履歴' })
   const clearOfHeader = () => heading.evaluate((element) => {
     const { top } = element.getBoundingClientRect()
@@ -142,6 +143,22 @@ test('幅320pxでもヘッダーのメニューが1行に収まる', async ({ pa
   expect(lines).toHaveLength(3)
   for (const { rows, height } of lines) { expect(rows).toBe(1); expect(height).toBeGreaterThanOrEqual(44) }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+})
+
+test('スマートフォンのカテゴリーは、字体の幅が変わっても行数が変わらない', async ({ page }) => {
+  // The Japanese font arrives after the first paint and is wider than the font of the device shown until then: chips
+  // that stood on one line and then on two pushed the works down. A tighter spacing stands in for a narrower font.
+  for (const width of [390, 412, 430, 470]) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto('/')
+    const chips = page.getByRole('navigation', { name: 'カテゴリー', exact: true })
+    await expect(chips.getByRole('link', { name: 'すべて' })).toBeVisible()
+    const heights = await chips.evaluate((nav) => ['normal', '-.15em', '.1em'].map((spacing) => {
+      nav.style.letterSpacing = spacing
+      return nav.getBoundingClientRect().height
+    }))
+    expect(new Set(heights).size, `幅${width}pxでの高さ: ${heights.join('、')}`).toBe(1)
+  }
 })
 
 test('テーマは未選択ならOSの設定に従い、切り替えた選択は再読み込み後も保たれる', async ({ page }) => {
@@ -248,6 +265,10 @@ test('スマートフォンでは、画像を元の大きさにして動かし�
   expect(await overflow()).toBe(0)
   await viewer.getByRole('button', { name: '元の大きさで見る' }).click()
   expect(await overflow()).toBeGreaterThan(900)
+  // The small copy that was enough for the whole image would only blur now.
+  const shown = viewer.getByRole('img')
+  const sharpest = (await shown.getAttribute('srcset'))!.split(', ').at(-1)!.split(' ')[0]
+  await expect.poll(() => shown.evaluate((img: HTMLImageElement) => img.currentSrc)).toBe(new URL(sharpest, page.url()).href)
   await viewer.getByRole('button', { name: '全体を見る' }).click()
   expect(await overflow()).toBe(0)
   await viewer.getByRole('button', { name: '閉じる' }).click()

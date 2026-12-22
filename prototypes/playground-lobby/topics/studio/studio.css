@@ -35,8 +35,8 @@ body { margin: 24px; background: #20242c; display: grid; gap: 24px; justify-cont
 /* ---- the lobby itself: the room at dusk with its resident, with quiet type over the sky and the sea */
 .b-lobby { background: #5a4f86 }
 .b-lobby .room { left: 0; top: 0; width: 420px; height: 180px }
-.b-lobby::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(58 38 84 / .9), rgb(58 38 84 / .82) 40%, rgb(58 38 84 / 0) 64%) }
+.b-lobby::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(58 38 84 / .92), rgb(58 38 84 / .88) 46%, rgb(58 38 84 / 0) 70%) }
 .b-lobby p { z-index: 1 }
-.b-lobby .kind { left: 24px; top: 24px; padding: 0 0 5px; border-bottom: 1px solid rgb(255 255 255 / .7); font-size: 10.5px; font-weight: 500; letter-spacing: .3em }
+.b-lobby .kind { left: 24px; top: 24px; padding: 0 0 5px; border-bottom: 1px solid rgb(255 255 255 / .7); font-size: 12px; font-weight: 500; letter-spacing: .26em }
 .b-lobby .name { left: 24px; top: 62px; font-size: 25px; font-weight: 500; line-height: 1.36; letter-spacing: .06em }
-.b-lobby .line { left: 24px; bottom: 22px; font-size: 11px; font-weight: 500; line-height: 1.5; color: rgb(255 255 255 / .94) }
+.b-lobby .line { left: 24px; bottom: 20px; font-size: 12px; font-weight: 500; line-height: 1.5; color: rgb(255 255 255 / .94) }

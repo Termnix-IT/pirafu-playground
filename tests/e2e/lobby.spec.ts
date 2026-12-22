@@ -20,6 +20,12 @@ test('ロビーのデータを読み込めないときは、案内と一覧へ�
   await expect(page.getByRole('navigation', { name: 'ロビーのメニュー' }).getByRole('link', { name: 'ゲーム' })).toBeVisible()
 })
 
+test('ロビーのデータの中身が壊れているときも、案内を出す', async ({ page }) => {
+  await page.route('**/lobby/assets/lobby.json', (route) => route.fulfill({ json: { works: null } }))
+  await page.goto('/lobby/')
+  await expect(page.getByRole('heading', { name: 'ロビーを読み込めませんでした' })).toBeFocused()
+})
+
 test('開いているシートの名前が、ページの題名に出る', async ({ page }) => {
   await page.goto('/lobby/?quality=still')
   await expect(page).toHaveTitle('ロビー | Pirafu2411 Playground')
@@ -65,6 +71,29 @@ test.describe('スマートフォンの横向き', () => {
         expect(inside, `${area} ${size.width}`).toBe(true)
       }
     }
+  })
+
+  test('横長のパネルでも、開発中の作品だと分かり、画面の画像を見られる', async ({ page }) => {
+    await page.goto('/lobby/?quality=still&intro=off#/tools/blue-archive-db')
+    const work = page.locator('.work[data-work="blue-archive-db"]')
+    await expect(work.locator('.work-state')).toBeVisible()
+    await expect(work.locator('.work-state')).toContainText('開発中')
+    await expect(work.locator('.work-visual')).toBeVisible()
+    // Held upright, the row of pictures above says both: the work does not repeat them.
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(page.locator('.pick .pk-meta')).toBeVisible()
+    await expect(work.locator('.work-state')).toBeHidden()
+    await expect(work.locator('.work-visual')).toBeHidden()
+  })
+
+  test('このタブに残った画質の記録が壊れていても、景色を描き続ける', async ({ page }) => {
+    const failures: string[] = []
+    page.on('pageerror', (error) => failures.push(error.message))
+    await page.addInitScript(() => sessionStorage.setItem('pirafu-lobby-level', 'constructor'))
+    await page.goto('/lobby/?intro=off')
+    await expect(page.locator('html')).toHaveAttribute('data-space', 'sky')
+    await expect.poll(() => page.evaluate(() => sessionStorage.getItem('pirafu-lobby-level'))).toMatch(/^(high|standard|low)$/)
+    expect(failures).toEqual([])
   })
 
   test('縦から横に回しても、3D空間を読み込まない', async ({ page }) => {

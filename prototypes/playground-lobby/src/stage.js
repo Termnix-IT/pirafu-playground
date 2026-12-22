@@ -620,7 +620,7 @@ export function createStage({ canvas, terminals, order, tags, hour, reduced, sho
     /** 'auto' starts at the best level (or at start, the level it settled on earlier in this session) and steps down if this machine cannot keep up; any other level is kept as chosen. */
     setQuality(level, start = null) {
       S.auto = level === 'auto'
-      S.level = S.auto ? (LEVELS[start] ? start : 'high') : level
+      S.level = S.auto ? (Object.hasOwn(LEVELS, start ?? '') ? start : 'high') : level
       pace.reset()
       applyLevel()
       wake(3000)

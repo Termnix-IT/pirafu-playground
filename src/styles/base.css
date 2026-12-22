@@ -150,9 +150,10 @@ p { word-break: auto-phrase; }
 .work-row__tags { display: flex; flex-wrap: wrap; gap: 0 .8rem; margin: 0; color: var(--text-muted); font-size: .8125rem; }
 .work-row__actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .4rem; }
 /* The way to the lobby: a wide photograph without the frame of a work, so that it is not taken for one. */
-.lobby-door { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1.25rem 2.5rem; margin-top: 1.5rem; }
-.lobby-door__frame { grid-column: 1 / -1; overflow: hidden; border-radius: var(--radius-lg); background: var(--media-bg); }
-.lobby-door__photo { width: 100%; }
+.lobby-door { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1.25rem 2.5rem; margin-top: 2.5rem; }
+/* lower than the row of a work, which comes first here */
+.lobby-door__frame { grid-column: 1 / -1; aspect-ratio: 3 / 1; overflow: hidden; border-radius: var(--radius-lg); background: var(--media-bg); }
+.lobby-door__photo { width: 100%; height: 100%; object-fit: cover; object-position: 50% 92%; }
 :root:not([data-theme="dark"]) .lobby-door__photo--dark, :root[data-theme="dark"] .lobby-door__photo--light { display: none; }
 .lobby-door__text { display: grid; gap: .35rem; }
 .lobby-door h2 { margin: 0; font-size: 1.5rem; font-weight: 700; line-height: 1.3; }
@@ -183,7 +184,7 @@ p { word-break: auto-phrase; }
 .media-figure { flex: 0 1 calc(var(--ratio) * var(--row)); min-width: 0; display: grid; gap: .5rem; margin: 0; }
 .media-open { position: relative; display: block; width: 100%; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--media-bg); cursor: zoom-in; overflow: hidden; }
 .media-open img { width: 100%; }
-.media-open__mark { position: absolute; right: .5rem; bottom: .5rem; display: grid; place-items: center; width: 2rem; height: 2rem; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); }
+.media-open__mark { position: absolute; right: .5rem; bottom: .5rem; display: grid; place-items: center; width: 2rem; height: 2rem; border: 1px solid var(--text-muted); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); }
 .media-open:hover .media-open__mark { background: var(--fill); }
 .media-figure figcaption { color: var(--text-muted); font-size: .8125rem; }
 .media-error { display: grid; place-items: center; min-height: 10rem; margin: 0; padding: 1rem; border: 1px dashed var(--line-strong); border-radius: var(--radius-md); text-align: center; }
@@ -202,7 +203,8 @@ html:has(.viewer[open]) { overflow: hidden; }
 .viewer__stage[data-zoomed] .viewer__image { width: var(--width); }
 .viewer__stage[data-zoomed] img { max-width: none; }
 .viewer__foot { justify-content: center; }
-.viewer__foot p { max-width: 42rem; margin: 0; color: var(--text-muted); font-size: .875rem; }
+/* as wide for a short description as for a long one, so that the arrows beside it stay where they are */
+.viewer__foot p { flex: 0 1 42rem; margin: 0; text-align: center; color: var(--text-muted); font-size: .875rem; }
 .related { display: grid; gap: 1rem; padding-top: 2rem; border-top: 1px solid var(--line); }
 .related__header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1rem; }
 .related__header a { font-size: .875rem; }
@@ -248,20 +250,29 @@ html:has(.viewer[open]) { overflow: hidden; }
 .puzzle__hint { flex: 1 1 14rem; margin: 0; color: var(--text-muted); font-size: .875rem; }
 
 @media (max-width: 40rem) {
+  /* the header takes two lines here */
+  #works, #changelog { scroll-margin-top: 7.5rem; }
   .site-logo { font-size: 1rem; }
   .site-nav a { padding-inline: .6rem; font-size: .875rem; }
-  .category-nav ul { flex-wrap: nowrap; margin-inline: calc(var(--gutter) * -1); padding: .2rem var(--gutter) .5rem; overflow-x: auto; scrollbar-width: none; }
-  .category-nav li { flex: none; }
+  .chip { padding-inline: .8rem; }
   .work-row__actions > *, .detail-head__actions > * { flex: 1 1 auto; }
   .updates-strip ol { flex-basis: 100%; flex-direction: column; }
   .lobby-door { grid-template-columns: minmax(0, 1fr); }
   .lobby-door__frame { aspect-ratio: 3 / 2; }
-  .lobby-door__photo { height: 100%; object-fit: cover; object-position: 42% 50%; }
-  .lobby-door__small { display: block; margin-top: .35rem; color: var(--text-muted); font-size: .8125rem; }
+  .lobby-door__photo { object-position: 42% 50%; }
+  .lobby-door__small { display: block; margin-top: .35rem; color: var(--text-muted); font-size: .875rem; }
+  .media-figure { flex-basis: 100%; }
   .viewer__foot { flex-wrap: wrap; justify-content: space-between; }
-  .viewer__foot p { order: -1; flex-basis: 100%; }
+  .viewer__foot p { order: -1; flex-basis: 100%; text-align: left; }
   .changelog li { grid-template-columns: 6.5rem minmax(0, 1fr); }
   .changelog li p { grid-column: 1 / -1; }
+}
+
+/* Phones: every category in view, two to a line. Left to wrap, they stood on one line in the font of the device and
+   on two in the web font, and the works below jumped when it arrived. */
+@media (max-width: 30rem) {
+  .category-nav ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .chip { width: 100%; justify-content: center; }
 }
 
 /* The narrowest phones: the three menu items stay on one line each. */

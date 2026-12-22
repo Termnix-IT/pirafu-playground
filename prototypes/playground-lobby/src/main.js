@@ -52,6 +52,7 @@ const PORTAL = BASE_URL === '/lobby/' ? '/' : 'https://pirafu2411.pages.dev/'
 // to try again or to go to the list of works, which does not need them.
 const DATA = await fetch(BASE_URL + 'assets/lobby.json', { signal: AbortSignal.timeout(20000) })
   .then((r) => { if (!r.ok) throw new Error(`lobby.json: ${r.status}`); return r.json() })
+  .then((data) => { if (![data?.works, data?.topics, data?.updates].every(Array.isArray)) throw new Error('lobby.json: not the data of the lobby'); return data })
   .catch((err) => { showBroken(); throw err })
 function showBroken() {
   intro?.leave()
@@ -339,13 +340,13 @@ const hostOf = (url) => { try { return new URL(url).host } catch { return '' } }
 // What a work says here: its name, a sentence or two to meet it by, and what a visitor has to know before opening
 // it. Its kind is the sheet's own title, the usual state goes without saying, and the tags, the full description
 // and the technical notes stay with the record: the portal's page of the work and its README carry them.
-// `alone`: no row of pictures stands above, so the state is named here instead.
-function workBody(work, alone) {
+// The state is named here as well, for where the row of pictures above does not show it (style.css).
+function workBody(work) {
   const visual = work.image ? `<img class="work-visual" src="${esc(BASE_URL + work.image.src)}" alt="${esc(work.image.alt)}" width="${work.image.width}" height="${work.image.height}">` : ''
   const { lead, note } = work.copy
   return `<article class="work" data-work="${esc(work.id)}">${visual}
       <h3 class="work-title">${esc(work.title)}</h3>
-      ${alone && work.statusShown ? `<p class="work-state"><span aria-hidden="true">${esc(work.statusMark)}</span>${esc(work.status)}</p>` : ''}
+      ${work.statusShown ? `<p class="work-state"><span aria-hidden="true">${esc(work.statusMark)}</span>${esc(work.status)}</p>` : ''}
       <p class="work-lead">${esc(lead)}</p>
       ${note ? `<p class="work-note">${esc(note)}</p>` : ''}
       <p class="work-more">${PORTAL === '/' ? `<a href="/projects/${esc(work.id)}"><span>くわしく見る</span>${icon('next', 14)}</a>` : `<a href="${PORTAL}projects/${esc(work.id)}" target="_blank" rel="noopener"><span>くわしく見る</span>${icon('out', 14)}${NEW_TAB}</a>`}</p>
@@ -365,7 +366,7 @@ function areaSheet(area, id) {
   const work = works.find((w) => w.id === id) ?? works[0]
   // The key visual is shown here only while neither the row of pictures nor a 3D terminal is showing it (CSS
   // decides): the sheet gives the words and the way in.
-  return { html: `${sheetHead(area)}${picker(area, works, work)}<div class="sheet-body">${workBody(work, works.length < 2)}</div>${workFoot(work)}`, work }
+  return { html: `${sheetHead(area)}${picker(area, works, work)}<div class="sheet-body">${workBody(work)}</div>${workFoot(work)}`, work }
 }
 // The note beside the terminal of X or YouTube: whose account it is, one sentence on what is there, and the way out.
 // Nothing is fetched from the service, so nothing here can go stale: no posts, no counts.

@@ -62,7 +62,7 @@ export function CatalogPage({ catalog }: { catalog: Catalog }) {
     <section className="updates-strip" aria-labelledby="updates-title">
       <h2 id="updates-title">更新履歴</h2>
       <ol>
-        {latestUpdates(3).map((entry) => {
+        {latestUpdates(3, catalog.projects).map((entry) => {
           const text = changelogText(entry, catalog.projects)
           return <li key={`${entry.date}-${text}`}>
             <time dateTime={entry.date}>{entry.date.slice(5).replace('-', '.')}</time>

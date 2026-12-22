@@ -600,7 +600,8 @@ void main(){
     const sinks = signLit !== signTo
     if (sinks) {
       signLit += (signTo - signLit) * Math.min(1, dt * 5)
-      if (Math.abs(signTo - signLit) < 0.004) signLit = signTo
+      // (where motion is reduced they are gone, and back, at once)
+      if (state.calm || Math.abs(signTo - signLit) < 0.004) signLit = signTo
     }
     // how far each terminal is into being chosen, 0 to 1: it comes and goes smoothly
     order.forEach((key) => {

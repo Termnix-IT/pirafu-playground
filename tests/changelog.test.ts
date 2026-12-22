@@ -19,12 +19,14 @@ describe('changelog', () => {
     }
   })
   it('shows visitors the newest entries without the fixes, and keeps those in the full list', () => {
-    const latest = latestUpdates(3)
+    const latest = latestUpdates(3, catalog.projects)
     expect(latest).toHaveLength(3)
     expect(latest.some((entry) => entry.kind === 'site' && entry.area === 'システム')).toBe(false)
     const others = changelog.filter((entry) => !(entry.kind === 'site' && entry.area === 'システム'))
     expect(latest).toEqual(others.slice(0, 3))
     expect(others.length).toBeLessThan(changelog.length)
+    const entries: ChangelogEntry[] = ['listed', 'unlisted', 'gone'].map((projectId) => ({ date: '2026-01-01', kind: 'project', projectId, action: '追加' }))
+    expect(latestUpdates(3, [{ id: 'listed', visibility: 'public' }, { id: 'unlisted', visibility: 'unlisted' }], entries)).toEqual([entries[0]])
   })
   it('writes every line in its form and never repeats one on the same day', () => {
     const lines = changelog.map((entry) => `${entry.date} ${changelogText(entry, catalog.projects)}`)
