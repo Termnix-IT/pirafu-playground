@@ -121,19 +121,22 @@ const prefs = readPrefs(store('localStorage', STORE), { scene: 'sky', time: 'aut
 const query = new URLSearchParams(location.search)
 const shoot = query.has('shoot')
 let fixedHour = query.has('t') && Number.isFinite(+query.get('t')) ? +query.get('t') : null
-if (SCENES.some((s) => s.key === query.get('scene'))) prefs.scene = query.get('scene')
-if (QUALITIES.some((q) => q.key === query.get('quality'))) prefs.quality = query.get('quality')
-if (shoot) { prefs.quality = 'high'; prefs.view = 'room'; root.dataset.shoot = '' }
+// What the address asks for (?scene=, ?quality=, ?sound=off, ?bgm=off) holds for this visit alone. `own` keeps the
+// visitor's own setting of whatever is lent another value here: that is what is saved, until the visitor changes
+// that very setting.
+const own = {}
+function lend(name, value) { own[name] ??= prefs[name]; prefs[name] = value }
+function pick(name, value) { delete own[name]; prefs[name] = value }
+if (SCENES.some((s) => s.key === query.get('scene'))) lend('scene', query.get('scene'))
+if (QUALITIES.some((q) => q.key === query.get('quality'))) lend('quality', query.get('quality'))
+if (shoot) { lend('quality', 'high'); lend('view', 'room'); root.dataset.shoot = '' }
 // ?character=off: the room without its resident, to compare (the setting is left as it is, and cannot be changed meanwhile)
 const unpeopled = query.get('character') === 'off'
 const peopled = () => !unpeopled && prefs.resident === 'on'
 const silent = query.get('sound') === 'off' || shoot
-if (prefs.bgm !== 'on' || query.get('bgm') === 'off' || silent) prefs.bgm = 'off'
-if (silent) prefs.sfx = prefs.air = 'off'
-// The music that could not be played is off for now, but the visitor's choice stays "on": the next visit tries again.
-let bgmFailed = false
-function choose(bgm) { bgmFailed = false; prefs.bgm = bgm }
-function save() { store('localStorage', STORE, JSON.stringify(bgmFailed ? { ...prefs, bgm: 'on' } : prefs)) }
+if (query.get('bgm') === 'off' || silent) lend('bgm', 'off')
+if (silent) for (const name of ['sfx', 'air']) lend(name, 'off')
+function save() { store('localStorage', STORE, JSON.stringify({ ...prefs, ...own })) }
 
 const systemReduced = matchMedia('(prefers-reduced-motion: reduce)')
 const reduced = () => prefs.motion === 'reduce' || systemReduced.matches
@@ -206,9 +209,9 @@ const bgm = createBgm({
   titleOf: (id) => TRACKS.find((t) => t.id === id).title,
   loopOf: (id) => BGM.loops[id] ?? null,
   nearSeam: query.get('bgm') === 'seam',
-  // a track that cannot be played leaves the music off (not kept: save)
-  onState(state) { if (state === 'failed') { bgmFailed = true; prefs.bgm = 'off' } showBgm(); cue('bgm', { state, track: prefs.track }) },
-  onToggle(on) { choose(on ? 'on' : 'off'); save(); applyBgm(true) },
+  // a track that cannot be played leaves the music off for now; the visitor's choice stays "on", and the next visit tries again
+  onState(state) { if (state === 'failed') lend('bgm', 'off'); showBgm(); cue('bgm', { state, track: prefs.track }) },
+  onToggle(on) { pick('bgm', on ? 'on' : 'off'); save(); applyBgm(true) },
 })
 function applyBgm(byHand) {
   applySound()
@@ -237,7 +240,7 @@ function showBgm() {
   }
   if (now.textContent !== text) now.textContent = text   // (a status that is written again is read out again)
 }
-$('barBgm').addEventListener('click', () => { choose(prefs.bgm === 'on' ? 'off' : 'on'); save(); applyBgm(true); cue(prefs.bgm) })
+$('barBgm').addEventListener('click', () => { pick('bgm', prefs.bgm === 'on' ? 'off' : 'on'); save(); applyBgm(true); cue(prefs.bgm) })
 
 // ------------------------------------------------------------------ lobby: the topics
 const topics = createTopics({ host: $('topics'), topics: DATA.topics ?? [], baseUrl: BASE_URL, reduced })
@@ -436,9 +439,8 @@ function bindSettings() {
     if (name === 'glass') prefs.opaque = value === 'off'
     else if (name === 'away') prefs.away = value === 'on' ? 'keep' : 'stop'
     else if (LEVELS.includes(name)) prefs[name] = +value
-    else if (name === 'bgm') choose(value)
-    else if (name in prefs) prefs[name] = value
-    if (name === 'track') choose('on')   // a track that is chosen is played
+    else if (name in prefs) pick(name, value)
+    if (name === 'track') pick('bgm', 'on')   // a track that is chosen is played
     save(); applyPrefs(name)
     cue(type === 'checkbox' ? value : 'change', { name, value })   // (a switch says which way it went)
     if (name === 'scene') saySky()
@@ -451,7 +453,7 @@ function bindSettings() {
   // as every other track does
   $('settings').addEventListener('click', (e) => {
     if (e.target.name !== 'track' || e.target.value !== prefs.track || prefs.bgm === 'on') return
-    choose('on'); save(); applyBgm(true)
+    pick('bgm', 'on'); save(); applyBgm(true)
   })
   // a level follows its slider while it moves (it is kept once it is let go), and the slider is filled up to its knob
   for (const input of $('settings').querySelectorAll('.vol')) {
@@ -601,7 +603,7 @@ function setSpace(status, detail) {
     if (!slowTimer) slowTimer = setTimeout(() => { root.dataset.slow = ''; setSpace('loading', step) }, 9000)
     const slow = 'slow' in root.dataset
     setNote(detail.step + (slow ? '-slow' : ''), STEP_TEXT[detail.step],
-      { quiet: true, action: slow ? { label: '静止画にする', run() { prefs.quality = 'still'; save(); applyPrefs('quality'); if (route.area === 'settings') applyRoute() } } : null })
+      { quiet: true, action: slow ? { label: '静止画にする', run() { pick('quality', 'still'); save(); applyPrefs('quality'); if (route.area === 'settings') applyRoute() } } : null })
   } else if (status === 'failed') setNote(status, '3D読込失敗', { action: { label: '再試行', run() { stage?.retry() } } })
   else if (status === 'lost') setNote(status, '3D停止', { action: { label: '再開', run() { location.reload() } } })
   else setNote('', '')

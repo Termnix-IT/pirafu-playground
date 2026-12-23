@@ -8,6 +8,7 @@ import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { choose, openTabOf } from './settings.mjs'
 import { measureFloor, sights, stroll, misfits, judgeStroll } from './floor.mjs'
 import { PLACES, DAIS } from '../src/space/places.js'
 import { ACTS, createRoam } from '../src/space/roam.js'
@@ -20,6 +21,8 @@ const { chromium } = require('@playwright/test')
 const args = process.argv.slice(2)
 const url = args.includes('--url') ? args[args.indexOf('--url') + 1] : 'http://127.0.0.1:5175/'
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : null
+const PARTS = ['pc', 'tablet', 'context', 'phone', 'first']
+if (args.includes('--only') && !PARTS.includes(only)) throw new Error(`--only: one of ${PARTS.join(', ')}`)
 
 let failed = 0
 function check(name, ok, detail = '') { if (!ok) failed += 1; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? '  ' + detail : ''}`) }
@@ -36,16 +39,6 @@ const settled = (page) => page.waitForFunction(() => ['ready', 'sky', 'still', '
 const active = (page) => page.evaluate(() => document.activeElement?.id ?? '')
 const hash = (page) => page.evaluate(() => location.hash)
 const topicIndex = (page) => page.evaluate(() => [...document.querySelectorAll('.tp-slide')].findIndex((s) => s.classList.contains('is-on')))
-// The settings are spread over tabs: the tab that holds a control is opened before the control is used.
-const openTabOf = (page, selector) => page.evaluate((sel) => { const panel = document.querySelector(sel).closest('[role="tabpanel"]'); if (panel?.hidden) document.getElementById(panel.getAttribute('aria-labelledby')).click() }, selector)
-// A choice of a few is a row of radio buttons; one of two is a switch.
-const choose = async (page, name, value) => {
-  const flip = page.locator(`input[name="${name}"][role="switch"]`)
-  if (await flip.count()) { await openTabOf(page, `input[name="${name}"]`); await flip.setChecked(value === 'on', { force: true }); return }
-  const sel = `input[name="${name}"][value="${value}"]`
-  await openTabOf(page, sel)
-  await page.locator(sel).check({ force: true })
-}
 const clearPrefs = (page) => page.evaluate(() => { localStorage.clear(); sessionStorage.clear() })
 // The signs of the room's terminals are buttons. They may take the focus only while the room is on screen with
 // nothing over it: this asks each of them to take it, and says whether one did.

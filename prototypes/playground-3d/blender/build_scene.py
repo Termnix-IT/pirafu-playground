@@ -30,7 +30,7 @@ import generated as G  # noqa: E402
 ARGV = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 GENERATED = set(ARGV[ARGV.index('--generated') + 1].split(',')) if '--generated' in ARGV else set()
 GEN_PARTS = {'terminal-game': ('body', 'parts'), 'terminal-tool': ('body', 'parts'), 'terminal-experiment': ('body', 'parts'),
-             'terminal-media': ('body',), 'floor-lamp': ('lamp',), 'daybed': ('body', 'parts'),
+             'terminal-media': ('body', 'parts'), 'floor-lamp': ('lamp',), 'daybed': ('body', 'parts'),
              'tree': ('tree',), 'vine': ('vine',),
              # modelled here from their adopted concepts, so they need no generated model
              'desk-game': (), 'desk-tool': (), 'table-experiment': (), 'cabinet-media': (), 'signpost': (), 'grass': (),
@@ -998,7 +998,7 @@ def generated_terminal(key, asset, root, top, accent, faces, pieces, width=None,
     if scr.data.polygons[0].normal.y > 0:
         scr.data.flip_normals()
 
-    if pieces and G.available(asset, ('parts',)):
+    if pieces:
         parts, _, _ = G.import_model(asset, 'parts', TERMS, texture=512, soften=soften)
         G.to_front_y(parts)
         found = sorted(G.split_along(parts, 0, len(pieces), TERMS), key=lambda o: -(G.bounds(o)[1].x - G.bounds(o)[0].x))

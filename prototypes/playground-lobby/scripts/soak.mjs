@@ -18,6 +18,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { measureFloor, judgeStroll } from './floor.mjs'
+import { choose as set, openTabOf } from './settings.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const require = createRequire(path.join(here, '..', '..', '..', 'package.json'))
@@ -219,8 +220,7 @@ if (withResident) {
 // ---------------------------------------------------------------- used hard
 // One round is what a restless visitor does: through every page at speed, a work opened and shut, every setting to
 // every value and back, the resident sent away and asked back, the UI hidden, the tab left and come back to.
-const openTabOf = (selector) => page.evaluate((sel) => { const panel = document.querySelector(sel)?.closest('[role="tabpanel"]'); if (panel?.hidden) document.getElementById(panel.getAttribute('aria-labelledby')).click() }, selector)
-const choose = async (name, value, pause = 350) => { const sel = `input[name="${name}"][value="${value}"]`; await openTabOf(sel); await page.locator(sel).check({ force: true }); await wait(pause) }
+const choose = async (name, value, pause = 350) => { await set(page, name, value); await wait(pause) }
 const go = async (to, pause = 150) => { await page.evaluate((h) => { location.hash = h }, to); await wait(pause) }
 const comes = () => page.waitForFunction(() => window.__lobby.debug.character?.shown, null, { timeout: 60000 }).then(() => true, () => false)
 async function round(n) {
@@ -242,9 +242,9 @@ async function round(n) {
   }
   await choose('motion', 'reduce', 500)
   await choose('motion', 'system', 300)
-  await choose('opaque', 'on', 300)
-  await choose('opaque', 'off', 300)
-  await openTabOf('#hideUi')
+  await choose('glass', 'off', 300)
+  await choose('glass', 'on', 300)
+  await openTabOf(page, '#hideUi')
   await page.click('#hideUi')
   await wait(600)
   await page.keyboard.press('Escape')

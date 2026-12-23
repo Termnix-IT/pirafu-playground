@@ -6,6 +6,7 @@
 import { copyFile, mkdir, readFile, readdir, rename, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { STILL_FILES as stills } from './stills-lib.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const assets = path.resolve(here, '..', 'public', 'assets')
@@ -17,11 +18,12 @@ const textures = JSON.parse(await readFile(path.join(assets, 'space-textures.jso
 if (!Array.isArray(textures) || !textures.every((name) => /^[a-z0-9_]+\.webp$/.test(name))) throw new Error('space-textures.json must list plain .webp file names')
 // in the order they are put in place: what the model and its list of textures name comes before them
 const files = [...new Set(['ao_room.webp', 'ao_terms.webp', 'ao_floor.webp', ...textures, 'space.glb', 'space-textures.json'])]
-const stills = (await readdir(path.join(assets, 'stills')).catch(() => [])).filter((name) => /^[a-z]+-[a-z]+(?:-[st])?\.webp$/.test(name))
-if (!stills.length) throw new Error('public/assets/stills is empty: run scripts/render-stills.mjs first')
-for (const name of files) {
-  if (!(await stat(path.join(assets, name)).catch(() => null))?.isFile()) throw new Error(`public/assets/${name} is missing: run scripts/prepare-lobby.mjs first`)
-}
+const there = async (name) => { const found = await stat(path.join(assets, name)).catch(() => null); return !!found?.isFile() && found.size > 0 }
+for (const name of files) if (!(await there(name))) throw new Error(`public/assets/${name} is missing: run scripts/prepare-lobby.mjs first`)
+// every time of day and scene, in every size: the lobby leaves out what is not there without a word
+const missing = []
+for (const name of stills) if (!(await there(`stills/${name}`))) missing.push(name)
+if (missing.length) throw new Error(`public/assets/stills: ${missing.length} of ${stills.length} are missing (${missing.join(', ')}): run scripts/render-stills.mjs first`)
 
 // The files are first made ready beside the old copy, so a failure while copying leaves the old copy as it was.
 // Then they are moved in one by one (the model and its list last, after what they name), and only when all are in
