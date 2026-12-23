@@ -44,11 +44,10 @@ const openTabOf = async (page, selector) => {
 }
 // A choice of a few is a row of radio buttons; one of two is a switch.
 const choose = async (page, name, value) => {
+  await openTabOf(page, `input[name="${name}"]`)
   const flip = page.locator(`input[name="${name}"][role="switch"]`)
-  if (await flip.count()) { await openTabOf(page, `input[name="${name}"]`); await flip.setChecked(value === 'on', { force: true }); return }
-  const sel = `input[name="${name}"][value="${value}"]`
-  await openTabOf(page, sel)
-  await page.locator(sel).check({ force: true })
+  if (await flip.count()) return flip.setChecked(value === 'on', { force: true })
+  await page.locator(`input[name="${name}"][value="${value}"]`).check({ force: true })
 }
 const clearPrefs = (page) => page.evaluate(() => { localStorage.clear(); sessionStorage.clear() })
 // The signs of the room's terminals are buttons. They may take the focus only while the room is on screen with
