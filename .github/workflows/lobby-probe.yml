@@ -6,19 +6,19 @@ permissions:
   contents: read
 jobs:
   probe:
-    name: ${{ matrix.os }} ${{ matrix.only }}
+    name: ${{ matrix.os }} ${{ matrix.n }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15, only: pc }
-          - { os: macos-26, only: pc }
-          - { os: xcode-27, only: pc }
-          - { os: macos-15-intel, only: pc tablet, probe: 1 }
-          - { os: macos-26-intel, only: context phone first, probe: 1 }
-          - { os: windows-latest, only: first first }
-          - { os: ubuntu-latest, only: first context }
+          - { os: macos-26, n: 1 }
+          - { os: macos-26, n: 2 }
+          - { os: macos-15, n: 3 }
+          - { os: windows-latest, n: 1, only: context phone }
+          - { os: windows-latest, n: 2, only: context phone }
+          - { os: windows-latest, n: 3, only: context phone }
+          - { os: windows-latest, n: 4, only: context phone }
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,16 +33,4 @@ jobs:
       - run: npm run browser:install -- ${{ runner.os == 'Linux' && '--with-deps' || '' }}
       - name: Probe
         shell: bash
-        env:
-          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/node_modules/.cache/ms-playwright
-        run: |
-          cd prototypes/playground-lobby
-          node scripts/prepare-lobby.mjs --space published
-          npx vite --host 127.0.0.1 --port 5175 --strictPort > vite.log 2>&1 &
-          for i in $(seq 60); do curl -sf http://127.0.0.1:5175/ > /dev/null && break; sleep 1; done
-          if [ -n '${{ matrix.probe }}' ]; then node scripts/ci-probe.mjs || true; fi
-          for only in ${{ matrix.only }}; do
-            echo "=== $only"; SECONDS=0
-            node scripts/check.mjs --only $only || true
-            echo "=== $only took $SECONDS s"
-          done
+        run: node prototypes/playground-lobby/scripts/check-ci.mjs ${{ matrix.only }}

@@ -2,7 +2,7 @@
 // carousel, routes, keyboard, settings, the music and the seam of its loops, the still-image mode, the terminals of
 // the 3D room (by pointer and by keyboard), the resident of the room, her two settings and what becomes of the lobby
 // when she cannot be fetched, and what a phone downloads.
-// Start the dev server first (npm run dev), then:  node scripts/check.mjs [--url http://127.0.0.1:5175/] [--only pc|tablet|context|phone|first]
+// Start the dev server first (npm run dev), then:  node scripts/check.mjs [--url http://127.0.0.1:5175/] [--only pc|tablet|context|phone|first] [--shared]
 // Exits with 1 if any check fails. Do not edit sources while it runs.
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -24,6 +24,10 @@ const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : null
 
 let failed = 0
 function check(name, ok, detail = '') { if (!ok) failed += 1; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? '  ' + detail : ''}`) }
+// What only a quick graphics card of its own can keep up with. With --shared (a machine of CI, which others use too)
+// it is measured and told all the same, but it fails nothing.
+const shared = args.includes('--shared')
+function checkSpeed(name, ok, detail = '') { if (shared) console.log(`skip ${name}  (${ok ? 'held' : 'did not hold'} here)${detail ? '  ' + detail : ''}`); else check(name, ok, detail) }
 // (--autoplay-policy: a browser that is driven lets every page sound at once; this one asks for the visitor's doing
 // first, as the browsers of visitors do)
 let browser = null
@@ -848,7 +852,7 @@ if (!only || only === 'pc') {
   const jumped = await hash(page) === '#/games' && Math.hypot(...soon.map((v, i) => v - home[i])) > 1 && Math.hypot(...soon.map((v, i) => v - later[i])) < 1e-4
   check('with reduced motion, a terminal opened by keyboard has the camera there at once', jumped, jumped ? '' : JSON.stringify({ home, soon, later }))
   await page.keyboard.press('Escape')
-  await page.emulateMedia({ reducedMotion: null })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
 
   // shadows: an edge as wide on the floor at every quality level, on a map no larger than 2048
   const shadowOf = (level) => page.evaluate(async (level) => {
@@ -902,7 +906,7 @@ if (!only || only === 'pc') {
     await page.evaluate(() => window.__lobby.debug.character.blink())
     const blinked = await page.waitForFunction(() => window.__lobby.debug.character.vrm.expressionManager.getValue('blink') > 0.3, null, { timeout: 2000 }).then(() => true, () => false)
     check('with reduced motion the resident stands still, and still blinks', apart(three, four) === 0 && blinked, `${apart(three, four).toExponential(1)} blink ${blinked}`)
-    await page.emulateMedia({ reducedMotion: null })
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
     // asked not to go about she is no statue either: a minute and a half of her time, lived through at once
     const stands = await page.evaluate((home) => {
       const lobby = window.__lobby, d = lobby.debug, c = d.character
@@ -1623,7 +1627,7 @@ if (!only || only === 'pc') {
   await slowed.waitForFunction(() => document.documentElement.dataset.space === 'ready', null, { timeout: 120000 })
   await slowed.waitForTimeout(5000)
   const levelBefore = await slowed.evaluate(() => window.__lobby.stage.level)
-  check('quality: left as it is, this machine keeps the best level through the judging at the start', levelBefore === 'high', levelBefore)
+  checkSpeed('quality: left as it is, this machine keeps the best level through the judging at the start', levelBefore === 'high', levelBefore)
   // What is owed to the judging is drawn in the room: over the sky alone it is kept (and the sky is not drawn at
   // the full rate for it), and it is drawn once the room is back.
   const kept = await slowed.evaluate(async () => {
@@ -1638,7 +1642,7 @@ if (!only || only === 'pc') {
     while (stage.debug.owed > 0 && performance.now() - began < 8000) await wait(100)
     return { start, sky, room: { owed: stage.debug.owed, level: stage.level, ms: Math.round(performance.now() - began) } }
   })
-  check('quality: the frames owed to the judging are kept over the sky alone, which is not drawn at the full rate for them, and are drawn once the room is back',
+  checkSpeed('quality: the frames owed to the judging are kept over the sky alone, which is not drawn at the full rate for them, and are drawn once the room is back',
     kept.start === 0 && kept.sky.owed === 100 && kept.sky.perSecond <= 36 && kept.room.owed === 0 && kept.room.level === 'high', JSON.stringify(kept))
   const throttle = await weak.newCDPSession(slowed)
   await throttle.send('Emulation.setCPUThrottlingRate', { rate: 20 })
@@ -1694,7 +1698,7 @@ if (!only || only === 'pc') {
     while (performance.now() - began < 6500) { stage.wake(300); await wait(100) }
     return { perSecond: stage.debug.drawnPerSecond, level: stage.level }
   })
-  check('pacing: on a display of 75 Hz (its callbacks made up) the room is drawn 75 times a second while something moves, and the automatic level stays at the best',
+  checkSpeed('pacing: on a display of 75 Hz (its callbacks made up) the room is drawn 75 times a second while something moves, and the automatic level stays at the best',
     on75.perSecond >= 70 && on75.perSecond <= 78 && on75.level === 'high', JSON.stringify(on75))
   await paced.close()
 }
