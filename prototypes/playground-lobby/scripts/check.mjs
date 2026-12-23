@@ -37,7 +37,8 @@ const active = (page) => page.evaluate(() => document.activeElement?.id ?? '')
 const hash = (page) => page.evaluate(() => location.hash)
 const topicIndex = (page) => page.evaluate(() => [...document.querySelectorAll('.tp-slide')].findIndex((s) => s.classList.contains('is-on')))
 // The settings are spread over tabs: the tab that holds a control is opened before the control is used.
-const openTabOf = (page, selector) => page.evaluate((sel) => { const panel = document.querySelector(sel).closest('[role="tabpanel"]'); if (panel?.hidden) document.getElementById(panel.getAttribute('aria-labelledby')).click() }, selector)
+// (a page is drawn a moment after its address is chosen: the control may not be there yet)
+const openTabOf = async (page, selector) => { await page.waitForSelector(selector, { state: 'attached' }); return page.evaluate((sel) => { const panel = document.querySelector(sel).closest('[role="tabpanel"]'); if (panel?.hidden) document.getElementById(panel.getAttribute('aria-labelledby')).click() }, selector) }
 // A choice of a few is a row of radio buttons; one of two is a switch.
 const choose = async (page, name, value) => {
   const flip = page.locator(`input[name="${name}"][role="switch"]`)
@@ -147,6 +148,7 @@ if (!only || only === 'pc') {
   await page.waitForTimeout(500)
   check('topics: the whole banner leads to its topic', await hash(page) === target, target)
   await page.keyboard.press('Escape')
+  await page.waitForTimeout(300)
 
   // keyboard: open an area from the dock, come back with Escape
   await page.focus('#dock-games')
