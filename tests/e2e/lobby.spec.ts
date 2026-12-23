@@ -49,6 +49,29 @@ test('保存された設定が壊れていても、初期値でロビーを開�
   expect(failures).toEqual([])
 })
 
+test('URLで指定した値は、ほかの設定を変えても保存されない', async ({ page }) => {
+  const own = { scene: 'water', quality: 'low', bgm: 'on', sfx: 'on', air: 'on' }
+  const saved = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), PREFS)
+  await page.addInitScript(([key, value]) => { if (!localStorage.getItem(key)) localStorage.setItem(key, value) }, [PREFS, JSON.stringify(own)])
+  await page.goto('/lobby/?quality=still&scene=cloud&sound=off#/settings')
+  expect(await data(page, 'scene')).toBe('cloud')
+  await page.getByRole('tab', { name: 'UI' }).click()
+  await page.locator('input[name="motion"][value="reduce"]').check({ force: true })
+  expect(await saved()).toMatchObject({ ...own, motion: 'reduce' })
+  // What the visitor changes here is their own from then on, and nothing else is.
+  await page.getByRole('tab', { name: '景色' }).click()
+  await page.locator('input[name="scene"][value="sky"]').check({ force: true })
+  await page.getByRole('tab', { name: 'サウンド' }).click()
+  await page.locator('input[name="sfx"]').setChecked(true, { force: true })
+  await page.locator('input[name="sfx"]').setChecked(false, { force: true })
+  expect(await saved()).toMatchObject({ ...own, scene: 'sky', sfx: 'off', motion: 'reduce' })
+  await page.goto('/lobby/?quality=still&bgm=off#/settings')
+  await page.getByRole('tab', { name: 'サウンド' }).click()
+  await expect(page.locator('input[name="bgm"]')).not.toBeChecked()
+  await page.locator('input[name="air"]').setChecked(false, { force: true })
+  expect(await saved()).toMatchObject({ ...own, scene: 'sky', sfx: 'off', air: 'off' })
+})
+
 test.describe('スマートフォンの横向き', () => {
   test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true })
 

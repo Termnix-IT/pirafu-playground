@@ -9,6 +9,7 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { LAUNCH } from './launch.mjs'
+import { choose, openTabOf } from './settings.mjs'
 import { measureFloor, sights, stroll, misfits, judgeStroll } from './floor.mjs'
 import { PLACES, DAIS } from '../src/space/places.js'
 import { ACTS, createRoam } from '../src/space/roam.js'
@@ -21,6 +22,8 @@ const { chromium } = require('@playwright/test')
 const args = process.argv.slice(2)
 const url = args.includes('--url') ? args[args.indexOf('--url') + 1] : 'http://127.0.0.1:5175/'
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : null
+const PARTS = ['pc', 'tablet', 'context', 'phone', 'first']
+if (args.includes('--only') && !PARTS.includes(only)) throw new Error(`--only: one of ${PARTS.join(', ')}`)
 
 let failed = 0
 function check(name, ok, detail = '') { if (!ok) failed += 1; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? '  ' + detail : ''}`) }
@@ -40,19 +43,6 @@ const settled = (page) => page.waitForFunction(() => ['ready', 'sky', 'still', '
 const active = (page) => page.evaluate(() => document.activeElement?.id ?? '')
 const hash = (page) => page.evaluate(() => location.hash)
 const topicIndex = (page) => page.evaluate(() => [...document.querySelectorAll('.tp-slide')].findIndex((s) => s.classList.contains('is-on')))
-// The settings are spread over tabs: the tab that holds a control is opened before the control is used.
-// (the sheet is drawn a moment after its address is chosen, and a closed one keeps what it last showed: it is waited for)
-const openTabOf = async (page, selector) => {
-  await page.waitForFunction((sel) => !document.getElementById('sheet').hidden && document.querySelector(sel), selector, { polling: 50 })
-  return page.evaluate((sel) => { const panel = document.querySelector(sel).closest('[role="tabpanel"]'); if (panel?.hidden) document.getElementById(panel.getAttribute('aria-labelledby')).click() }, selector)
-}
-// A choice of a few is a row of radio buttons; one of two is a switch.
-const choose = async (page, name, value) => {
-  await openTabOf(page, `input[name="${name}"]`)
-  const flip = page.locator(`input[name="${name}"][role="switch"]`)
-  if (await flip.count()) return flip.setChecked(value === 'on', { force: true })
-  await page.locator(`input[name="${name}"][value="${value}"]`).check({ force: true })
-}
 // What shows a moment after a key, by the next frames of the room: given a moment more where those come slowly.
 const soonest = (page, test) => page.waitForFunction(test, null, { timeout: 4000, polling: 50 }).catch(() => {})
 const signShown = () => { const tag = document.activeElement?.closest('.tag'); return !!tag && getComputedStyle(tag).opacity === '1' && window.__aimed(window.__lobby.debug.S.hover) }

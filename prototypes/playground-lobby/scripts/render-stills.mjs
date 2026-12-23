@@ -12,6 +12,7 @@ import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { STILL } from '../src/view.js'
+import { PHASES, SCENES } from './stills-lib.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const require = createRequire(path.join(here, '..', '..', '..', 'package.json'))
@@ -25,9 +26,6 @@ const out = path.resolve(here, '..', 'public', 'assets', 'stills')
 await mkdir(out, { recursive: true })
 
 const HEIGHT = 1200, WIDTH = Math.round(HEIGHT * STILL.aspect)
-// the hours match the middle of each phase the lobby tells apart (main.js: phaseOf)
-const PHASES = { morning: 7.6, day: 12.5, evening: 18.2, night: 22 }
-const SCENES = ['sky', 'cloud', 'water']
 const THUMB = { width: 320, height: 200 }
 
 const launchArgs = ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-webgl']
