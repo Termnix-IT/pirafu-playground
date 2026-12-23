@@ -13,6 +13,7 @@ import { createRequire } from 'node:module'
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { choose } from './settings.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const require = createRequire(path.join(here, '..', '..', '..', 'package.json'))
@@ -80,11 +81,10 @@ for (const run of RUNS) {
       await page.keyboard.press('Escape')
       await page.evaluate(() => { location.hash = '#/settings' })
       await page.waitForTimeout(800)
-      await page.click('#tab-draw')
-      await page.locator('input[name="resident"][value="off"]').check({ force: true })
+      await choose(page, 'resident', 'off')
       await page.waitForTimeout(1000)
       const gone = await page.evaluate(() => window.__lobby.debug.character === null)
-      await page.locator('input[name="resident"][value="on"]').check({ force: true })
+      await choose(page, 'resident', 'on')
       const back = await page.waitForFunction(() => window.__lobby.debug.character?.shown, null, { timeout: 240000 }).then(() => true, () => false)
       check(`${run.name}: the setting sends the resident away and brings her back`, gone && back, `away ${gone}, back ${back}`)
       await shot('settings')

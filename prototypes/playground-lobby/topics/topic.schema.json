@@ -27,7 +27,7 @@
       "description": "Where the banner leads: a work of the catalog (by id, so nothing about the work is repeated here), a page of the lobby, or an https page elsewhere.",
       "oneOf": [
         { "type": "object", "additionalProperties": false, "required": ["work"], "properties": { "work": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" } } },
-        { "type": "object", "additionalProperties": false, "required": ["route"], "properties": { "route": { "enum": ["games", "tools", "lab", "media", "profile", "updates"] } } },
+        { "type": "object", "additionalProperties": false, "required": ["route"], "properties": { "route": { "enum": ["games", "tools", "lab", "media", "x", "youtube", "profile", "updates"] } } },
         { "type": "object", "additionalProperties": false, "required": ["url"], "properties": { "url": { "type": "string", "pattern": "^https://[^\\s/]+\\.[^\\s/]+(?:/\\S*)?$", "maxLength": 500 } } }
       ]
     },

@@ -83,7 +83,6 @@ function recorder() {
     if (document.querySelector('.dock a')) mark('ui')
     const still = document.querySelector('.backdrop img, #still')
     if (still && still.complete && still.naturalWidth > 0) mark('still')
-    if (document.getElementById('gl')?.classList.contains('is-live') || root.dataset.sky === 'live') mark('sky')
     if (root.dataset.space === 'ready') mark('room')
     if (root.dataset.space === 'failed' || root.dataset.space === 'none') mark('failed')
     // (the resident is seen through the lobby's debugging handle: the pages are opened with ?debug)
@@ -112,7 +111,7 @@ async function visit(context, wait = 240000 * slow) {
     const blocking = m.longTasks.filter(([start]) => start <= (m.ui ?? 0) + 50)
     const interactive = Math.max(m.ui ?? 0, ...blocking.map(([start, duration]) => start + duration))
     return {
-      firstPaint: paint['first-contentful-paint'] ?? null, ui: m.ui ?? null, interactive, still: m.still ?? null, sky: m.sky ?? null, room: m.room ?? null, character: m.character ?? null, failed: m.failed ?? null,
+      firstPaint: paint['first-contentful-paint'] ?? null, ui: m.ui ?? null, interactive, still: m.still ?? null, room: m.room ?? null, character: m.character ?? null, failed: m.failed ?? null,
       longestTask: Math.max(0, ...m.longTasks.map(([, duration]) => duration)), blockedTotal: m.longTasks.reduce((sum, [, duration]) => sum + Math.max(0, duration - 50), 0),
       // what holds the page up once the room is on screen (the resident is fetched and built then): [start, length] of each long task
       lateTasks: m.room === undefined ? [] : m.longTasks.filter(([start]) => start > m.room),
@@ -127,7 +126,7 @@ const withoutResources = (run) => Object.fromEntries(Object.entries(run).filter(
 const median = (values) => { const v = values.filter((x) => x !== null && x !== undefined).sort((a, b) => a - b); return v.length ? v[Math.floor((v.length - 1) / 2)] : null }
 const spread = (values) => { const v = values.filter((x) => x !== null && x !== undefined); return v.length ? [Math.min(...v), Math.max(...v)] : null }
 function summarise(list) {
-  const keys = ['firstPaint', 'ui', 'interactive', 'still', 'sky', 'room', 'character', 'longestTask', 'blockedTotal', 'heapMB']
+  const keys = ['firstPaint', 'ui', 'interactive', 'still', 'room', 'character', 'longestTask', 'blockedTotal', 'heapMB']
   return Object.fromEntries(keys.map((k) => [k, { median: median(list.map((r) => r[k])), range: spread(list.map((r) => r[k])) }]))
 }
 function transfer(resources) {
@@ -148,7 +147,7 @@ if (!only || only === 'cold') {
     const context = await browser.newContext(screen)
     const r = await visit(context)
     list.push(r)
-    console.log('cold', i + 1, JSON.stringify({ ui: r.ui, interactive: r.interactive, still: r.still, sky: r.sky, room: r.room, character: r.character, longestTask: r.longestTask, lateTasks: r.lateTasks }))
+    console.log('cold', i + 1, JSON.stringify({ ui: r.ui, interactive: r.interactive, still: r.still, room: r.room, character: r.character, longestTask: r.longestTask, lateTasks: r.lateTasks }))
     await browser.close()
   }
   report.cold = { summary: summarise(list), transfer: transfer(list[0].resources), runs: list.map(withoutResources) }
@@ -161,7 +160,7 @@ if (!only || only === 'warm') {
     // the browser is closed between runs so that its caches are written to disk and read back, as on a return visit
     const context = await chromium.launchPersistentContext(profile, { channel, args: GPU, ...screen })
     const r = await visit(context)
-    if (i > 0) { list.push(r); console.log('warm', i, JSON.stringify({ ui: r.ui, interactive: r.interactive, still: r.still, sky: r.sky, room: r.room, character: r.character, longestTask: r.longestTask, lateTasks: r.lateTasks })) }
+    if (i > 0) { list.push(r); console.log('warm', i, JSON.stringify({ ui: r.ui, interactive: r.interactive, still: r.still, room: r.room, character: r.character, longestTask: r.longestTask, lateTasks: r.lateTasks })) }
     await context.close()
   }
   report.warm = { summary: summarise(list), transfer: transfer(list[0].resources), runs: list.map(withoutResources) }

@@ -3,6 +3,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateCatalog } from './catalog.mjs';
+import { holds, holdsWhole, readingsOf } from './delivered-text.mjs';
 import { SITE, sitemapOf } from './sitemap.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -239,11 +240,12 @@ async function verifyDist() {
     const text = bytes.toString('utf8');
     assert(!/-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----/.test(text), `秘密鍵形式の内容が含まれています: ${name}`);
     assert(!/[#@]\s*sourceMappingURL\s*=/.test(text), `配信物にソースマップ参照があります: ${name}`);
+    const readings = readingsOf(text);
     for (const value of forbiddenUrls) {
-      assert(!text.includes(value) && !text.includes(JSON.stringify(value)), `停止中または非掲載の起動URLが配信物に含まれています: ${name}`);
+      assert(!holds(readings, value), `停止中または非掲載の起動URLが配信物に含まれています: ${name}`);
     }
     for (const value of hiddenText) {
-      assert(!text.includes(JSON.stringify(value)), `非掲載作品の本文が配信物に含まれています: ${name}`);
+      assert(!holdsWhole(readings, value), `非掲載作品の本文が配信物に含まれています: ${name}`);
     }
     if (name.endsWith('.css')) assert(!/url\(\s*["']?data:/i.test(text), `CSPで読み込めないdata: URLがCSSに含まれています: ${name}`);
     if (name.endsWith('.html')) assert(!/\sstyle\s*=|<style|<script(?![^>]*\ssrc=)|\ssrc\s*=\s*["']?data:/i.test(text), `CSPで止まる記述がHTMLに含まれています: ${name}`);
