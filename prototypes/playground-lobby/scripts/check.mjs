@@ -8,6 +8,7 @@ import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { LAUNCH } from './launch.mjs'
 import { measureFloor, sights, stroll, misfits, judgeStroll } from './floor.mjs'
 import { PLACES, DAIS } from '../src/space/places.js'
 import { ACTS, createRoam } from '../src/space/roam.js'
@@ -25,10 +26,9 @@ let failed = 0
 function check(name, ok, detail = '') { if (!ok) failed += 1; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? '  ' + detail : ''}`) }
 // (--autoplay-policy: a browser that is driven lets every page sound at once; this one asks for the visitor's doing
 // first, as the browsers of visitors do)
-const launchArgs = ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-webgl', '--autoplay-policy=document-user-activation-required']
 let browser = null
 for (const channel of [undefined, 'chrome', 'msedge']) {
-  try { browser = await chromium.launch({ args: launchArgs, ...(channel ? { channel } : {}) }); break } catch { continue }
+  try { browser = await chromium.launch({ args: LAUNCH, ...(channel ? { channel } : {}) }); break } catch { continue }
 }
 if (!browser) throw new Error('No Chromium-based browser found. Run "npm run browser:install" at the repository root.')
 const space = (page) => page.evaluate(() => document.documentElement.dataset.space)

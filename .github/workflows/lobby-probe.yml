@@ -1,0 +1,38 @@
+name: Lobby probe (temporary)
+on:
+  push:
+    branches: [claude/nervous-khayyam-a4c11c]
+permissions:
+  contents: read
+jobs:
+  probe:
+    name: ${{ matrix.os }} ${{ matrix.only }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        only: [pc, tablet, context, phone, first]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          check-latest: true
+          cache: npm
+      - run: npm ci
+      - run: npm run browser:install -- ${{ runner.os == 'Linux' && '--with-deps' || '' }}
+      - name: Probe
+        shell: bash
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/node_modules/.cache/ms-playwright
+        run: |
+          cd prototypes/playground-lobby
+          node scripts/prepare-lobby.mjs --space published
+          npx vite --host 127.0.0.1 --port 5175 --strictPort > vite.log 2>&1 &
+          for i in $(seq 60); do curl -sf http://127.0.0.1:5175/ > /dev/null && break; sleep 1; done
+          node scripts/ci-probe.mjs || true
+          node scripts/check.mjs --only ${{ matrix.only }}
