@@ -37,8 +37,11 @@ const active = (page) => page.evaluate(() => document.activeElement?.id ?? '')
 const hash = (page) => page.evaluate(() => location.hash)
 const topicIndex = (page) => page.evaluate(() => [...document.querySelectorAll('.tp-slide')].findIndex((s) => s.classList.contains('is-on')))
 // The settings are spread over tabs: the tab that holds a control is opened before the control is used.
-// (a page is drawn a moment after its address is chosen: the control may not be there yet)
-const openTabOf = async (page, selector) => { await page.waitForSelector(selector, { state: 'attached' }); return page.evaluate((sel) => { const panel = document.querySelector(sel).closest('[role="tabpanel"]'); if (panel?.hidden) document.getElementById(panel.getAttribute('aria-labelledby')).click() }, selector) }
+// (the sheet is drawn a moment after its address is chosen, and a closed one keeps what it last showed: it is waited for)
+const openTabOf = async (page, selector) => {
+  await page.waitForFunction((sel) => !document.getElementById('sheet').hidden && document.querySelector(sel), selector, { polling: 50 })
+  return page.evaluate((sel) => { const panel = document.querySelector(sel).closest('[role="tabpanel"]'); if (panel?.hidden) document.getElementById(panel.getAttribute('aria-labelledby')).click() }, selector)
+}
 // A choice of a few is a row of radio buttons; one of two is a switch.
 const choose = async (page, name, value) => {
   const flip = page.locator(`input[name="${name}"][role="switch"]`)

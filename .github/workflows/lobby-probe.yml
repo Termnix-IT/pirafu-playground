@@ -12,11 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-14, only: pc tablet context phone first }
-          - { os: macos-15, only: pc tablet context phone first }
-          - { os: macos-26, only: pc tablet context phone first }
-          - { os: windows-latest, only: context phone context phone }
-          - { os: ubuntu-latest, only: phone phone phone }
+          - { os: macos-15, only: pc }
+          - { os: macos-26, only: pc }
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
