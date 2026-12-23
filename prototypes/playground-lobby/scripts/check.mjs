@@ -31,11 +31,9 @@ function check(name, ok, detail = '') { if (!ok) failed += 1; console.log(`${ok 
 // it is measured and told all the same, but it fails nothing.
 const shared = args.includes('--shared')
 function checkSpeed(name, ok, detail = '') { if (shared) console.log(`skip ${name}  (${ok ? 'held' : 'did not hold'} here)${detail ? '  ' + detail : ''}`); else check(name, ok, detail) }
-// (--autoplay-policy: a browser that is driven lets every page sound at once; this one asks for the visitor's doing
-// first, as the browsers of visitors do)
 let browser = null
 for (const channel of [undefined, 'chrome', 'msedge']) {
-  try { browser = await chromium.launch({ args: LAUNCH, ...(channel ? { channel } : {}) }); break } catch { continue }
+  try { browser = await chromium.launch({ ...LAUNCH, ...(channel ? { channel } : {}) }); break } catch { continue }
 }
 if (!browser) throw new Error('No Chromium-based browser found. Run "npm run browser:install" at the repository root.')
 const space = (page) => page.evaluate(() => document.documentElement.dataset.space)
@@ -100,6 +98,7 @@ if (!only || only === 'pc') {
   await settled(page)
   await page.waitForTimeout(1200)
   check('the room loads', await space(page) === 'ready')
+  await soonest(page, () => getComputedStyle(document.getElementById('gl')).opacity === '1')
   check('the still is hidden once the room is drawn', await page.evaluate(() => getComputedStyle(document.getElementById('backdrop')).visibility === 'hidden' && getComputedStyle(document.getElementById('gl')).opacity === '1'))
   check('the loading note is gone', !(await page.locator('#spaceNote').isVisible()))
 

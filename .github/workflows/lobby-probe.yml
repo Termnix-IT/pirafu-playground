@@ -30,13 +30,4 @@ jobs:
       - run: npm run browser:install -- ${{ runner.os == 'Linux' && '--with-deps' || '' }}
       - name: Probe
         shell: bash
-        env:
-          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/node_modules/.cache/ms-playwright
-        run: |
-          cd prototypes/playground-lobby
-          node scripts/prepare-lobby.mjs --space published
-          npx vite --host 127.0.0.1 --port 5175 --strictPort > vite.log 2>&1 &
-          for i in $(seq 60); do curl -sf http://127.0.0.1:5175/ > /dev/null && break; sleep 1; done
-          node scripts/raf-probe.mjs || true
-          kill %1; sleep 2
-          node scripts/check-ci.mjs
+        run: node prototypes/playground-lobby/scripts/check-ci.mjs
