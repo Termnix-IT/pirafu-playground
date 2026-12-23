@@ -53,6 +53,10 @@ const choose = async (page, name, value) => {
   if (await flip.count()) return flip.setChecked(value === 'on', { force: true })
   await page.locator(`input[name="${name}"][value="${value}"]`).check({ force: true })
 }
+// What shows a moment after a key, by the next frames of the room: given a moment more where those come slowly.
+const soonest = (page, test) => page.waitForFunction(test, null, { timeout: 4000, polling: 50 }).catch(() => {})
+const signShown = () => { const tag = document.activeElement?.closest('.tag'); return !!tag && getComputedStyle(tag).opacity === '1' && window.__aimed(window.__lobby.debug.S.hover) }
+const signsHidden = () => getComputedStyle(document.getElementById('tags')).visibility === 'hidden'
 const clearPrefs = (page) => page.evaluate(() => { localStorage.clear(); sessionStorage.clear() })
 // The signs of the room's terminals are buttons. They may take the focus only while the room is on screen with
 // nothing over it: this asks each of them to take it, and says whether one did.
@@ -807,6 +811,7 @@ if (!only || only === 'pc') {
     const [term, , , name] = SIGNS.find(([, key]) => `term-${key}` === id)
     await page.keyboard.press('Tab')
     await page.waitForTimeout(350)
+    await soonest(page, signShown)
     const seen = await page.evaluate((term) => {
       const b = document.activeElement, tag = b.closest('.tag'), r = b.getBoundingClientRect(), s = getComputedStyle(b)
       return {
@@ -828,6 +833,7 @@ if (!only || only === 'pc') {
       for (let i = 0; i < 4 && await active(page) !== `term-${key}`; i++) await page.keyboard.press('Shift+Tab')
       await page.keyboard.press(press)
       await page.waitForTimeout(450)
+      await soonest(page, signsHidden)
       const opened = { hash: await hash(page), sheet: await page.locator('#sheet.is-in').isVisible() && await page.locator('#sheetTitle > span').textContent() === label, focus: await active(page), camera: await page.evaluate(() => window.__lobby.debug.S.sel), signs: await signsReachable(page) || await signsNamed(page) > 0 }
       await page.keyboard.press('Escape')
       await page.waitForTimeout(350)
@@ -931,10 +937,13 @@ if (!only || only === 'pc') {
     check('when the room opens she is found at any of her places, doing any of the things she does, and the same for the same seed',
       Object.keys(found).length === Object.keys(PLACES).length && Math.max(...Object.values(found)) < 400 * 0.3 && Object.keys(doing).length === Object.keys(ACTS).length && again, `${JSON.stringify(found)} ${JSON.stringify(doing)}`)
   }
+  // (what the room holds is another count at every level of quality: on a shared machine, where the automatic level may
+  // go down in between, it is held at the best)
+  const steady = shared ? '&quality=high' : ''
   const bare = await context.newPage()
   const bareRequests = []
   bare.on('request', (r) => bareRequests.push(r.url()))
-  await bare.goto(`${url}?greet=off&character=off&t=12.5&scene=sky#/`)
+  await bare.goto(`${url}?greet=off&character=off&t=12.5&scene=sky${steady}#/`)
   await settled(bare)
   await bare.waitForTimeout(2500)
   check('asked to stay away, the resident is not fetched, and the room is as it was', await space(bare) === 'ready' && await bare.evaluate(() => window.__lobby.debug.character === null) && !bareRequests.some((u) => /\/character|\.vrm|three-vrm/.test(u)), bareRequests.filter((u) => /\/character|\.vrm|three-vrm/.test(u)).slice(0, 2).join(' '))
@@ -978,7 +987,7 @@ if (!only || only === 'pc') {
   host.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
   const models = []
   host.on('request', (r) => { if (/\.vrm(\?|$)/.test(r.url())) models.push(r.url()) })
-  await host.goto(`${url}?greet=off&t=12.5&scene=sky&seed=11#/`)
+  await host.goto(`${url}?greet=off&t=12.5&scene=sky&seed=11${steady}#/`)
   await clearPrefs(host)
   await host.reload()
   await settled(host)
@@ -1721,6 +1730,7 @@ if (!only || only === 'tablet') {
     for (let i = 0; i < 4; i++) {
       await page.keyboard.press('Shift+Tab')
       await page.waitForTimeout(350)
+      await soonest(page, signShown)
       reached.push(await page.evaluate(() => {
         const b = document.activeElement, tag = b.closest('.tag'), r = b.getBoundingClientRect()
         return { id: b.id, shown: !!tag && getComputedStyle(tag).opacity === '1', inside: r.left >= 6 && r.top >= 6 && r.right <= innerWidth - 6 && r.bottom <= innerHeight - 6, aimed: !!tag && window.__aimed(window.__lobby.debug.S.hover) }
