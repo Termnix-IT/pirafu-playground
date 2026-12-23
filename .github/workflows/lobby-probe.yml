@@ -11,8 +11,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest]
-        only: [all]
+        include:
+          - { os: macos-14, only: pc tablet context phone first }
+          - { os: macos-15, only: pc tablet context phone first }
+          - { os: macos-26, only: pc tablet context phone first }
+          - { os: windows-latest, only: context phone context phone }
+          - { os: ubuntu-latest, only: phone phone phone }
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -34,7 +38,7 @@ jobs:
           node scripts/prepare-lobby.mjs --space published
           npx vite --host 127.0.0.1 --port 5175 --strictPort > vite.log 2>&1 &
           for i in $(seq 60); do curl -sf http://127.0.0.1:5175/ > /dev/null && break; sleep 1; done
-          for only in pc tablet context phone first; do
+          for only in ${{ matrix.only }}; do
             echo "=== $only"; SECONDS=0
             node scripts/check.mjs --only $only || true
             echo "=== $only took $SECONDS s"
