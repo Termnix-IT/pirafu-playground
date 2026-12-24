@@ -60,6 +60,6 @@ npm run catalog:check  # 作品レコードと画像だけを検査
 
 ## Git・PR
 
-- mainは保護されている。PRを作り、必須チェック Verify（ubuntu-latest / windows-latest）を通し、squashでmergeする。mainに追いついていないPRはmergeできない（strict）。
+- mainは保護されているため、PRを作り、必須チェック Verify（ubuntu-latest / windows-latest）と Lobby (software) を通してからsquashでmergeする。mainに追いついていないPRはmergeできない（strict）。
 - mainへのmergeはCloudflare Pagesの本番公開につながる。`docs/`だけの変更はPagesのビルド対象から外している。
 - mergeが承認されたPRは、`gh pr merge <番号> --squash --auto --match-head-commit <SHA>`で自動mergeを予約し、CIの完了を待たない。ほかのPRがmergeされて遅れたら、`gh pr update-branch`で追従させ、新しい先頭コミットで予約し直す（CLIの登録PRは除く）。

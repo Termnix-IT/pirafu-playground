@@ -1,7 +1,13 @@
 version: 2
 updates:
+  # The prototypes keep lockfiles of their own: the 3D space, and the tools that
+  # prepare the lobby's model. One group for all three, so that three.js moves
+  # in step at the root and in playground-3d.
   - package-ecosystem: npm
-    directory: /
+    directories:
+      - /
+      - /prototypes/playground-3d
+      - /prototypes/playground-lobby
     schedule:
       interval: monthly
     cooldown:

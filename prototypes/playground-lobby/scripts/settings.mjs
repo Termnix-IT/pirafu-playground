@@ -2,9 +2,9 @@
 // browsers.mjs), so that a control that changes its kind is followed in one place.
 
 // The settings are spread over tabs: the tab that holds a control is opened before the control is used. (The sheet is
-// drawn a moment after the address changes, so what is looked for may not be there yet: it is waited for.)
+// drawn a moment after the address changes, and a closed one keeps what it last showed: it is waited for.)
 export async function openTabOf(page, selector) {
-  await page.waitForSelector(selector, { state: 'attached' })
+  await page.waitForFunction((sel) => !document.getElementById('sheet').hidden && document.querySelector(sel), selector, { polling: 50 })
   await page.evaluate((sel) => { const panel = document.querySelector(sel).closest('[role="tabpanel"]'); if (panel?.hidden) document.getElementById(panel.getAttribute('aria-labelledby')).click() }, selector)
 }
 

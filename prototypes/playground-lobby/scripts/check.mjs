@@ -2,12 +2,13 @@
 // carousel, routes, keyboard, settings, the music and the seam of its loops, the still-image mode, the terminals of
 // the 3D room (by pointer and by keyboard), the resident of the room, her two settings and what becomes of the lobby
 // when she cannot be fetched, and what a phone downloads.
-// Start the dev server first (npm run dev), then:  node scripts/check.mjs [--url http://127.0.0.1:5175/] [--only pc|tablet|context|phone|first]
+// Start the dev server first (npm run dev), then:  node scripts/check.mjs [--url http://127.0.0.1:5175/] [--only pc|tablet|context|phone|first] [--shared]
 // Exits with 1 if any check fails. Do not edit sources while it runs.
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { LAUNCH } from './launch.mjs'
 import { choose, openTabOf } from './settings.mjs'
 import { measureFloor, sights, stroll, misfits, judgeStroll } from './floor.mjs'
 import { PLACES, DAIS } from '../src/space/places.js'
@@ -26,12 +27,13 @@ if (args.includes('--only') && !PARTS.includes(only)) throw new Error(`--only: o
 
 let failed = 0
 function check(name, ok, detail = '') { if (!ok) failed += 1; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? '  ' + detail : ''}`) }
-// (--autoplay-policy: a browser that is driven lets every page sound at once; this one asks for the visitor's doing
-// first, as the browsers of visitors do)
-const launchArgs = ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-webgl', '--autoplay-policy=document-user-activation-required']
+// What only a quick graphics card of its own can keep up with. With --shared (a machine of CI, which others use too)
+// it is measured and told all the same, but it fails nothing.
+const shared = args.includes('--shared')
+function checkSpeed(name, ok, detail = '') { if (shared) console.log(`skip ${name}  (${ok ? 'held' : 'did not hold'} here)${detail ? '  ' + detail : ''}`); else check(name, ok, detail) }
 let browser = null
 for (const channel of [undefined, 'chrome', 'msedge']) {
-  try { browser = await chromium.launch({ args: launchArgs, ...(channel ? { channel } : {}) }); break } catch { continue }
+  try { browser = await chromium.launch({ ...LAUNCH, ...(channel ? { channel } : {}) }); break } catch { continue }
 }
 if (!browser) throw new Error('No Chromium-based browser found. Run "npm run browser:install" at the repository root.')
 const space = (page) => page.evaluate(() => document.documentElement.dataset.space)
@@ -39,6 +41,10 @@ const settled = (page) => page.waitForFunction(() => ['ready', 'sky', 'still', '
 const active = (page) => page.evaluate(() => document.activeElement?.id ?? '')
 const hash = (page) => page.evaluate(() => location.hash)
 const topicIndex = (page) => page.evaluate(() => [...document.querySelectorAll('.tp-slide')].findIndex((s) => s.classList.contains('is-on')))
+// What shows a moment after a key, by the next frames of the room: given a moment more where those come slowly.
+const soonest = (page, test) => page.waitForFunction(test, null, { timeout: 4000, polling: 50 }).catch(() => {})
+const signShown = () => { const tag = document.activeElement?.closest('.tag'); return !!tag && getComputedStyle(tag).opacity === '1' && window.__aimed(window.__lobby.debug.S.hover) }
+const signsHidden = () => getComputedStyle(document.getElementById('tags')).visibility === 'hidden'
 const clearPrefs = (page) => page.evaluate(() => { localStorage.clear(); sessionStorage.clear() })
 // The signs of the room's terminals are buttons. They may take the focus only while the room is on screen with
 // nothing over it: this asks each of them to take it, and says whether one did.
@@ -92,6 +98,7 @@ if (!only || only === 'pc') {
   await settled(page)
   await page.waitForTimeout(1200)
   check('the room loads', await space(page) === 'ready')
+  await soonest(page, () => getComputedStyle(document.getElementById('gl')).opacity === '1')
   check('the still is hidden once the room is drawn', await page.evaluate(() => getComputedStyle(document.getElementById('backdrop')).visibility === 'hidden' && getComputedStyle(document.getElementById('gl')).opacity === '1'))
   check('the loading note is gone', !(await page.locator('#spaceNote').isVisible()))
 
@@ -140,6 +147,7 @@ if (!only || only === 'pc') {
   await page.waitForTimeout(500)
   check('topics: the whole banner leads to its topic', await hash(page) === target, target)
   await page.keyboard.press('Escape')
+  await page.waitForTimeout(300)
 
   // keyboard: open an area from the dock, come back with Escape
   await page.focus('#dock-games')
@@ -792,6 +800,7 @@ if (!only || only === 'pc') {
     const [term, , , name] = SIGNS.find(([, key]) => `term-${key}` === id)
     await page.keyboard.press('Tab')
     await page.waitForTimeout(350)
+    await soonest(page, signShown)
     const seen = await page.evaluate((term) => {
       const b = document.activeElement, tag = b.closest('.tag'), r = b.getBoundingClientRect(), s = getComputedStyle(b)
       return {
@@ -813,6 +822,7 @@ if (!only || only === 'pc') {
       for (let i = 0; i < 4 && await active(page) !== `term-${key}`; i++) await page.keyboard.press('Shift+Tab')
       await page.keyboard.press(press)
       await page.waitForTimeout(450)
+      await soonest(page, signsHidden)
       const opened = { hash: await hash(page), sheet: await page.locator('#sheet.is-in').isVisible() && await page.locator('#sheetTitle > span').textContent() === label, focus: await active(page), camera: await page.evaluate(() => window.__lobby.debug.S.sel), signs: await signsReachable(page) || await signsNamed(page) > 0 }
       await page.keyboard.press('Escape')
       await page.waitForTimeout(350)
@@ -837,7 +847,7 @@ if (!only || only === 'pc') {
   const jumped = await hash(page) === '#/games' && Math.hypot(...soon.map((v, i) => v - home[i])) > 1 && Math.hypot(...soon.map((v, i) => v - later[i])) < 1e-4
   check('with reduced motion, a terminal opened by keyboard has the camera there at once', jumped, jumped ? '' : JSON.stringify({ home, soon, later }))
   await page.keyboard.press('Escape')
-  await page.emulateMedia({ reducedMotion: null })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
 
   // shadows: an edge as wide on the floor at every quality level, on a map no larger than 2048
   const shadowOf = (level) => page.evaluate(async (level) => {
@@ -891,7 +901,7 @@ if (!only || only === 'pc') {
     await page.evaluate(() => window.__lobby.debug.character.blink())
     const blinked = await page.waitForFunction(() => window.__lobby.debug.character.vrm.expressionManager.getValue('blink') > 0.3, null, { timeout: 2000 }).then(() => true, () => false)
     check('with reduced motion the resident stands still, and still blinks', apart(three, four) === 0 && blinked, `${apart(three, four).toExponential(1)} blink ${blinked}`)
-    await page.emulateMedia({ reducedMotion: null })
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
     // asked not to go about she is no statue either: a minute and a half of her time, lived through at once
     const stands = await page.evaluate((home) => {
       const lobby = window.__lobby, d = lobby.debug, c = d.character
@@ -916,10 +926,13 @@ if (!only || only === 'pc') {
     check('when the room opens she is found at any of her places, doing any of the things she does, and the same for the same seed',
       Object.keys(found).length === Object.keys(PLACES).length && Math.max(...Object.values(found)) < 400 * 0.3 && Object.keys(doing).length === Object.keys(ACTS).length && again, `${JSON.stringify(found)} ${JSON.stringify(doing)}`)
   }
+  // (what the room holds is another count at every level of quality: on a shared machine, where the automatic level may
+  // go down in between, it is held at the best)
+  const steady = shared ? '&quality=high' : ''
   const bare = await context.newPage()
   const bareRequests = []
   bare.on('request', (r) => bareRequests.push(r.url()))
-  await bare.goto(`${url}?greet=off&character=off&t=12.5&scene=sky#/`)
+  await bare.goto(`${url}?greet=off&character=off&t=12.5&scene=sky${steady}#/`)
   await settled(bare)
   await bare.waitForTimeout(2500)
   check('asked to stay away, the resident is not fetched, and the room is as it was', await space(bare) === 'ready' && await bare.evaluate(() => window.__lobby.debug.character === null) && !bareRequests.some((u) => /\/character|\.vrm|three-vrm/.test(u)), bareRequests.filter((u) => /\/character|\.vrm|three-vrm/.test(u)).slice(0, 2).join(' '))
@@ -963,7 +976,7 @@ if (!only || only === 'pc') {
   host.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
   const models = []
   host.on('request', (r) => { if (/\.vrm(\?|$)/.test(r.url())) models.push(r.url()) })
-  await host.goto(`${url}?greet=off&t=12.5&scene=sky&seed=11#/`)
+  await host.goto(`${url}?greet=off&t=12.5&scene=sky&seed=11${steady}#/`)
   await clearPrefs(host)
   await host.reload()
   await settled(host)
@@ -1579,7 +1592,8 @@ if (!only || only === 'pc') {
   await page.mouse.move(960, 560)
   await page.waitForTimeout(4500)
   const rest = await page.evaluate(() => window.__lobby.debug.drawnPerSecond)
-  check('at rest the room is drawn about 30 times a second', rest >= 24 && rest <= 36, `${rest}/s`)
+  check('at rest the room is drawn no more than about 30 times a second', rest > 0 && rest <= 36, `${rest}/s`)
+  checkSpeed('at rest the room is drawn no less than about 30 times a second', rest >= 24, `${rest}/s`)
 
   // losing the graphics context is said, with a way to resume
   await page.evaluate(() => window.__lobby.debug.renderer.getContext().getExtension('WEBGL_lose_context').loseContext())
@@ -1612,7 +1626,7 @@ if (!only || only === 'pc') {
   await slowed.waitForFunction(() => document.documentElement.dataset.space === 'ready', null, { timeout: 120000 })
   await slowed.waitForTimeout(5000)
   const levelBefore = await slowed.evaluate(() => window.__lobby.stage.level)
-  check('quality: left as it is, this machine keeps the best level through the judging at the start', levelBefore === 'high', levelBefore)
+  checkSpeed('quality: left as it is, this machine keeps the best level through the judging at the start', levelBefore === 'high', levelBefore)
   // What is owed to the judging is drawn in the room: over the sky alone it is kept (and the sky is not drawn at
   // the full rate for it), and it is drawn once the room is back.
   const kept = await slowed.evaluate(async () => {
@@ -1627,7 +1641,7 @@ if (!only || only === 'pc') {
     while (stage.debug.owed > 0 && performance.now() - began < 8000) await wait(100)
     return { start, sky, room: { owed: stage.debug.owed, level: stage.level, ms: Math.round(performance.now() - began) } }
   })
-  check('quality: the frames owed to the judging are kept over the sky alone, which is not drawn at the full rate for them, and are drawn once the room is back',
+  checkSpeed('quality: the frames owed to the judging are kept over the sky alone, which is not drawn at the full rate for them, and are drawn once the room is back',
     kept.start === 0 && kept.sky.owed === 100 && kept.sky.perSecond <= 36 && kept.room.owed === 0 && kept.room.level === 'high', JSON.stringify(kept))
   const throttle = await weak.newCDPSession(slowed)
   await throttle.send('Emulation.setCPUThrottlingRate', { rate: 20 })
@@ -1683,7 +1697,7 @@ if (!only || only === 'pc') {
     while (performance.now() - began < 6500) { stage.wake(300); await wait(100) }
     return { perSecond: stage.debug.drawnPerSecond, level: stage.level }
   })
-  check('pacing: on a display of 75 Hz (its callbacks made up) the room is drawn 75 times a second while something moves, and the automatic level stays at the best',
+  checkSpeed('pacing: on a display of 75 Hz (its callbacks made up) the room is drawn 75 times a second while something moves, and the automatic level stays at the best',
     on75.perSecond >= 70 && on75.perSecond <= 78 && on75.level === 'high', JSON.stringify(on75))
   await paced.close()
 }
@@ -1706,6 +1720,7 @@ if (!only || only === 'tablet') {
     for (let i = 0; i < 4; i++) {
       await page.keyboard.press('Shift+Tab')
       await page.waitForTimeout(350)
+      await soonest(page, signShown)
       reached.push(await page.evaluate(() => {
         const b = document.activeElement, tag = b.closest('.tag'), r = b.getBoundingClientRect()
         return { id: b.id, shown: !!tag && getComputedStyle(tag).opacity === '1', inside: r.left >= 6 && r.top >= 6 && r.right <= innerWidth - 6 && r.bottom <= innerHeight - 6, aimed: !!tag && window.__aimed(window.__lobby.debug.S.hover) }

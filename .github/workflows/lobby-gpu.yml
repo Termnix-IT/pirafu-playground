@@ -1,0 +1,44 @@
+name: Lobby on a graphics card
+
+# All of the lobby's checks. Of GitHub's standard machines, only the Macs with
+# Apple silicon give the browser a graphics card (Metal). They are often all in
+# use: GitHub gives up after 15 minutes without one, and the job ends without
+# having run. So this is not a required check, and it runs only for what changes
+# the lobby. Run it again with `gh run rerun <id> --failed`.
+on:
+  pull_request:
+    paths:
+      - prototypes/playground-lobby/**
+      - package-lock.json
+      - .github/workflows/lobby-gpu.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lobby-gpu-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lobby:
+    name: Lobby (graphics card)
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          check-latest: true
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Install Chromium
+        run: npm run browser:install
+      - name: Lobby checks (all)
+        run: node prototypes/playground-lobby/scripts/check-ci.mjs

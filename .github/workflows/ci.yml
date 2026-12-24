@@ -40,3 +40,29 @@ jobs:
       - name: Browser acceptance tests
         if: runner.os == 'Linux'
         run: npm run test:e2e
+
+  # What of the lobby's checks a machine without a graphics card passes every
+  # time: the room and its resident are drawn, the graphics context is lost and
+  # comes back, and the lobby is used on a phone. The rest needs a graphics card
+  # (lobby-gpu.yml).
+  lobby:
+    name: Lobby (software)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          check-latest: true
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Install Chromium
+        run: npm run browser:install
+      - name: Lobby checks (context, phone)
+        run: node prototypes/playground-lobby/scripts/check-ci.mjs context phone
