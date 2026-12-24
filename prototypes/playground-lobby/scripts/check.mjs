@@ -1592,7 +1592,8 @@ if (!only || only === 'pc') {
   await page.mouse.move(960, 560)
   await page.waitForTimeout(4500)
   const rest = await page.evaluate(() => window.__lobby.debug.drawnPerSecond)
-  check('at rest the room is drawn about 30 times a second', rest >= 24 && rest <= 36, `${rest}/s`)
+  check('at rest the room is drawn no more than about 30 times a second', rest > 0 && rest <= 36, `${rest}/s`)
+  checkSpeed('at rest the room is drawn no less than about 30 times a second', rest >= 24, `${rest}/s`)
 
   // losing the graphics context is said, with a way to resume
   await page.evaluate(() => window.__lobby.debug.renderer.getContext().getExtension('WEBGL_lose_context').loseContext())
