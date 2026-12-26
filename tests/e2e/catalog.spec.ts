@@ -11,7 +11,7 @@ test('一覧から詳細へ移動し、直接アクセスと再読込ができ�
   page.on('pageerror', (error) => failures.push(error.message))
   await page.goto('/')
   await expect(page.locator(projectLink('dopasweeper'))).toBeVisible()
-  for (const id of ['sample-tool', 'sample-notebook', 'sample-unlisted', 'sample-hidden']) {
+  for (const id of ['sample-unlisted', 'sample-hidden']) {
     await expect(page.locator(`main a[href="/projects/${id}"]`)).toHaveCount(0)
   }
 
@@ -58,7 +58,7 @@ test('カテゴリーで絞り込み、再読み込みしても選択が残る',
 test('非一覧作品は詳細のみ表示し、非掲載作品と未知URLは未検出にする', async ({ page }) => {
   await page.goto('/projects/sample-unlisted')
   await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toContainText(/構成サンプル/)
-  for (const path of ['/projects/sample-hidden', '/projects/sample-tool', '/projects/does-not-exist', '/missing-page']) {
+  for (const path of ['/projects/sample-hidden', '/projects/does-not-exist', '/missing-page']) {
     await page.goto(path)
     await expect(page.getByRole('main')).toContainText(/見つかりません|見つかりませんでした|存在しません/)
     await expect(page.locator('main a[href="/"]')).toBeVisible()

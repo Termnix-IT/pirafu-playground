@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>操作の音・起動の音・環境の音・足音の聴き比べ（開発用）</title>
+  <title>操作の音・環境の音・足音の聴き比べ（開発用）</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./audition/audition.css">
   <link rel="stylesheet" href="./sound/sound.css">
@@ -22,20 +22,12 @@
         <legend>景色</legend>
         <div class="chips" id="scenes"></div>
       </fieldset>
-      <fieldset class="wide">
-        <legend>起動演出を音つきで見る</legend>
-        <div class="row">
-          <button type="button" class="action listen" data-intro="full">初めて来たとき</button>
-          <button type="button" class="action listen" data-intro="short">2回目から（短い版）</button>
-          <button type="button" class="action listen" data-intro="full" data-slow="1500">部屋の読み込みが遅いとき</button>
-        </div>
-      </fieldset>
     </div>
   </main>
 
   <aside class="panel" aria-label="聴き比べ">
     <div class="panel-top">
-      <h1>操作の音・起動の音・環境の音・足音の聴き比べ</h1>
+      <h1>操作の音・環境の音・足音の聴き比べ</h1>
       <section class="player" aria-label="全体">
         <p class="now" id="now">ボタンを押すと、音が鳴ります。</p>
         <div class="row">
@@ -67,15 +59,6 @@
         <div class="row">
           <button type="button" class="action listen" id="burst">ナビゲーションを続けて5回鳴らす</button>
         </div>
-      </section>
-
-      <section aria-label="起動の音">
-        <h2>起動の音</h2>
-        <div class="row">
-          <label class="grow">音量<input type="range" id="bootLevel" min="0" max="100"><output for="bootLevel" class="time"></output></label>
-        </div>
-        <div class="choices" id="boots"></div>
-        <p class="note">ロビーの下にある「起動演出を音つきで見る」のボタンで、演出と合わせて確かめられます。演出の途中でロビーを押すと、演出と一緒に音も止まります。</p>
       </section>
 
       <section aria-label="環境の音">
