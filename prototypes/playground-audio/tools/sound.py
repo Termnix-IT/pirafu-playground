@@ -1,8 +1,8 @@
-"""Makes the candidate sounds of the lobby: the sounds of its controls, of the way in, of the air around it, and
-of the steps of its resident.
+"""Makes the candidate sounds of the lobby: the sounds of its controls, of the air around it, and of the steps of
+its resident.
 
     python tools/sound.py            everything
-    python tools/sound.py ui boot    only those kinds (ui, boot, ambient, step)
+    python tools/sound.py ui step    only those kinds (ui, ambient, step)
 
 Everything is computed here from sines and noise (numpy alone), so a sound can be made again, changed and
 compared, and nothing is owed to anybody. The files go to sound/candidates/ (kept out of Git) with a list of
@@ -101,27 +101,10 @@ def retro(semi, d, duty=0.25, cut=3200):
     return edge(np.tanh(1.6 * y * env) / 1.2, 0.002, 0.008)
 
 
-def keys(semi, d):
-    """A soft electric piano, for the notes of a tune."""
-    f, x = hz(semi), tt(d)
-    index = 1.1 * np.exp(-x / 0.12) + 0.15
-    body = np.sin(2 * np.pi * f * x + index * np.sin(2 * np.pi * f * x)) * np.exp(-x / (d * 0.33))
-    ratio = max(2, min(14, int(6000 / f)))
-    tine = 0.10 * np.sin(2 * np.pi * f * ratio * x) * np.exp(-x / 0.03)
-    return edge(lp(body + tine, 7000), 0.004, 0.03)
-
-
 def tone(freq, d, attack=0.01, decay=None):
     x = tt(d)
     env = np.minimum(1, x / attack) * (np.exp(-x / decay) if decay else 1)
     return edge(np.sin(2 * np.pi * freq * x) * env, 0.002, 0.03)
-
-
-def thump(d=0.16, top=180.0, bottom=110.0):
-    """A soft low knock: a switch being thrown."""
-    x = tt(d)
-    phase = 2 * np.pi * np.cumsum(bottom + (top - bottom) * np.exp(-x / 0.03)) / SR
-    return edge(np.sin(phase) * np.exp(-x / (d * 0.3)), 0.003, 0.02)
 
 
 def moving(d, f0, f1, octaves=0.9, curve=1.0):
@@ -302,66 +285,6 @@ UI_SETS = {
 }
 
 
-# ---------------------------------------------------------------- the way in
-# The moments the intro gives (src/intro/system.js), in the order they come:
-#   power   the point becomes the horizon          ring    the ring is drawn
-#   name    the name rises out of the line         icons   the six entries come up
-#   open    the porthole opens (waits for the room: may come late)
-#   expand  the porthole grows                     land    everything is in its place
-# The brief version (a later visit) has only power, open and land.
-def boot_minimal():
-    pip = seq([(0, thump(0.14), -6), (0.01, retro(7, 0.07))])
-    opening = seq([(0, retro(7, 0.09)), (0.085, retro(12, 0.16))])
-    landed = seq([(0, crystal(12, 0.7)), (0, tone(hz(-12), 0.6, 0.04, 0.25), -10)])
-    full = {'power': stereo(pip), 'open': stereo(echo(opening, level=-16)), 'land': room(landed, rt=0.6, wet=-14, seed=60)}
-    return full, {'power': full['power'], 'land': full['land']}
-
-
-def boot_cinematic():
-    power = seq([(0, thump(0.18), -3), (0.02, swell(moving(0.42, 260, 2600, 0.8, 1.4), 0.8), -14)])
-    x = tt(0.40)
-    ring = edge(np.sin(2 * np.pi * np.cumsum(420 + 420 * (x / 0.40) ** 1.5) / SR) * (1 + 0.25 * np.sin(2 * np.pi * 14 * x)), 0.03, 0.08)
-    ticks = seq([(i * 0.012, retro([12, 16, 19, 14, 21][i % 5], 0.02), -6 * (i / 21)) for i in range(21)])
-    icons = seq([(i * 0.038, pop(s + 12, 0.11)) for i, s in enumerate([0, 2, 4, 7, 9, 12])])
-    opening = seq([(0, swell(moving(0.36, 500, 3400, 1.0), 0.35), -10), (0.03, retro(7, 0.08)), (0.11, retro(14, 0.15))])
-    pad = sum(tone(hz(s), 0.80, 0.45) for s in (-12, -5, 2)) / 3
-    expand = swell(pad + 0.35 * lp(moving(0.80, 300, 2400, 1.2), 4000), 0.82)
-    landed = seq([(0, crystal(12, 0.9)), (0.025, crystal(16, 0.9), -2), (0.05, crystal(19, 0.9), -3), (0, tone(hz(-12), 0.7, 0.03, 0.3), -9)])
-    full = {
-        'power': stereo(power), 'ring': stereo(ring * 0.5), 'name': stereo(ticks * 0.5), 'icons': room(icons, rt=0.15, wet=-22, seed=61),
-        'open': room(opening, rt=0.3, wet=-18, seed=62), 'expand': room(expand, rt=0.4, wet=-18, seed=63), 'land': room(landed, rt=0.9, wet=-12, seed=64),
-    }
-    return full, {'power': full['power'], 'open': full['open'], 'land': full['land']}
-
-
-def boot_musical():
-    def note(semi, d=0.9):
-        return keys(semi, d)
-    full = {
-        'power': room(seq([(0, note(-12, 1.2)), (0, tone(hz(-24), 0.5, 0.03, 0.2), -8)]), rt=0.8, wet=-13, seed=65),
-        'ring': room(note(-5), rt=0.8, wet=-13, seed=66),
-        'name': room(note(2), rt=0.8, wet=-13, seed=67),
-        'icons': room(seq([(0, note(4, 0.5)), (0.115, note(7, 1.0))]), rt=0.8, wet=-13, seed=68),
-        'open': room(note(9, 1.0), rt=0.8, wet=-13, seed=69),
-        'land': room(seq([(0, note(12, 1.6)), (0, note(-12, 1.6), -6), (0.02, note(-5, 1.6), -8), (0.04, note(4, 1.6), -8)]), rt=1.1, wet=-11, seed=70),
-    }
-    short = {
-        'power': room(seq([(0, note(-5, 0.8)), (0.09, note(2, 0.8))]), rt=0.8, wet=-13, seed=71),
-        'land': full['land'],
-    }
-    return full, short
-
-
-BOOTS = {
-    'minimal': ('A Minimal System', '電源の小さな音、窓が開く2音、着地の1音だけを鳴らします。', boot_minimal),
-    'cinematic': ('B Cinematic System', '線・輪・文字・アイコン・窓の動きに、それぞれ短い音が連なります。', boot_cinematic),
-    'musical': ('C Musical Signature', 'B♭メジャーの短い旋律を、画面の動きに1音ずつ割り当てます。', boot_musical),
-}
-# how loud each moment is beside the last one (dB)
-BOOT_BALANCE = {'power': -4, 'ring': -10, 'name': -12, 'icons': -5, 'open': -3, 'expand': -8, 'land': 0}
-BOOT_LEVEL = -12.0
-
-
 # ---------------------------------------------------------------- the air around the lobby
 def periodic(n, gain, seed):
     """Noise of a given colour that comes round to its beginning exactly: it can be played in a ring."""
@@ -505,18 +428,6 @@ def main(kinds):
                 made[name]['sounds'][role] = {'file': f'ui/{name}/{role}.wav', **facts(y)}
                 print(f"ui    {name:8s} {role:8s} {made[name]['sounds'][role]}")
         manifest['ui'] = {'roles': {k: {'offsetDb': v[0], 'label': v[1]} for k, v in ROLES.items()}, 'sets': made}
-    if 'boot' in kinds:
-        made = {}
-        for name, (title, about, build) in BOOTS.items():
-            full, short = build()
-            made[name] = {'title': title, 'about': about, 'full': {}, 'short': {}}
-            for kind, sounds in (('full', full), ('short', short)):
-                for cue, y in sounds.items():
-                    y = level(trim(stereo(y)), BOOT_LEVEL + BOOT_BALANCE[cue])
-                    write(OUT / 'boot' / name / f'{kind}-{cue}.wav', y)
-                    made[name][kind][cue] = {'file': f'boot/{name}/{kind}-{cue}.wav', **facts(y)}
-                    print(f"boot  {name:9s} {kind:5s} {cue:6s} {made[name][kind][cue]}")
-        manifest['boot'] = made
     if 'ambient' in kinds:
         made = {}
         for name, (title, about, build) in AMBIENT.items():
@@ -543,7 +454,7 @@ def main(kinds):
     listed.write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding='utf-8')
 
 
-KINDS = ('ui', 'boot', 'ambient', 'step')
+KINDS = ('ui', 'ambient', 'step')
 if __name__ == '__main__':
     asked = [a for a in sys.argv[1:] if a in KINDS]
     main(asked or list(KINDS))

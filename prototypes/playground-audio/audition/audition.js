@@ -7,7 +7,7 @@
 //   bgm/candidates/sources.json   each piece's page on Suno, kept out of Git with the audio: a song that is not
 //                           published there can still be played by anyone who has its link
 //
-// The lobby runs in a frame from its own dev server and is steered by its checking URL (?t= ?intro= ?ui=) and
+// The lobby runs in a frame from its own dev server and is steered by its checking URL (?t= ?ui=) and
 // its routes (#/games ...): the lobby's code is not touched. Sound never starts by itself.
 const $ = (id) => document.getElementById(id)
 const el = (tag, props = {}, ...kids) => {
@@ -38,15 +38,14 @@ saved.scores ??= {}
 saved.lobbyUrl ??= 'http://127.0.0.1:5175/'
 const view = { time: 'noon', screen: 'lobby' }
 
-function lobbySrc(intro = 'off') {
+function lobbySrc() {
   const time = TIMES.find((t) => t.key === view.time), screen = SCREENS.find((s) => s.key === view.screen)
   const base = saved.lobbyUrl.replace(/[?#].*$/, '')
-  // the whole intro plays only on the way into the lobby itself, so it is asked for without a route.
   // (bgm=off: the lobby's own music stays silent under the track that is being listened to here)
-  return intro === 'off' ? `${base}?bgm=off&greet=off&t=${time.hour}${screen.query ?? ''}${screen.hash}` : `${base}?bgm=off&intro=${intro}&t=${time.hour}`
+  return `${base}?bgm=off&greet=off&t=${time.hour}${screen.query ?? ''}${screen.hash}`
 }
-function showLobby(intro) {
-  $('lobby').src = lobbySrc(intro)   // a change of the route alone does not reload the frame
+function showLobby() {
+  $('lobby').src = lobbySrc()   // a change of the route alone does not reload the frame
   for (const b of $('times').children) b.setAttribute('aria-pressed', String(b.dataset.key === view.time))
   for (const b of $('screens').children) b.setAttribute('aria-pressed', String(b.dataset.key === view.screen))
 }
@@ -238,7 +237,7 @@ function tick() {
 setInterval(tick, 100)
 
 function sync() {
-  for (const id of ['play', 'seek', 'intro']) $(id).disabled = !current?.url
+  for (const id of ['play', 'seek']) $(id).disabled = !current?.url
   $('play').textContent = playing ? '一時停止' : '再生'   // the position is kept, so it is a pause
   $('seam').disabled = !current?.url || loop.kind === 'off'
   $('loopHint').hidden = Boolean(current)
@@ -293,12 +292,6 @@ $('volume').addEventListener('input', (e) => { if (master) master.gain.value = +
 $('match').addEventListener('change', restart)
 $('fade').addEventListener('change', restart)
 $('seam').addEventListener('click', () => { const s = span(); if (s) play(Math.max(s.start, s.end - 8), 0.05) })
-$('intro').addEventListener('click', () => {
-  // the piece from its first note, as a visitor arriving would hear it, with the whole intro
-  view.screen = 'lobby'
-  showLobby('full')
-  if (current?.url) play(0, 0.05)
-})
 addEventListener('keydown', (e) => {
   // a control that is being used keeps its own keys: typing, the space on a button, the arrows on a slider
   const on = e.target
