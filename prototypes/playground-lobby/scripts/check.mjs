@@ -833,15 +833,20 @@ if (!only || only === 'pc') {
     }
   }
   // with motion reduced the camera does not travel: it is at the terminal at once, as it is for a click
+  // (watched from before the key, frame by frame: the first place it is drawn at away from home is the last one too,
+  // however late a slow machine draws that frame)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.waitForTimeout(1500)
   const cameraAt = () => page.evaluate(() => window.__lobby.debug.camera.position.toArray())
   const home = await cameraAt()
   await page.focus('#dock-games')
   for (let i = 0; i < 4 && await active(page) !== 'term-games'; i++) await page.keyboard.press('Shift+Tab')
+  const moved = page.waitForFunction((home) => {
+    const at = window.__lobby.debug.camera.position.toArray()
+    return Math.hypot(...at.map((v, i) => v - home[i])) > 1e-4 && at
+  }, home, { timeout: 10000 }).then((at) => at.jsonValue(), () => home)
   await page.keyboard.press('Enter')
-  await page.waitForTimeout(250)
-  const soon = await cameraAt()
+  const soon = await moved
   await page.waitForTimeout(1200)
   const later = await cameraAt()
   const jumped = await hash(page) === '#/games' && Math.hypot(...soon.map((v, i) => v - home[i])) > 1 && Math.hypot(...soon.map((v, i) => v - later[i])) < 1e-4
