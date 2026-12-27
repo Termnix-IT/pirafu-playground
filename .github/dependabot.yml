@@ -20,6 +20,10 @@ updates:
       # together with Node.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # typescript-eslint takes TypeScript below 6.1 only, and npm ci stops on a
+      # newer one. Remove this once its peer range allows more.
+      - dependency-name: "typescript"
+        versions: [">=6.1.0"]
 
   # Workflows pin actions to commit SHAs; Dependabot keeps the SHA and the
   # trailing version comment in step.
