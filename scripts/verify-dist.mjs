@@ -141,11 +141,17 @@ async function verifyDist() {
   for (const name of [...lobbyFixed, ...lobbySpace.keys(), ...lobbyCharacter.keys()]) assert(files.includes(name), `ロビーの配信ファイルがありません: ${name}`);
   assert((await fs.readFile(path.join(dist, 'lobby/assets/favicon.svg'))).equals(await fs.readFile(path.join(root, 'public/favicon.svg'))), 'ロビーのファビコンが元ファイルと一致しません');
   assert((await fs.readFile(path.join(dist, 'lobby/assets/og-image.jpg'))).equals(await fs.readFile(path.join(root, 'prototypes/playground-lobby/og-image.jpg'))), 'ロビーの共有用の画像が元ファイルと一致しません');
-  // Share previews need absolute addresses: every picture they name must be one that is delivered.
-  for (const page of ['index.html', 'lobby/index.html']) {
-    const [, image] = (await fs.readFile(path.join(dist, page), 'utf8')).match(/<meta property="og:image" content="([^"]+)"/) ?? [];
+  // Share previews need absolute addresses: each page names its own, and every picture they name must be one that is delivered.
+  for (const [page, address] of [['index.html', `${SITE}/`], ['lobby/index.html', `${SITE}/lobby/`]]) {
+    const html = await fs.readFile(path.join(dist, page), 'utf8');
+    const [, url] = html.match(/<meta property="og:url" content="([^"]+)"/) ?? [];
+    assert(url === address, `og:urlが${address}ではありません（scripts/sitemap.mjsのSITEに合わせてください）: ${page}`);
+    const [, image] = html.match(/<meta property="og:image" content="([^"]+)"/) ?? [];
     assert(image?.startsWith(`${SITE}/`) && files.includes(image.slice(SITE.length + 1)), `共有用の画像が配信物にありません: ${page}`);
   }
+  // Where the lobby links to while it is worked on by itself. (The build leaves this address out, so it is read in the source.)
+  const [, portal] = (await fs.readFile(path.join(root, 'prototypes/playground-lobby/src/main.js'), 'utf8')).match(/^const PORTAL = .*'(https:[^']+)'$/m) ?? [];
+  assert(portal === `${SITE}/`, `ロビーのPORTALが${SITE}/ではありません（scripts/sitemap.mjsのSITEに合わせてください）: prototypes/playground-lobby/src/main.js`);
   // The photographs of the lobby on the home page (src/assets), byte for byte under a hashed name.
   const pagePhotos = new Map();
   for (const file of await fs.readdir(path.join(root, 'src/assets'))) {
