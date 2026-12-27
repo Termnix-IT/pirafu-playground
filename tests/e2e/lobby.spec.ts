@@ -105,12 +105,13 @@ test.describe('スマートフォンの横向き', () => {
   })
 
   test('このタブに残った画質の記録が壊れていても、景色を描き続ける', async ({ page }) => {
+    test.slow()   // (the sky is really drawn here: with many browsers at once its shaders take far more than 5 s)
     const failures: string[] = []
     page.on('pageerror', (error) => failures.push(error.message))
     await page.addInitScript(() => sessionStorage.setItem('pirafu-lobby-level', 'constructor'))
     await page.goto('/lobby/')
-    await expect(page.locator('html')).toHaveAttribute('data-space', 'sky')
-    await expect.poll(() => page.evaluate(() => sessionStorage.getItem('pirafu-lobby-level'))).toMatch(/^(high|standard|low)$/)
+    await expect(page.locator('html')).toHaveAttribute('data-space', 'sky', { timeout: 60_000 })
+    await expect.poll(() => page.evaluate(() => sessionStorage.getItem('pirafu-lobby-level')), { timeout: 60_000 }).toMatch(/^(high|standard|low)$/)
     expect(failures).toEqual([])
   })
 
