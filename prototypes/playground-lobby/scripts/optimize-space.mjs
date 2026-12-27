@@ -7,6 +7,8 @@
 //   - every texture (the wood grain, the colour maps of generated assets) is written as a file beside the model,
 //     and its material remembers the file's name. Inside a GLB a texture is read through a blob: URL, which the
 //     portal's CSP does not allow; as a file it is an ordinary image of the same origin.
+//   - the model and the colour maps of generated assets say that they were made with generative AI
+//     (prototypes/playground-assets/ai-origin.mjs).
 //   - the curtain, the floor and the screens keep their plain float positions: the lobby's shaders and its
 //     camera work in their local space (see src/space/room.js).
 //
@@ -18,6 +20,7 @@ import zlib from 'node:zlib'
 import { NodeIO } from '@gltf-transform/core'
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
 import { dedup, prune, quantize, weld } from '@gltf-transform/functions'
+import { COMPOSITE, GENERATED, markGlb, markWebp, SPACE, TEXTURE } from '../../playground-assets/ai-origin.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const KEEP_FLOAT = /^(Curtain|Floor|Screen_)/
@@ -46,7 +49,8 @@ export async function optimizeSpace(source, target) {
     if (!written.has(texture)) {
       const file = `${(texture.getName() || texture.getURI() || material.getName()).replace(/\.\w+$/, '').replace(/[^\w-]/g, '_')}.webp`
       if ([...written.values()].includes(file)) throw new Error(`two textures would be written as ${file}`)
-      await writeFile(path.join(path.dirname(target), file), texture.getImage())
+      const image = Buffer.from(texture.getImage())
+      await writeFile(path.join(path.dirname(target), file), file.startsWith('gen_') ? markWebp(image, GENERATED, TEXTURE) : image)
       written.set(texture, file)
     }
     material.setExtras({ ...material.getExtras(), map: written.get(texture) })
@@ -86,7 +90,7 @@ export async function optimizeSpace(source, target) {
   }
   await doc.transform(prune({ keepAttributes: true, keepLeaves: true }))   // the Light_* nodes are empty on purpose
 
-  await io.write(target, doc)
+  await writeFile(target, markGlb(Buffer.from(await io.writeBinary(doc)), COMPOSITE, SPACE))
   // the list lets room.js fetch the textures while the model is still coming in
   await writeFile(path.join(path.dirname(target), 'space-textures.json'), `${JSON.stringify([...new Set(written.values())])}\n`)
   const [before, after] = await Promise.all([stat(source), stat(target)])

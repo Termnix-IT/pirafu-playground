@@ -2,6 +2,7 @@
 // Values that are written down in more than one place, because the places cannot read one another.
 import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { markedFiles, originOf } from '../prototypes/playground-assets/ai-origin.mjs'
 import { applyTheme, storeTheme, THEME_KEY } from '../src/app/theme'
 
 const read = (name: string) => readFileSync(name, 'utf8')   // (the tests run at the root of the repository)
@@ -63,5 +64,14 @@ describe('Music of the lobby', () => {
       expect(records, `${id} has one record in generation.json`).toHaveLength(1)
       expect(records[0].download, id).toMatchObject({ status: '取得済み', plan: expect.stringMatching(/^(?:Pro|Premier)$/) })
     }
+  })
+})
+
+describe('Files made with generative AI', () => {
+  it('say so themselves', async () => {
+    const files = await markedFiles()
+    expect(files.length).toBeGreaterThan(1)
+    // A new file without the mark gets it from: node prototypes/playground-assets/ai-origin.mjs
+    expect(files.filter(({ file, type }) => originOf(readFileSync(file)) !== type).map(({ file }) => file)).toEqual([])
   })
 })
