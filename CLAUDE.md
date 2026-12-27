@@ -26,7 +26,7 @@ npm run catalog:check  # 作品レコードと画像だけを検査
 - `src/data/generated/`と`public/generated/`：`catalog/`から作る生成物。手で編集もcommitもしない。画面からは`src/data/catalog.ts`を通して読む。
 - `catalog/`：作品レコードと元画像。形は`contracts/v1/`のJSON Schemaで決めている。
 - `prototypes/playground-lobby/`：3Dのロビー。`npm run build`で`dist/lobby/`へ出力する。
-- `prototypes/`のほかのフォルダー：ロビーの3D空間、音、住人を作るための資料と道具。`playground-cinematic/`は中止した計画の記録で、公開版では使っていない。
+- `prototypes/`のほかのフォルダー：ロビーの3D空間、音、住人を作るための資料と道具。
 - `scripts/`：カタログの生成、サイトマップの生成、配信物の検査。
 
 配信物に置けるファイル、サイトマップの内容、素材の写しの一致、ロビーの画面の文字、更新履歴の形式、2か所以上に書く値（テーマ、CSP、Nodeのメジャーバージョン、サイトのURL）の一致などは、`npm run verify`とe2eテストが検査する。検査が失敗したら、表示されたメッセージに従って直す。許可リストを変えるのは、配信するファイルを意図して増減させたときだけにする。
