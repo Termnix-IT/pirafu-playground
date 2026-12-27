@@ -1,6 +1,5 @@
 /* What the comparison of the sounds adds to the look of the BGM audition (audition/audition.css). */
 .apart-s { margin-top: 12px }
-.stage-bar .row { margin-top: 0; gap: 6px }
 .row output { min-width: 2.4em; text-align: right }
 /* the table of the controls: a row is a moment, a column a candidate; the chosen cell carries a tick as well as the colour */
 .pick { width: 100%; max-width: 560px; margin-top: 12px; border-collapse: collapse; font-size: 13px }

@@ -33,7 +33,7 @@ GEN_PARTS = {'terminal-game': ('body', 'parts'), 'terminal-tool': ('body', 'part
              'terminal-media': ('body', 'parts'), 'floor-lamp': ('lamp',), 'daybed': ('body', 'parts'),
              'tree': ('tree',), 'vine': ('vine',),
              # modelled here from their adopted concepts, so they need no generated model
-             'desk-game': (), 'desk-tool': (), 'table-experiment': (), 'cabinet-media': (), 'signpost': (), 'grass': (),
+             'desk-game': (), 'desk-tool': (), 'table-experiment': (), 'cabinet-media': (), 'grass': (),
              'side-table': (), 'wall-bench': (), 'armillary': (), 'architecture': ()}
 for asset in GENERATED:
     if asset not in GEN_PARTS:
@@ -98,12 +98,9 @@ BOOKS = [L.mat('BookGlass%d' % i, c, rough=0.08, transmission=1.0)
          for i, c in enumerate(('#bfe3ff', '#9fd0ff', '#d8ecff', '#a9e4f2', '#c9d6ff'))]
 
 ACCENT = {'game': '#3184e5', 'tool': '#6692df', 'experiment': '#4dc19d', 'media': '#9fb4d6'}
-# what the signposts and the nameplates say. The terminals of EXPERIMENT and MEDIA lead to the maker's accounts on
-# X and YouTube, after the navigation of the site; the names are written the way the two services write them
+# the lettering under a screen made here (a generated terminal has none). The terminals of EXPERIMENT and MEDIA lead to
+# the maker's accounts on X and YouTube; the names are written the way the two services write them
 LABEL = {'game': 'GAME', 'tool': 'TOOL', 'experiment': 'X', 'media': 'YouTube'}
-SIGN_SCALE = {'media': 1.15}      # the farthest signpost is a little larger; larger still, it looms behind the panel of its own view
-M['sign_face'] = L.mat('SignFace', '#f3e6d0', rough=0.6)                   # board of a signpost: glows after dusk (room.js)
-M['sign_ink'] = L.mat('SignInk', '#3b4656', rough=0.6)
 for key, hexcol in ACCENT.items():
     on = key != 'media'
     M['screen_' + key] = L.mat('Screen_' + key, '#10203a', rough=0.1,
@@ -348,7 +345,8 @@ else:
     L.new_obj('DaisInlay', L.lathe([(2.3, 0.2408), (2.34, 0.2408)], 96, caps=False), ARCH, M['champagne'], loc=(*DAIS, 0), grp='interior', recalc=False)
 DAIS_Z = 0.24
 
-# A bench at the back, in the open floor between the MEDIA signpost and the desk of TOOL as seen from the lobby.
+# A bench at the back, in the open floor between the MEDIA terminal and the desk of TOOL as seen from the lobby.
+# (Its place was settled while signposts still stood beside the terminals; they are gone, the bench stayed.)
 # It used to stand further left and nearer, in front of a free-standing wall with an arched doorway. The wall was
 # taken out, because it hid the sky and the vault behind the MEDIA terminal; the bench, left alone, then showed
 # right behind the MEDIA signpost like a plinth of it, so it was moved here. Moved to the right alone it would
@@ -480,11 +478,11 @@ def armillary(x, y):
 
 
 if 'armillary' in GENERATED:
-    # far enough back to show small between the TOOL and the LAB signposts, as seen from the lobby
+    # far enough back to show small between the TOOL and the EXPERIMENT terminals, as seen from the lobby
+    # (settled while signposts still stood beside them)
     armillary(4.86, 9.0)
 else:
-    ORB_X = 0.0     # they were once moved clear of the signpost of EXPERIMENT, which now stands beside its terminal
-    for i, (x, y, r) in enumerate(((3.2 + ORB_X, 3.9, 0.3), (3.85 + ORB_X, 3.3, 0.17), (2.75 + ORB_X, 3.25, 0.11))):
+    for i, (x, y, r) in enumerate(((3.2, 3.9, 0.3), (3.85, 3.3, 0.17), (2.75, 3.25, 0.11))):
         L.new_obj('Orb_%d' % i, L.sphere(r, 48, 24), INTERIOR, M['glass'], loc=(x, y, r + 0.012), grp='glass_solid', soft=True)
         L.new_obj('OrbCore_%d' % i, L.sphere(r * 0.26, 20, 10), INTERIOR, M['emit_warm'], loc=(x, y, r + 0.012), grp='emit', soft=True)
         L.new_obj('OrbFoot_%d' % i, L.torus(r * 0.42, 0.012, 48, 8), INTERIOR, M['champagne'], loc=(x, y, 0.012), grp='interior')
@@ -824,83 +822,6 @@ def keyboard(key, root, grp, x, y, z, yaw=0.0):
     return kb
 
 
-def nameplate(key, root, grp, x, y, z, yaw=0.0):
-    """Tilted metal plate with the category engraved on it."""
-    np_root = L.empty('Nameplate_' + key, TERMS, loc=(x, y, z), rot=(0, 0, yaw), parent=root)
-    w = 0.05 + 0.0165 * len(LABEL[key])
-    tilt = L.empty('NameplateTilt_' + key, TERMS, loc=(0, 0, 0.028), rot=(-0.42, 0, 0), parent=np_root)
-    L.new_obj('PlateFoot_' + key, L.slab_z(w * 0.7, 0.04, 0.006, 0.006, 0.0015), TERMS, M['alu'], loc=(0, 0.012, 0.003), parent=np_root, grp=grp)
-    L.new_obj('Plate_' + key, L.slab_y(w, 0.046, 0.004, 0.006, 0.001), TERMS, M['ceramic'], parent=tilt, grp=grp)
-    L.text('PlateText_' + key, LABEL[key], 0.017, TERMS, M['ink'], loc=(0, -0.0022, 0), parent=tilt, grp=grp)
-
-
-def waymark(key, root, grp, x, y, yaw=0.0):
-    """The signpost of the adopted concept: a broad board on a thick timber post, rimmed in the accent colour.
-    The lettering is sized to the board, so that the short names are as large as the board allows."""
-    s = SIGN_SCALE.get(key, 1.0)
-    grp = 'term_sign-' + key        # a mesh of its own, so that the lobby can put it away (room.js)
-    sp = L.empty('Sign_' + key, TERMS, loc=(x, y, 0), rot=(0, 0, yaw), parent=root)
-    sp.scale = (s, s, s)
-    W, H, D, mid = 0.66, 0.27, 0.1, 1.0
-    # a round porcelain foot with a brass collar, after the dais and the inlay of the floor
-    L.new_obj('SignBase_' + key, L.lathe([(0.19, 0), (0.19, 0.022), (0.175, 0.04), (0.1, 0.058), (0.075, 0.062), (0, 0.062)], 40), TERMS,
-              M['satin'], parent=sp, grp=grp, ao='terms', angle=50)
-    L.new_obj('SignCollar_' + key, L.cyl(0.07, 0.03, 0.006, 32), TERMS, M['brass'], loc=(0, 0, 0.058), parent=sp, grp=grp)
-    ob = L.new_obj('SignPost_' + key, L.box(0.085, 0.085, 1.17, 0.02, 3), TERMS, M['wood'], loc=(0, 0, 0.645), parent=sp, grp=grp, ao='terms')
-    box_uv(ob, 0.9)
-    L.new_obj('SignRim_' + key, L.slab_y(W, H, D, 0.075, 0.016), TERMS, M['accent_' + key], loc=(0, 0, mid), parent=sp, grp=grp, ao='terms')
-    # the face is lit from within after dusk (room.js), so that the name stays readable at night
-    L.new_obj('SignPlate_' + key, L.slab_y(W - 0.06, H - 0.06, 0.012, 0.05, 0.004), TERMS, M['sign_face'], loc=(0, -D / 2 - 0.002, mid), parent=sp, grp=grp)
-    text = L.text('SignText_' + key, LABEL[key], 0.1, TERMS, M['sign_ink'], loc=(0, -D / 2 - 0.0085, mid), parent=sp, grp=grp, spacing=1.15)
-    bpy.context.view_layer.update()
-    # (a name of one letter would look lost on the board at the size of the others, so it may grow further)
-    text.data.size *= min(1.6 if len(LABEL[key]) == 1 else 1.25, (W - 0.15) / (text.dimensions.x / s))
-    # a crest over the board, with the mark of its category in the colour of the lettering
-    zc, front = mid + H / 2 + 0.075, -D / 2 - 0.008
-    L.new_obj('SignCrest_' + key, L.cyl(0.092, D + 0.008, 0.012, 40), TERMS, M['accent_' + key], loc=(0, D / 2, zc), rot=(pi / 2, 0, 0), parent=sp, grp=grp)
-    L.new_obj('SignCrestFace_' + key, L.cyl(0.072, 0.006, 0.002, 40), TERMS, M['sign_face'], loc=(0, front, zc), rot=(pi / 2, 0, 0), parent=sp, grp=grp)
-    mark = dict(loc=(0, front - 0.011, zc), parent=sp, grp=grp)
-    if key == 'game':          # a game pad: its cross and a button
-        L.new_obj('SignMark_' + key, L.prism_y(L.rrect(0.112, 0.064, 0.032, 8), 0.012)[0], TERMS, M['sign_ink'], **mark)
-        a, e = 0.0055, 0.017
-        pts = [(a, e), (-a, e), (-a, a), (-e, a), (-e, -a), (-a, -a), (-a, -e), (a, -e), (a, -a), (e, -a), (e, a), (a, a)]
-        L.new_obj('SignMarkCross_' + key, L.prism_y(pts, 0.004)[0], TERMS, M['sign_face'], loc=(-0.027, front - 0.018, zc), parent=sp, grp=grp)
-        L.new_obj('SignMarkKey_' + key, L.cyl(0.0095, 0.004, 0.001, 20), TERMS, M['sign_face'], loc=(0.029, front - 0.016, zc), rot=(pi / 2, 0, 0), parent=sp, grp=grp)
-    elif key == 'tool':        # the brackets of code, as on the navigation of the site
-        text = L.text('SignMark_' + key, '</>', 0.07, TERMS, M['sign_ink'], loc=(0, front - 0.0065, zc), parent=sp, grp=grp, spacing=1.0)
-        bpy.context.view_layer.update()
-        text.data.offset = 0.0035      # heavier strokes: the thin glyphs were lost at the distance of the lobby
-        bpy.context.view_layer.update()
-        text.data.size *= 0.1 / (text.dimensions.x / s)
-    elif key == 'experiment':  # a speech bubble with two lines in it: short notes are posted here
-        up = 0.007
-        L.new_obj('SignMark_' + key, L.prism_y(L.rrect(0.098, 0.062, 0.022, 8), 0.012)[0], TERMS, M['sign_ink'],
-                  loc=(0, front - 0.011, zc + up), parent=sp, grp=grp)
-        pts = [(-0.03, -0.022), (-0.036, -0.05), (-0.004, -0.022)]
-        L.new_obj('SignMarkTail_' + key, L.prism_y(pts, 0.012)[0], TERMS, M['sign_ink'], loc=(0, front - 0.011, zc + up), parent=sp, grp=grp)
-        for i, wl in enumerate((0.058, 0.038)):
-            L.new_obj('SignMarkLine_%s_%d' % (key, i), L.prism_y(L.rrect(wl, 0.0095, 0.004, 4), 0.004)[0], TERMS, M['sign_face'],
-                      loc=(-(0.058 - wl) / 2, front - 0.018, zc + up + 0.011 - i * 0.022), parent=sp, grp=grp)
-    else:                      # the play mark
-        pts = [(-0.03, 0.046), (-0.03, -0.046), (0.05, 0)]
-        L.new_obj('SignMark_' + key, L.prism_y(pts, 0.012)[0], TERMS, M['sign_ink'], **mark)
-
-
-def signpost(key, root, grp, x, y, yaw=0.0):
-    """Gallery-style placard on a slim post: the category can be read from across the room."""
-    if 'signpost' in GENERATED:
-        waymark(key, root, grp, x, y, yaw)
-        return
-    sp = L.empty('Sign_' + key, TERMS, loc=(x, y, 0), rot=(0, 0, yaw), parent=root)
-    w = 0.16 + 0.05 * len(LABEL[key])
-    L.new_obj('SignBase_' + key, L.cyl(0.13, 0.014, 0.004, 40), TERMS, M['alu'], parent=sp, grp=grp, ao='terms')
-    L.new_obj('SignPost_' + key, L.tube([(0, 0, 0.014), (0, 0, 0.96)], 0.009, 10), TERMS, M['alu'], parent=sp, grp=grp)
-    tilt = L.empty('SignTilt_' + key, TERMS, loc=(0, -0.012, 1.0), rot=(-0.3, 0, 0), parent=sp)
-    L.new_obj('SignPlate_' + key, L.slab_y(w, 0.13, 0.009, 0.014, 0.002), TERMS, M['ceramic'], parent=tilt, grp=grp)
-    L.new_obj('SignRule_' + key, L.box(w - 0.06, 0.001, 0.0022, 0.0004, 1), TERMS, M['accent_' + key], loc=(0, -0.0048, -0.043), parent=tilt, grp=grp)
-    L.text('SignText_' + key, LABEL[key], 0.056, TERMS, M['ink'], loc=(0, -0.0048, 0.006), parent=tilt, grp=grp, spacing=1.2)
-
-
 def pedestal(key, root, grp, x, y, z, neck):
     """Weighted base that flares into a slim neck, with a ball joint on top."""
     prof = [(0, 0), (0.19, 0), (0.196, 0.005), (0.19, 0.013), (0.12, 0.019), (0.06, 0.03), (0.036, 0.055), (0.03, 0.09), (0.03, neck), (0, neck)]
@@ -1121,9 +1042,6 @@ def build_game(root):
             L.new_obj('DeskLeg_game_%d' % s, L.slab_y(0.66, top - 0.06, 0.03, 0.02, 0.004), TERMS, M['frost'], loc=(s * 0.7, 0, (top - 0.06) / 2 + 0.012), rot=(0, 0, pi / 2), parent=root, grp='glass_solid')
             for z in (0.006, top - 0.048):
                 L.new_obj('DeskShoe_game_%d_%d' % (s, int(z * 100)), L.box(0.05, 0.68, 0.012, 0.003, 1), TERMS, M['alu'], loc=(s * 0.7, 0, z), parent=root, grp=grp, ao='terms')
-    nameplate(key, root, grp, -0.74 if 'terminal-game' in GENERATED else -0.68, -0.3, top, 0.2)
-    # the new signposts stand where the view of a chosen terminal leaves them out
-    signpost(key, root, grp, *((1.5, -0.6) if 'signpost' in GENERATED else (1.08, -0.5)), -0.12)
     if 'terminal-game' in GENERATED:
         scr = generated_terminal_game(root, top)
     else:
@@ -1167,9 +1085,6 @@ def build_tool(root):
             L.new_obj('TrestleBar_tool_%d' % s, L.tube([(x, -0.24, 0.33), (x, 0.24, 0.33)], 0.011, 8), TERMS, M['steel'], parent=root, grp=grp)
             L.new_obj('TrestleCap_tool_%d' % s, L.box(0.07, 0.3, 0.02, 0.004, 1), TERMS, M['steel'], loc=(x, 0, apex + 0.008), parent=root, grp=grp, ao='terms')
     if 'terminal-tool' in GENERATED:
-        nameplate(key, root, grp, -0.9, -0.36, top, 0.15)
-        # to the right of the desk, so that two signposts stand on either side of the lobby
-        signpost(key, root, grp, *((1.2, -0.52, -0.6) if 'signpost' in GENERATED else (-1.3, -0.52, 0.18)))
         return generated_terminal(
             key, 'terminal-tool', root, top, accent='blue', faces=9000, width=1.5, back=0.16, soften=0.25,
             pieces=(('Keyboard', 0.44, 5000, (-0.28, -0.22), 0.0), ('Tablet', 0.32, 1500, (0.3, -0.22), -0.12),
@@ -1187,8 +1102,6 @@ def build_tool(root):
     for p in ((ax, ay, hz - 0.03), (ax, 0.17, hz + 0.01)):
         L.new_obj('ArmJoint_tool_%d' % int(p[1] * 100), L.cyl(0.024, 0.05, 0.004, 24), TERMS, M['alu'], loc=(p[0] - 0.025, p[1], p[2]), rot=(0, pi / 2, 0), parent=root, grp=grp)
     keyboard(key, root, grp, -0.1, -0.2, top, 0.0)
-    nameplate(key, root, grp, -0.86, -0.33, top, 0.15)
-    signpost(key, root, grp, -1.3, -0.52, 0.18)
     # pen tablet, stylus and a machined dial
     L.new_obj('Tablet_tool', L.slab_z(0.34, 0.23, 0.008, 0.016, 0.002), TERMS, M['rubber'], loc=(0.5, -0.2, top + 0.004), rot=(0, 0, -0.12), parent=root, grp=grp, ao='terms')
     L.new_obj('Stylus_tool', L.lathe([(0, 0), (0.0045, 0.012), (0.0045, 0.15), (0, 0.15)], 12), TERMS, M['keycap'], loc=(0.46, -0.27, top + 0.013), rot=(pi / 2, 0, 0.9), parent=root, grp=grp)
@@ -1207,9 +1120,6 @@ def build_experiment(root):
         L.new_obj('TableColumn_experiment', L.lathe([(0.11, 0.024), (0.075, 0.2), (0.07, top - 0.036)], 40, caps=False), TERMS, M['frost'], parent=root, grp='glass_solid')
         L.new_obj('TableBase_experiment', L.cyl(0.34, 0.024, 0.006, 64), TERMS, M['alu'], parent=root, grp=grp, ao='terms')
     if 'terminal-experiment' in GENERATED:
-        nameplate(key, root, grp, -0.42, -0.36, top, 0.35)
-        # beside its terminal, clear of the side table in the foreground of the lobby
-        signpost(key, root, grp, *((-0.89, 0.17) if 'signpost' in GENERATED else (-0.95, -0.42)), 0.45)
         return generated_terminal(
             key, 'terminal-experiment', root, top, accent='blue', faces=11000, height=1.25, squash=0.8, back=0.2, soften=0.25,
             pieces=(('Keyboard', 0.4, 5000, (-0.05, -0.4), 0.0), ('Key', 0.2, 2500, (0.36, -0.27), -0.35)))
@@ -1225,8 +1135,6 @@ def build_experiment(root):
         L.new_obj('Coil_experiment_%d' % i, L.torus(0.05 - i * 0.008, 0.005, 40, 8), TERMS, M['champagne'], loc=(0, depth / 2 + 0.045 + i * 0.038, 0), rot=(pi / 2, 0, 0), parent=head, grp=grp)
     L.new_obj('DomeCollar_experiment', L.torus(0.2, 0.006, 4, 4), TERMS, M['alu'], loc=(0, depth / 2 + 0.002, 0), rot=(pi / 2, pi / 4, 0), parent=head, grp=grp).scale = (W * 0.43 / 0.2 * 0.72, 1, H * 0.43 / 0.2 * 0.72)
     keyboard(key, root, grp, 0.03, -0.25, top, 0.0)
-    nameplate(key, root, grp, -0.38, -0.36, top, 0.35)
-    signpost(key, root, grp, -0.95, -0.42, 0.45)
     # flask with a little glowing liquid, and a dish
     flask = [(0, 0), (0.06, 0), (0.066, 0.006), (0.066, 0.012), (0.02, 0.105), (0.02, 0.15), (0.024, 0.154), (0.024, 0.158), (0.017, 0.158), (0.017, 0.106), (0.06, 0.014), (0, 0.012)]
     L.new_obj('Flask_experiment', L.lathe(flask, 40), TERMS, M['glass'], loc=(0.36, -0.12, top), parent=root, grp='glass_solid', angle=60)
@@ -1256,9 +1164,6 @@ def build_media(root):
             for sy in (-0.18, 0.18):
                 L.new_obj('CredenzaFoot_media_%d_%d' % (int(sx * 10), int(sy * 10)), L.cyl(0.022, 0.08, 0.003, 20), TERMS, M['alu'], loc=(sx, sy, 0), parent=root, grp=grp, ao='terms')
     if 'terminal-media' in GENERATED:
-        nameplate(key, root, grp, -0.74, -0.2, top, 0.1)
-        # seen from the lobby its post passes behind the GAME signpost; further right it met the edge of the wall
-        signpost(key, root, grp, *((1.7, -0.3) if 'signpost' in GENERATED else (1.12, -0.42)), -0.25)
         return generated_terminal(
             key, 'terminal-media', root, top, accent='yellow', faces=8000, width=1.3, squash=0.62, back=0.02, soften=0.25,
             pieces=(('Speaker', 0.3, 1500, (0.72, -0.08), -0.2),))
@@ -1273,8 +1178,6 @@ def build_media(root):
     for s in (-1, 1):
         L.new_obj('SpeakerCap_media_%d' % s, L.cyl(0.03, 0.012, 0.003, 28), TERMS, M['alu'], loc=(s * 0.45 + (0 if s > 0 else 0.012), -0.14, top + 0.04), rot=(0, pi / 2, 0), parent=root, grp=grp)
     L.new_obj('Reel_media', L.lathe([(0.012, 0), (0.09, 0), (0.092, 0.003), (0.09, 0.006), (0.03, 0.006), (0.03, 0.03), (0.09, 0.03), (0.092, 0.033), (0.09, 0.036), (0.012, 0.036)], 48), TERMS, M['alu'], loc=(0.68, -0.1, top), parent=root, grp=grp, ao='terms', angle=50)
-    nameplate(key, root, grp, -0.68, -0.2, top, 0.1)
-    signpost(key, root, grp, 1.12, -0.42, -0.25)
     return scr
 
 

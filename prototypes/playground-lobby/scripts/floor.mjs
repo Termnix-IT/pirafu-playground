@@ -159,7 +159,7 @@ export function seenAt(floor, view, x, z, ground) {
 // Her outline, for what she hides: [height up to which, half width]. The body, then the head.
 const OUTLINE = [[1.28, 0.25], [1.54, 0.14]]
 
-/** The names of the screens and signposts that she hides from the lobby's camera, standing at the place (on a floor `ground` high). */
+/** The names of the screens that she hides from the lobby's camera, standing at the place (on a floor `ground` high). */
 export function hiddenBy(view, x, z, ground = groundAt(x, z)) {
   const hidden = []
   for (const target of view.targets) {
@@ -251,7 +251,7 @@ export const onEdge = (x, z) => { const r = Math.hypot(x - DAIS.x, z - DAIS.z); 
  * What of the room as it was measured does not fit what she knows of it: sentences, none if all fits.
  *   - something stands on her part of the floor that none of her shapes (SOLIDS) holds, or the floor is not as high
  *     as she takes it to be (DAIS)
- *   - a place she stands at is too near something, hides a screen or a signpost from the lobby's view, or lies
+ *   - a place she stands at is too near something, hides a screen from the lobby's view, or lies
  *     before a screen
  */
 export function misfits(floor, view) {

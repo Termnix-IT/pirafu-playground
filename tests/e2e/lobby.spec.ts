@@ -54,7 +54,7 @@ test('URLで指定した値は、ほかの設定を変えても保存されな�
   const saved = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), PREFS)
   await page.addInitScript(([key, value]) => { if (!localStorage.getItem(key)) localStorage.setItem(key, value) }, [PREFS, JSON.stringify(own)])
   await page.goto('/lobby/?quality=still&scene=cloud&sound=off#/settings')
-  expect(await data(page, 'scene')).toBe('cloud')
+  await expect(page.locator('html')).toHaveAttribute('data-scene', 'cloud')
   await page.getByRole('tab', { name: 'UI' }).click()
   await page.locator('input[name="motion"][value="reduce"]').check({ force: true })
   expect(await saved()).toMatchObject({ ...own, motion: 'reduce' })

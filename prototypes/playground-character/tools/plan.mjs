@@ -5,7 +5,7 @@
 //   node tools/plan.mjs [--url u] [--try "x,z;x,z"] [--walk seed [--minutes m] [--open terminal]]
 // Writes verification/plan.png and says what does not fit:
 //   - something stands on the floor that none of her shapes holds
-//   - a place is too near something, hides a screen or a signpost from the lobby's view, or lies before a screen
+//   - a place is too near something, hides a screen from the lobby's view, or lies before a screen
 //   - there is no way between two places
 // Grey: where nothing stands. Dark: what was measured. Red outlines: her shapes. Green: where she could stand
 // without hiding anything; the green dots are larger where the lobby's camera sees more of her (a place where she

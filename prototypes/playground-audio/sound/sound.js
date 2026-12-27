@@ -1,11 +1,11 @@
-// The comparison of the candidate sounds of the lobby: its controls, the way in, the air around it, and the steps
-// of its resident.
+// The comparison of the candidate sounds of the lobby: its controls, the air around it, and the steps of its
+// resident.
 // tools/sound.py makes the candidates (sound/candidates/, with manifest.json). The lobby runs in the frame and
 // says what happens in it (its src/cues.js, asked for with ?cues); this page plays the candidate chosen for each
 // of those moments, so that a sound is heard where it would be heard, over the lobby's own music.
 //
 // How the sounds are played here is a sketch of how the lobby would play them:
-//   - four levels: the whole, the controls, the way in, the air; a slider is squared, as the ear hears it
+//   - three levels: the whole, the controls, the air; a slider is squared, as the ear hears it
 //   - a sound of the controls is not started again within 60 ms of itself, and no more than 6 sound at once
 //   - while a track is playing, the sounds are moved to its key (they are written in B flat major)
 //   - the air is two layers that never stop, mixed by the hour and the view; the terminal's is heard only beside one
@@ -17,8 +17,7 @@ const SAVED = 'pirafu-sound-compare'
 const saved = (() => { try { return JSON.parse(localStorage.getItem(SAVED) ?? '{}') } catch { return {} } })()
 const keep = () => { try { localStorage.setItem(SAVED, JSON.stringify(saved)) } catch { /* storage may be unavailable */ } }
 saved.lobbyUrl ??= 'http://127.0.0.1:5175/'
-saved.levels ??= { master: 100, sfx: 60, boot: 60, amb: 40 }
-saved.boot ??= 'cinematic'
+saved.levels ??= { master: 100, sfx: 60, amb: 40 }
 saved.layers ??= { sea: true, wind: true, hum: true }
 saved.ambFollow ??= true
 saved.follow ??= true
@@ -44,8 +43,6 @@ const TERMINALS = ['games', 'tools', 'x', 'youtube']
 // a step of the resident, as the lobby reckons it (prototypes/playground-lobby/src/footsteps.js: STEP)
 const STEP = { level: 0, near: 6, short: -6, vary: 1.5, rate: 0.05, feet: 0.012, aside: 0.7, voices: 4, wait: 150 }
 const STEP_MARK = { soft: 'A', tap: 'B', hush: 'C' }
-// when the moments of the way in come if nothing holds it up (ms), for hearing a candidate on its own
-const BOOT_TIMES = { power: 60, ring: 280, name: 520, icons: 840, open: 1101, expand: 1540, land: 2200 }
 
 let manifest = null
 const view = { time: 'day', scene: 'sky' }
@@ -53,14 +50,13 @@ const lobby = { bgm: 'off', track: null, phase: 'day', scene: 'sky', area: null 
 
 // ------------------------------------------------------------------ the lobby in the frame
 let loads = 0
-function lobbySrc(intro = 'off', slow = 0) {
+function lobbySrc() {
   const base = saved.lobbyUrl.replace(/[?#].*$/, ''), hour = TIMES.find((t) => t.key === view.time).hour
-  return `${base}?cues&intro=${intro}&t=${hour}&scene=${view.scene}${slow ? `&slow=${slow}` : ''}&r=${loads += 1}`
+  return `${base}?cues&t=${hour}&scene=${view.scene}&r=${loads += 1}`
 }
-function showLobby(intro, slow) {
-  hush('boot')
+function showLobby() {
   Object.assign(lobby, { bgm: 'off', track: null, phase: view.time, scene: view.scene, area: null })
-  $('lobby').src = lobbySrc(intro, slow)
+  $('lobby').src = lobbySrc()
   for (const b of $('times').children) b.setAttribute('aria-pressed', String(b.dataset.key === view.time))
   for (const b of $('scenes').children) b.setAttribute('aria-pressed', String(b.dataset.key === view.scene))
   showBgm(); air()
@@ -75,7 +71,6 @@ function chips(host, list, pick) {
 }
 chips($('times'), TIMES, (t) => { view.time = t.key; showLobby() })
 chips($('scenes'), SCENES, (s) => { view.scene = s.key; showLobby() })
-for (const b of document.querySelectorAll('[data-intro]')) b.addEventListener('click', () => { wake(); showLobby(b.dataset.intro, +b.dataset.slow || 0) })
 $('lobbyUrl').value = saved.lobbyUrl
 $('lobbyUrl').addEventListener('change', (e) => { saved.lobbyUrl = e.target.value || 'http://127.0.0.1:5175/'; keep(); showLobby(); checkLobby() })
 async function checkLobby() {
@@ -92,8 +87,8 @@ const ctx = new AudioContext()
 const gainOf = (v) => (v / 100) ** 2
 const master = new GainNode(ctx), guard = new DynamicsCompressorNode(ctx, { threshold: -6, knee: 6, ratio: 12, attack: 0.003, release: 0.1 })
 master.connect(guard).connect(ctx.destination)
-const buses = Object.fromEntries(['sfx', 'boot', 'amb'].map((name) => { const g = new GainNode(ctx); g.connect(master); return [name, g] }))
-const live = { sfx: new Set(), boot: new Set(), step: new Set() }
+const buses = Object.fromEntries(['sfx', 'amb'].map((name) => { const g = new GainNode(ctx); g.connect(master); return [name, g] }))
+const live = { sfx: new Set(), step: new Set() }
 function setLevels() {
   master.gain.setTargetAtTime(gainOf(saved.levels.master), ctx.currentTime, 0.02)
   for (const name of Object.keys(buses)) buses[name].gain.setTargetAtTime(gainOf(saved.levels[name]), ctx.currentTime, 0.02)
@@ -107,19 +102,16 @@ function sound(file) {
   return buffers.get(file)
 }
 const shift = () => (lobby.bgm === 'playing' ? KEY_SHIFT[lobby.track] ?? 0 : 0)
-async function play(file, bus, at = 0) {
+async function play(file, bus) {
   wake()
   const buffer = await sound(file)
   if (!buffer) return
   const src = new AudioBufferSourceNode(ctx, { buffer, playbackRate: 2 ** (shift() / 12) }), g = new GainNode(ctx)
   src.connect(g).connect(buses[bus])
-  src.start(ctx.currentTime + at)
+  src.start()
   const voice = { src, g }
   live[bus].add(voice)
   src.onended = () => { live[bus].delete(voice); g.disconnect() }
-}
-function hush(bus, seconds = 0.15) {
-  for (const v of live[bus]) { v.g.gain.setTargetAtTime(0, ctx.currentTime, seconds / 4); v.src.stop(ctx.currentTime + seconds) }
 }
 const said = (text) => { $('now').textContent = text }
 
@@ -133,16 +125,6 @@ function ui(role, byLobby) {
   lastAt[role] = now
   play(manifest.ui.sets[set].sounds[role].file, 'sfx')
   said(`操作の音：${manifest.ui.roles[role].label}（${manifest.ui.sets[set].title}）`)
-}
-// The way in. The lobby says when it begins and when the porthole opens; the sounds between and after are set by
-// the clock of the sound from those two moments, because a page that is busy drawing the room says its moments
-// late while what is seen keeps time. (Cutting the way in short stops them all, also those not yet begun.)
-const BOOT_AFTER = { full: { power: { ring: 0.22, name: 0.46, icons: 0.78 }, open: { expand: 0.439, land: 1.099 } }, short: { power: {}, open: { land: 0.539 } } }
-function boot(cue, short) {
-  const kind = short ? 'short' : 'full', sounds = manifest.boot[saved.boot]?.[kind], after = BOOT_AFTER[kind][cue]
-  if (!sounds || !after) return
-  for (const [name, at] of [[cue, 0], ...Object.entries(after)]) if (sounds[name]) play(sounds[name].file, 'boot', at)
-  said(`起動の音：${manifest.boot[saved.boot].title}`)
 }
 // The steps of the resident. heard: { side, stride, far, aside }, as the lobby says it (its src/stage.js).
 // byLobby: the step is one of the lobby's; otherwise it is one of a walk asked for here (`turn` says of which).
@@ -230,9 +212,7 @@ addEventListener('message', (e) => {
   const name = e.data.lobbyCue, detail = e.data.detail ?? {}
   if (name === 'bgm') { Object.assign(lobby, { bgm: detail.state, track: detail.track }); showBgm(); return }
   if (name === 'sky') { Object.assign(lobby, { phase: detail.phase, scene: detail.scene }); air(); return }
-  if (name === 'boot-skip') { hush('boot'); return }
   if (name === 'step') { if (saved.follow) footfall(detail, true); return }
-  if (name.startsWith('boot-')) { boot(name.slice(5), detail.short); return }
   if (['open', 'nav', 'item'].includes(name)) { lobby.area = detail.area; air() }
   if (name === 'close') { lobby.area = null; air() }
   if (saved.follow && name in manifest.ui.roles) ui(name, true)
@@ -256,21 +236,6 @@ function showSets() {
   for (const b of $('sets').children) b.setAttribute('aria-pressed', String(same(presetOf(b.dataset.key))))
 }
 const presetOf = (key) => (key === 'mix' ? RECOMMENDED : Object.fromEntries(Object.keys(manifest.ui.roles).map((r) => [r, RECOMMENDED[r] === 'none' ? 'none' : key])))
-function drawBoots() {
-  const list = [['none', 'なし', '起動演出は無音のままにします。'], ...Object.entries(manifest.boot).map(([key, b]) => [key, b.title, b.about])]
-  $('boots').replaceChildren(...list.map(([key, title, about]) => {
-    const b = el('button', { type: 'button', innerHTML: `<b>${key === 'none' ? '—' : title.charAt(0)}</b><span>${key === 'none' ? title : title.slice(2)}</span><small>${about}</small>` })
-    b.setAttribute('aria-pressed', String(saved.boot === key))
-    b.addEventListener('click', () => {
-      saved.boot = key
-      keep(); drawBoots(); hush('boot')
-      // heard on its own, with its moments where they come when nothing holds the way in up
-      for (const [cue, one] of Object.entries(manifest.boot[key]?.full ?? {})) play(one.file, 'boot', BOOT_TIMES[cue] / 1000)
-      said(key === 'none' ? '起動の音：なし' : `起動の音：${title}`)
-    })
-    return b
-  }))
-}
 function drawSteps() {
   // (candidates made before there were steps: the rest of the page works as it did)
   if (!manifest.step) { $('steps').replaceChildren(el('p', { className: 'note', textContent: '足音の候補がまだありません。prototypes/playground-audio で python tools/sound.py step を実行してから、このページを読み込み直してください。' })); return }
@@ -291,7 +256,7 @@ function drawSteps() {
   $('stepNear').addEventListener('click', () => stroll(7))
   $('stepFar').addEventListener('click', () => stroll(15))
 }
-for (const [id, name] of [['master', 'master'], ['sfxLevel', 'sfx'], ['bootLevel', 'boot'], ['ambLevel', 'amb']]) {
+for (const [id, name] of [['master', 'master'], ['sfxLevel', 'sfx'], ['ambLevel', 'amb']]) {
   const shown = $(id).parentElement.querySelector('output')
   $(id).value = saved.levels[name]
   shown.textContent = saved.levels[name]
@@ -310,10 +275,9 @@ $('export').addEventListener('click', async () => {
   const name = (s) => (s === 'none' ? 'なし' : manifest.ui.sets[s].title)
   const text = [
     '操作の音', ...Object.entries(manifest.ui.roles).map(([role, { label }]) => `  ${label}：${name(saved.roles[role])}`),
-    `起動の音：${saved.boot === 'none' ? 'なし' : manifest.boot[saved.boot].title}`,
     `環境の音：${Object.entries(manifest.ambient).filter(([key]) => saved.layers[key]).map(([, a]) => a.title).join('・') || 'なし'}（時間帯と景色に合わせて変える：${saved.ambFollow ? 'する' : 'しない'}）`,
     manifest.step ? `足音：${saved.step === 'none' ? 'なし' : manifest.step.sets[saved.step].title}（大きさ ${saved.stepDb > 0 ? '+' : ''}${saved.stepDb} dB）` : '',
-    `音量：全体 ${saved.levels.master}、操作 ${saved.levels.sfx}、起動 ${saved.levels.boot}、環境 ${saved.levels.amb}`,
+    `音量：全体 ${saved.levels.master}、操作 ${saved.levels.sfx}、環境 ${saved.levels.amb}`,
     saved.memo ? `メモ：${saved.memo}` : '',
   ].filter(Boolean).join('\n')
   try { await navigator.clipboard.writeText(text); $('exported').textContent = 'コピーしました。' } catch { $('exported').textContent = 'コピーできませんでした。'; $('memo').value = text }
@@ -323,15 +287,14 @@ addEventListener('keydown', wake, true)
 
 async function load() {
   manifest = await fetch('./sound/candidates/manifest.json').then((r) => (r.ok ? r.json() : null)).catch(() => null)
-  if (!manifest?.ui || !manifest.boot || !manifest.ambient) {
+  if (!manifest?.ui || !manifest.ambient) {
     said('候補の音がまだありません。prototypes/playground-audio で python tools/sound.py を実行してから、このページを読み込み直してください。')
     return
   }
   saved.roles = { ...RECOMMENDED, ...saved.roles }
-  if (saved.boot !== 'none' && !manifest.boot[saved.boot]) saved.boot = 'cinematic'
   if (saved.step !== 'none' && manifest.step && !manifest.step.sets[saved.step]) saved.step = 'soft'
   chips($('sets'), [{ key: 'mix', label: 'おすすめの組み合わせ' }, ...Object.entries(manifest.ui.sets).map(([key, s]) => ({ key, label: s.title }))], (s) => { saved.roles = { ...presetOf(s.key) }; keep(); drawRoles(); showSets() })
-  drawRoles(); showSets(); drawBoots(); drawSteps()
+  drawRoles(); showSets(); drawSteps()
   $('layers').replaceChildren(...Object.entries(manifest.ambient).map(([key, a]) => {
     const box = el('input', { type: 'checkbox', checked: !!saved.layers[key] })
     box.addEventListener('change', () => { saved.layers[key] = box.checked; keep(); air(); wake() })
@@ -340,14 +303,13 @@ async function load() {
     return label
   }))
   setLevels()
-  // every sound of the controls and of the way in is taken apart now, so that none is late when it is asked for
+  // every sound of the controls and every step is taken apart now, so that none is late when it is asked for
   for (const set of Object.values(manifest.ui.sets)) for (const one of Object.values(set.sounds)) sound(one.file)
-  for (const b of Object.values(manifest.boot)) for (const kind of ['full', 'short']) for (const one of Object.values(b[kind])) sound(one.file)
   for (const set of Object.values(manifest.step?.sets ?? {})) for (const one of Object.values(set.sounds)) sound(one.file)
   startAir()
 }
 // what is sounding, for looking at from the console
-window.soundProbe = () => ({ context: ctx.state, sfx: live.sfx.size, boot: live.boot.size, air: Object.fromEntries(Object.entries(layers).map(([k, l]) => [k, +l.g.gain.value.toFixed(3)])) })
+window.soundProbe = () => ({ context: ctx.state, sfx: live.sfx.size, air: Object.fromEntries(Object.entries(layers).map(([k, l]) => [k, +l.g.gain.value.toFixed(3)])) })
 showLobby()
 checkLobby()
 load()
