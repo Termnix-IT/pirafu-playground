@@ -29,7 +29,7 @@ npm run catalog:check  # 作品レコードと画像だけを検査
 - `prototypes/`のほかのフォルダー：ロビーの3D空間、音、住人を作るための資料と道具。`playground-cinematic/`は中止した計画の記録で、公開版では使っていない。
 - `scripts/`：カタログの生成、サイトマップの生成、配信物の検査。
 
-配信物に置けるファイル、サイトマップの内容、素材の写しの一致、ロビーの画面の文字、更新履歴の形式などは、`npm run verify`とe2eテストが検査する。検査が落ちたら、そのメッセージに従って直す。許可リストを変えるのは、配信するファイルを意図して増減させたときだけにする。
+配信物に置けるファイル、サイトマップの内容、素材の写しの一致、ロビーの画面の文字、更新履歴の形式、2か所以上に書く値（テーマ、CSP、Nodeのメジャーバージョン、サイトのURL）の一致などは、`npm run verify`とe2eテストが検査する。検査が失敗したら、表示されたメッセージに従って直す。許可リストを変えるのは、配信するファイルを意図して増減させたときだけにする。
 
 ## 作品の掲載と文章
 
@@ -47,9 +47,8 @@ npm run catalog:check  # 作品レコードと画像だけを検査
 - 画面の切り替えの演出は、`BrowserRouter`がURL更新を`startTransition`で反映することを前提にしている。`useTransitions={false}`を指定しない。
 - CSPは`'self'`だけを許可している。外部のCDN・画像・Webフォント配信、`data:`URL、HTMLの`style`属性は使えない。Reactの`style`プロップは使える。日本語フォントは、初回描画を止めないように`src/styles/fonts-ja.ts`で遅らせて読み込む。
 - 色は`src/styles/base.css`冒頭のテーマ別CSS変数で書き、固定の色を直接書かない。どちらのテーマでも、文字のコントラストを4.5:1以上にする。サイト側の塗りは起動ボタンの`--accent`と、選択中のチップなどの`--inverse`だけにする。面は細い線で区切り、影は付けない。カテゴリーは色分けしない。
-- テーマの保存キーは、`public/theme.js`と`src/app/theme.ts`で同じ値にする。
 - 作品の画像は`WorkImage`で表示する。`<img>`に元のPNGを直接指定すると、幅に合わせた軽いWebPが使われない。
-- ドメインを変えるときは、`index.html`、`prototypes/playground-lobby/index.html`、`public/robots.txt`、`scripts/sitemap.mjs`、`prototypes/playground-lobby/src/main.js`（定数`PORTAL`）の5か所を直す。
+- ドメインを変えるときは、`scripts/sitemap.mjs`の`SITE`を先に直す。残りの修正箇所は、`npm run verify`の配信物検査が、実行するたびに1か所ずつ示す。
 
 ## ロビーの約束事
 

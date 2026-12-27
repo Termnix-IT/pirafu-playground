@@ -2,7 +2,8 @@
 // image), so everything here can also be done in an editor; this only saves typing and catches mistakes early.
 //
 //   node scripts/topics.mjs list                     every topic and whether it is on show now
-//   node scripts/topics.mjs check                    validates every topic (exit code 1 on a problem)
+//   node scripts/topics.mjs check                    validates every topic, and that the works they lead to are listed
+//                                                    (exit code 1 on a problem)
 //   node scripts/topics.mjs new <id> --kind <kind> --title <text> (--work <id> | --route <name> | --url <https://…>)
 //                                      [--alt <text>] [--from <instant>] [--until <instant>] [--order <n>]
 //   node scripts/topics.mjs end <id> [--at <instant>]   stops showing a topic from now (or from the instant given)
@@ -11,6 +12,8 @@
 // An instant is a date and time with its UTC offset, e.g. 2026-12-01T00:00:00+09:00.
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { validateCatalog } from '../../../scripts/catalog.mjs'
 import { KIND_LABEL, loadTopics, stateAt, topicsDir } from './topics-lib.mjs'
 
 const [command, id, ...rest] = process.argv.slice(2)
@@ -29,10 +32,15 @@ async function edit(topicId, change) {
   change(topic)
   await writeFile(fileOf(topicId), JSON.stringify(topic, null, 2) + '\n')
 }
+// The works the lobby lists, as prepare-lobby.mjs takes them from the catalog.
+async function listedWorks() {
+  const { catalog } = await validateCatalog(fileURLToPath(new URL('../../../', import.meta.url)))
+  return new Set(catalog.projects.filter((project) => project.visibility === 'public').map((project) => project.id))
+}
 function fail(message) { console.error(message); process.exit(1) }
 
 if (command === 'list' || command === 'check') {
-  const { topics, problems } = await loadTopics()
+  const { topics, problems } = await loadTopics(command === 'check' ? await listedWorks() : null)
   if (command === 'list') {
     for (const t of topics) console.log(`${STATE[stateAt(t)].padEnd(5, '　')} ${String(t.order ?? 100).padStart(4)}  ${t.id.padEnd(28)} ${KIND_LABEL[t.kind].padEnd(7, '　')} ${t.title}${t.from ? `  from ${t.from}` : ''}${t.until ? `  until ${t.until}` : ''}`)
     if (!topics.length) console.log('(no topics)')
